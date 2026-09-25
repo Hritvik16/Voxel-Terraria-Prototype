@@ -59,7 +59,32 @@ public class Phase4Bootstrapper : MonoBehaviour
 
     /// The serialized spawn, or the derived one when it is left at zero.
     private Vector3 ResolveSpawn() =>
-        _cameraSpawnPosition == Vector3.zero ? DeriveIslandSpawn(SIZE_CLASS) : _cameraSpawnPosition;
+        _cameraSpawnPosition == Vector3.zero ? DeriveIslandSpawn(ActiveSizeClass) : _cameraSpawnPosition;
+
+    /// The world actually generated this run. WORLD_SEED / SIZE_CLASS unless the
+    /// BENCH-ONLY override below is on the command line.
+    public static uint ActiveSeed { get; private set; } = WORLD_SEED;
+    public static byte ActiveSizeClass { get; private set; } = SIZE_CLASS;
+    public static bool BenchWorld { get; private set; }
+
+    /// BENCH-ONLY WORLD OVERRIDE (the three-way comparison, REFERENCE_BENCH_SPEC
+    /// §1): `-worldseed N -sizeclass N` generates that world instead, in its OWN
+    /// directory (BenchWorld_s{seed}_c{class}) whose deltas are cleared on every
+    /// start, so a bench run can never touch the owner's saved world. Inert
+    /// without the flags: the shipped world, directory and delta policy are
+    /// exactly as before.
+    private static bool ReadBenchWorldOverride(out uint seed, out byte sizeClass)
+    {
+        seed = WORLD_SEED; sizeClass = SIZE_CLASS;
+        bool any = false;
+        string[] a = Environment.GetCommandLineArgs();
+        for (int i = 0; i + 1 < a.Length; i++)
+        {
+            if (a[i] == "-worldseed" && uint.TryParse(a[i + 1], out uint sv)) { seed = sv; any = true; }
+            if (a[i] == "-sizeclass" && byte.TryParse(a[i + 1], out byte cv)) { sizeClass = cv; any = true; }
+        }
+        return any;
+    }
 
     [Header("Streaming")]
     [Tooltip("Chunks loaded around the camera. 0 = derive the maximum the window allows (recommended). " +
@@ -108,8 +133,13 @@ public class Phase4Bootstrapper : MonoBehaviour
 
         // ---- Stage 1 (§5.2): plan, persist, read back, verify. Unchanged
         // from Phase 3 -- generation still consumes the FILE, not the plan.
-        WorldMetaData planned = AnchorPlanner.Plan(WORLD_SEED, SIZE_CLASS);
-        string worldDir = Path.Combine(Application.persistentDataPath, "Phase4World");
+        BenchWorld = ReadBenchWorldOverride(out uint seed, out byte sizeClass);
+        ActiveSeed = seed; ActiveSizeClass = sizeClass;
+        WorldMetaData planned = AnchorPlanner.Plan(seed, sizeClass);
+        string worldDir = Path.Combine(Application.persistentDataPath,
+                                       BenchWorld ? $"BenchWorld_s{seed}_c{sizeClass}" : "Phase4World");
+        if (BenchWorld)
+            UnityEngine.Debug.Log($"[Phase4Bootstrapper] BENCH WORLD: seed {seed}, sizeClass {sizeClass}, dir {worldDir} (deltas cleared)");
         string metaPath = Path.Combine(worldDir, "world.meta");
         WorldMeta.WriteAtomic(metaPath, planned);
 
@@ -158,7 +188,7 @@ public class Phase4Bootstrapper : MonoBehaviour
             UnityEngine.Debug.Log("[Phase4Bootstrapper] -keepdeltas: §10.1 auto-clean DISABLED, " +
                                   "existing deltas retained.");
 
-        if ((_clearDeltasOnStart || forceClear) && !keepDeltas)
+        if (((_clearDeltasOnStart || forceClear) && !keepDeltas) || BenchWorld)
         {
             foreach (string f in Directory.GetFiles(DeltaDirectory, "*.delta")) File.Delete(f);
             foreach (string f in Directory.GetFiles(DeltaDirectory, "*.delta.tmp")) File.Delete(f);
@@ -228,7 +258,13 @@ public class Phase4Bootstrapper : MonoBehaviour
                                      Meta, DeltaDirectory, loadRadius);
         Coalescer = new CoalesceScheduler(_store, _pool, Clipmap, Cascades);
 
-        if (_overrideCameraOnStart && Camera.main != null)
+        // BENCH WORLD: always spawn on THIS world's island before the window is
+        // primed. The Playground scene parks its camera at sizeClass 1's centre
+        // (1280 m), ~1.1 km outside sizeClass 0's map; priming there and then
+        // teleporting past the 32-chunk ring left chunks x < 11 permanently
+        // unloaded in the first bench smoke run (flagged in CLAUDE.md, not
+        // fixed here -- it is a streaming question, not a bench one).
+        if ((_overrideCameraOnStart || BenchWorld) && Camera.main != null)
         {
             Camera.main.transform.position = ResolveSpawn();
             Camera.main.transform.rotation = Quaternion.Euler(_cameraSpawnEuler);

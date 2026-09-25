@@ -1461,6 +1461,8 @@ public partial class PlaygroundCapture : MonoBehaviour
         if (HasFlag("-upscaleab")) { yield return UpscaleAb(); yield break; }
         if (HasFlag("-lavalight")) { yield return LavaLightShots(); yield break; }
         if (HasFlag("-looksweep")) { yield return LookSweep(); yield break; }
+        if (HasFlag("-comparescenarios")) { yield return CompareScenarios(); yield break; }
+        if (HasFlag("-playgroundbench")) { yield return PlaygroundBench(); yield break; }
         if (!HasFlag("-playgroundshots")) yield break;
         Screen.SetResolution(1920, 1080, false);
 

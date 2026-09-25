@@ -87,6 +87,7 @@
 #pragma kernel BuildHeightRaw
 #pragma kernel BuildHeightDilate
 #pragma kernel BuildHeightLevel
+#pragma kernel BenchCalib
 
 #include "../Coord/CoordMath.hlsl"
 #include "../Memory/StructHeaders.hlsl"
@@ -2471,4 +2472,28 @@ void BuildHeightLevel(uint3 id : SV_DispatchThreadID)
     uint m = max(max(HeightMip[src + x2 + z2 * cnx], HeightMip[src + x2 + 1 + z2 * cnx]),
                  max(HeightMip[src + x2 + (z2 + 1) * cnx], HeightMip[src + x2 + 1 + (z2 + 1) * cnx]));
     HeightMip[HeightOffset(L) + (int)id.x + (int)id.y * nx] = m;
+}
+
+// ===========================================================================
+// BENCH-ONLY: the three-way comparison's CALIBRATION kernel
+// (VoxelTerraria_compare/docs/REFERENCE_BENCH_SPEC.md §3). Content-free: it
+// reads no world data, so its frame time measures the machine, not the engine.
+// Byte-identical instructions to the side engines' RayTracer.compute
+// (_DebugViewMode 12). Dispatched INSTEAD of CSMain only while
+// RaymarchFeature.BenchCalibIters > 0; never otherwise.
+// ===========================================================================
+int  _CalibIters;
+int4 _CalibDims;
+
+[numthreads(8, 8, 1)]
+void BenchCalib(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _CalibDims.x || (int)id.y >= _CalibDims.y) return;
+    float cv  = frac((float)(id.x * 7919u + id.y * 104729u) * 2.3283064e-10f) + 0.125f;
+    float cacc = 0.5f;
+    [loop] for (int ci = 0; ci < _CalibIters; ci++) {
+        cacc = frac(cacc * 1.0003f + sin(cv + cacc) * cos(cv - cacc) + sqrt(abs(cv * cacc) + 1e-3f));
+        cv   = frac(cv * 1.0007f + 0.6180339887f);
+    }
+    ResultTexture[id.xy] = float4(cacc, frac(cacc * 3.0f), frac(cacc * 7.0f), 1);
 }

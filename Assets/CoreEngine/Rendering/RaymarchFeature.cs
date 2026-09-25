@@ -165,6 +165,11 @@ public class RaymarchFeature : ScriptableRendererFeature
     /// Playground's U key and the -phase7demo A/B shots). -1 = use the config.
     public static int LookOverride = -1;
 
+    /// BENCH-ONLY (REFERENCE_BENCH_SPEC §3): > 0 replaces the primary raymarch
+    /// with the content-free BenchCalib kernel at this iteration count, for the
+    /// comparison's machine-drift calibration rows. 0 = the shipped frame.
+    public static int BenchCalibIters = 0;
+
     /// SHADOW ROOF SKIP (Raymarch.compute's HeightMip block): exact by
     /// construction, so it changes cost, not pixels. OFF until measured;
     /// `-roofskip 1` on any player's command line turns it on (last match wins,
@@ -288,6 +293,7 @@ public class RaymarchFeature : ScriptableRendererFeature
             public GraphicsBuffer heightMip;
             public int[] heightOffsetsA, heightOffsetsB;
             public int kHeightRaw, kHeightDilate, kHeightLevel;
+            public int calibIters, kCalib = -1;
             public Vector4 lookSkyZenith, lookSkyHorizon, lookSkyHalo, lookSun, lookAmbient, lookMoon;
             public float lookShadowDarkness, lookHazeDensity;
             public Vector4 lookGrade;
@@ -468,6 +474,8 @@ public class RaymarchFeature : ScriptableRendererFeature
                     passData.kHeightRaw = activeCompute.FindKernel("BuildHeightRaw");
                     passData.kHeightDilate = activeCompute.FindKernel("BuildHeightDilate");
                     passData.kHeightLevel = activeCompute.FindKernel("BuildHeightLevel");
+                    passData.calibIters = BenchCalibIters;
+                    passData.kCalib = BenchCalibIters > 0 ? activeCompute.FindKernel("BenchCalib") : -1;
                 }
 
                 Unity.Mathematics.int3 dims = clip.WindowDimsBricks;
@@ -730,6 +738,19 @@ public class RaymarchFeature : ScriptableRendererFeature
                     // anonymous dispatch. See tools/capture-gpu-trace.sh.
                     // The name must match the one parsed by
                     // tools/parse-gpu-trace.py.
+                    if (data.calibIters > 0 && data.kCalib >= 0)
+                    {
+                        // BENCH calibration row: the content-free kernel INSTEAD
+                        // of the raymarch, over the same dispatch size.
+                        cmd.SetComputeIntParam(data.compute, "_CalibIters", data.calibIters);
+                        cmd.SetComputeIntParams(data.compute, "_CalibDims",
+                            new int[] { data.dispatchWidth, data.dispatchHeight, 0, 0 });
+                        cmd.SetComputeTextureParam(data.compute, data.kCalib, "ResultTexture", data.target);
+                        cmd.BeginSample("VE.Bench.Calib");
+                        cmd.DispatchCompute(data.compute, data.kCalib, threadGroupsX, threadGroupsY, 1);
+                        cmd.EndSample("VE.Bench.Calib");
+                        return;
+                    }
                     cmd.BeginSample("VE.Raymarch.Primary");
                     cmd.DispatchCompute(data.compute, 0, threadGroupsX, threadGroupsY, 1);
                     cmd.EndSample("VE.Raymarch.Primary");

@@ -98,8 +98,15 @@ public static class SunCycle
     /// the arc lies in a vertical plane through the zenith, every shadow sweeps
     /// through a single azimuth, and §13's "scrub dawn->dusk: the mountain
     /// shadow sweeps continuously" is a much less interesting thing to look at.
+    /// BENCH-ONLY: pins the sun to a fixed direction (toward the sun), whatever
+    /// the clock says. Everything derives from DirectionAt -- elevation, the
+    /// look colours, the day factor, the moon -- so pinning it here keeps them
+    /// consistent. null (the default) = the clock drives the sun as always.
+    public static float3? DirectionOverride;
+
     public static float3 DirectionAt(float hours)
     {
+        if (DirectionOverride.HasValue) return math.normalize(DirectionOverride.Value);
         float t = Theta(hours);
         float tilt = LightingConfig.Active.sunArcTilt;
         return math.normalize(new float3(math.cos(t), math.sin(t), tilt));

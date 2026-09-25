@@ -377,7 +377,8 @@ public class Playground : MonoBehaviour
         if (HasArg("-playgroundshots") || HasArg("-gputrace") || HasArg("-p7stress") ||
             HasArg("-daysweep") || HasArg("-presetshots") ||
             HasArg("-sustained") || HasArg("-phase7demo") || HasArg("-roofskipab") ||
-            HasArg("-upscaleab") || HasArg("-lavalight") || HasArg("-looksweep"))
+            HasArg("-upscaleab") || HasArg("-lavalight") || HasArg("-looksweep") ||
+            HasArg("-comparescenarios") || HasArg("-playgroundbench"))
         {
             _mode = MoveMode.Fly;
             _showHelp = false;
@@ -388,7 +389,8 @@ public class Playground : MonoBehaviour
         // panel and a hotbar across them defeats the point.
         if (HasArg("-p7stress") || HasArg("-daysweep") || HasArg("-presetshots") ||
             HasArg("-phase7demo") || HasArg("-roofskipab") || HasArg("-upscaleab") ||
-            HasArg("-lavalight") || HasArg("-looksweep")) DebugHideUi = true;
+            HasArg("-lavalight") || HasArg("-looksweep") ||
+            HasArg("-comparescenarios") || HasArg("-playgroundbench")) DebugHideUi = true;
 
         RegisterDefaultToys();
         _ready = true;
@@ -787,6 +789,8 @@ public class Playground : MonoBehaviour
     {
         if (!_ready) return;
         if (_cam == null && Camera.main != null) _cam = Camera.main.GetComponent<PlaygroundFlyCamera>();
+        long tUpdate = DebugTimeParts ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        long writes0 = DebugTimeParts ? _edits.VoxelsWritten : 0;
 
         float dt = Time.deltaTime;
         _actAge += dt;
@@ -802,6 +806,7 @@ public class Playground : MonoBehaviour
         HandleMouse(dt);
         DriveWalk(dt);
 
+        long tEdit = DebugTimeParts ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         StepChaosBurst();
 
         _ventPhase++;
@@ -822,6 +827,7 @@ public class Playground : MonoBehaviour
                           $"mostly {MaterialName(_lastDrop.DominantMaterial)} — one Proxy Drop";
             }
         }
+        if (DebugTimeParts) DebugEditMs = TicksToMs(System.Diagnostics.Stopwatch.GetTimestamp() - tEdit);
 
         // Dug-per-second readout, so the tool tiers are visible rather than
         // asserted. Reset on a whole-second boundary.
@@ -850,6 +856,7 @@ public class Playground : MonoBehaviour
         // dispatches its region and slot passes EVERY tick regardless of
         // activity -- OPTIMIZATION_CANDIDATES #1 -- so "no fluid placed" is
         // NOT the same thing as "no fluid cost".
+        long tFluid = DebugTimeParts ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         if (!DebugSuspendFluidSim)
         {
             if (_readback.CanIssue)
@@ -857,9 +864,74 @@ public class Playground : MonoBehaviour
                 _fluid.Tick(_clipmap);
                 _readback.IssueReadback(0);
             }
-            _readback.PumpAndApply();
+            DebugOpsAppliedLastFrame = _readback.PumpAndApply();
+        }
+        if (DebugTimeParts)
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            DebugFluidMs = TicksToMs(now - tFluid);
+            DebugUpdateMs = TicksToMs(now - tUpdate);
+            DebugWritesLastFrame = _edits.VoxelsWritten - writes0;
         }
     }
+
+    // =====================================================================
+    // BENCH SEAMS (the three-way comparison, REFERENCE_BENCH_SPEC §4). Thin
+    // entry points onto the SAME paths the keys and mouse drive; nothing here
+    // is a second implementation. DebugTimeParts is false unless a bench turns
+    // it on, so the shipped Update does no timing work.
+    // =====================================================================
+
+    internal static bool DebugTimeParts = false;
+    /// Main-thread ms this frame: chaos + vents + demolition step (edits),
+    /// the fluid tick/issue/apply block, and the whole Update.
+    internal double DebugEditMs { get; private set; }
+    internal double DebugFluidMs { get; private set; }
+    internal double DebugUpdateMs { get; private set; }
+    internal long DebugWritesLastFrame { get; private set; }
+    internal int DebugOpsAppliedLastFrame { get; private set; }
+    internal int DebugActiveFluidTiles => _fluid != null ? _fluid.ActiveTileCount : 0;
+    internal EditService DebugEdits => _edits;
+    internal bool DebugBombInProgress => _demolition != null && _demolition.InProgress;
+    internal string DebugLastBlast => _hasDrop ? $"{_lastDrop.TotalVoxels} voxels in {_bombFrames} frames" : "none";
+
+    private static double TicksToMs(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+
+    /// Held dig with tool tier `tier` at the current crosshair target, for
+    /// `dt` seconds of accrual -- HandleMouse's LMB branch without the mouse.
+    /// Returns voxels removed.
+    internal int DebugDigHeld(int tier, float dt)
+    {
+        UpdateTarget();
+        if (!_hasTarget) return 0;
+        var t = EditService.Tiers[tier];
+        int allow = _digBudget.Accrue(dt, t.VoxelsPerSecond);
+        if (allow <= 0) return 0;
+        int got = _edits.MineSphereBudgeted(_targetVoxel, t.RadiusVoxels, allow, Materials.Air);
+        _dugCounter += got;
+        return got;
+    }
+
+    /// §8.5 detonation at a given cell -- DetonateAtTarget without the crosshair.
+    internal bool DebugDetonateAt(int3 centre, int radiusVoxels)
+    {
+        if (_demolition.InProgress) return false;
+        _demolition.Detonate(centre, radiusVoxels);
+        _bombFrames = 0;
+        return true;
+    }
+
+    /// Opens one vent at `cell` with its own budget -- the V key's path, with a
+    /// position and budget chosen by the caller.
+    internal void DebugOpenVent(int3 cell, byte material, int budget)
+    {
+        if (material == Materials.Water) { _waterSrc = cell; _waterLeft = budget; }
+        else if (material == Materials.Sand) { _sandSrc = cell; _sandLeft = budget; }
+        else if (material == Materials.Lava) { _lavaSrc = cell; _lavaLeft = budget; }
+    }
+
+    /// The G key: the CHAOS BURST, centred on the camera's column.
+    internal void DebugStartChaosBurst() => StartChaosBurst();
 
     internal static bool DebugSuspendFluidSim = false;
 
