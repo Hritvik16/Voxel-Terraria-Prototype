@@ -338,6 +338,12 @@ public partial class RaymarchFeature : ScriptableRendererFeature
     /// walk_near +6.1 ms, flagged: every lit ray climbs out of the band ceiling; Logs/costsplit_2026-10-24_1{11411,12128,14818}.txt).
     /// `-nearshadowshells 0` = the window-bounded shadow before task 133.
     public static bool NearShadowShells = ParseFlagOn(System.Environment.GetCommandLineArgs(), "-nearshadowshells");
+    /// Task 252b (CAPTURE-ONLY, AMENDMENT_8_18 sec. 6's 247b kill test; no flag, only the cost-split arms set it): 0 = today;
+    /// 1 = `suncontact` (the far-shading primary's tier-0 sun ray capped at 8 cells, no task 133 continuation, + 8 dummy taps
+    /// of a 1x1 white texture); 2 = `suncontactnear` (faces < 12.8 m cap at 8 + 128 cells). Raymarch.compute `_SunContactArm`.
+    public static int SunContactArm = 0;
+    private static Texture2D _sunContactTex;   // task 252b: 1x1 white (4 B), bound to every far-shading primary dispatch
+    private static RTHandle _sunContactRT;
     /// Task 134 (R6, PERF_SHELL_MARCH_PLAN §4, owner Q86 (a) / Q72 (b)): the KERNEL DIET. ON: the far-shading kernels are
     /// the lean play kernels CSMainFarShade / CSShellPrepass (Raymarch.compute VE_SHELL_LEAN: no counters, no
     /// diagnostic fields or shell debug views, no _DebugShellSkip arms, no air-brick mask / plane leap / column sky
@@ -1019,6 +1025,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
             public GraphicsBuffer shellPre;
             public int kSunDefer;                   // task 168c: CSSunDeferLean, or -1 (not this frame)
             public TextureHandle sunDeferB;         // task 168c: the blocked outcome's colour
+            public TextureHandle sunContactTex;     // task 252b: the cost arms' 1x1 tap texture (far-shading primaries)
             public Vector4[] shellRing, shellLo, shellHi, shellCam, shellBounds;
             public int tier0Refused;                // task 194
             public VoxelEngine.Rendering.FarField.Scatter[] farScatters;
@@ -1820,6 +1827,18 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                 builder.UseTexture(target, AccessFlags.Write);
                 if (passData.taaResolve != 0) builder.UseTexture(passData.taaScratch, AccessFlags.ReadWrite);
                 if (passData.kSunDefer >= 0) builder.UseTexture(passData.sunDeferB, AccessFlags.ReadWrite);   // task 168c
+                if (passData.primaryFarShade)   // task 252b: the far-shading primaries declare _SunContactTex (read only on the cost arms)
+                {
+                    if (_sunContactTex == null)
+                    {
+                        _sunContactTex = new Texture2D(1, 1, TextureFormat.RGBA32, false) { name = "SunContactArmTex", hideFlags = HideFlags.HideAndDontSave };
+                        _sunContactTex.SetPixel(0, 0, Color.white);
+                        _sunContactTex.Apply(false, true);
+                        _sunContactRT = RTHandles.Alloc(_sunContactTex);
+                    }
+                    passData.sunContactTex = renderGraph.ImportTexture(_sunContactRT);
+                    builder.UseTexture(passData.sunContactTex, AccessFlags.Read);
+                }
                 if (passData.ups != null) { builder.UseTexture(passData.ups.motion, AccessFlags.Write); builder.UseTexture(passData.ups.depth, AccessFlags.Write); }
                 if (passData.ups != null && passData.ups.reactive.IsValid()) builder.UseTexture(passData.ups.reactive, AccessFlags.Write);   // task 174
                 builder.AllowPassCulling(false);
@@ -2060,6 +2079,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.SetComputeIntParam(data.compute, "_Tier0Refused", data.tier0Refused);   // task 194
                         cmd.SetComputeIntParam(data.compute, "_ShellIterCap", data.shellIterCap);
                         cmd.SetComputeIntParam(data.compute, "_NearShadowShells", NearShadowShells && data.shellCount > 1 && data.primaryFarShade ? 1 : 0);   // task 133
+                        cmd.SetComputeIntParam(data.compute, "_SunContactArm", data.primaryFarShade ? SunContactArm : 0);   // task 252b (capture-only arms)
                         cmd.SetComputeIntParam(data.compute, "_ShellMaskBase", data.shellMaskBase);   // task 93b5
                         cmd.SetComputeIntParam(data.compute, "_ShellAirMask", ShellAirMask ? 1 : 0);
                         cmd.SetComputeIntParam(data.compute, "_ShellTopY", data.shellTopY);             // task 99
@@ -2150,6 +2170,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     // TaaSharpen writes the real one.
                     cmd.SetComputeTextureParam(data.compute, data.kPrimary, "ResultTexture", data.taaResolve != 0 ? data.taaScratch : data.target);
                     if (data.kSunDefer >= 0) cmd.SetComputeTextureParam(data.compute, data.kPrimary, "SunDeferB", data.sunDeferB);   // task 168c
+                    if (data.primaryFarShade) cmd.SetComputeTextureParam(data.compute, data.kPrimary, "_SunContactTex", data.sunContactTex);   // task 252b
 
                     int threadGroupsX = Mathf.CeilToInt(data.dispatchWidth / 8f);
                     int threadGroupsY = Mathf.CeilToInt(data.dispatchHeight / 8f);
@@ -2398,6 +2419,8 @@ public partial class RaymarchFeature : ScriptableRendererFeature
         _shellPre?.Release(); _shellPre = null;
         _shellPreDummy?.Release(); _shellPreDummy = null;
         _lightDummy?.Release(); _lightDummy = null;
+        _sunContactRT?.Release(); _sunContactRT = null;   // task 252b
+        if (_sunContactTex != null) { CoreUtils.Destroy(_sunContactTex); _sunContactTex = null; }
         _sfA?.Release(); _sfB?.Release(); _sfDummyR?.Release(); _sfDummyW?.Release();   // task 193
         _sfA = _sfB = _sfDummyR = _sfDummyW = null;
         _farDummy = null;

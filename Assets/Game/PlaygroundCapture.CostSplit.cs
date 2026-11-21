@@ -172,6 +172,12 @@
 //            The sun arms move the clock only on paths that carry the launch's start hours (not torch / cliff1 / -costsun).
 //            -coststillarms a,b,..: STILL-ONLY arms (one still each, after the timed arms, not timed, not in the table).
 //            -costtimedpaths p,q: only these paths run the timed arms; every other path takes FULL's still + the still arms.
+//   TASK 252b (performance; AMENDMENT_8_18 sec. 6's 247b kill test, capture only): arms suncontact (the far-shading primary's
+//            tier-0 sun ray capped at 8 cells = 8.18's contact ray, no roof skip / coarse steps / task 133 continuation, + 8
+//            dummy taps of a 1x1 texture: the cached lookup's per-face LOWER bound) and suncontactnear (the same, faces < 12.8 m
+//            cap at 8 + 128 cells: the near zone's leg on EVERY near face, an UPPER bound). Both run every face every frame
+//            (temporal sun reuse 1 in 1, -sunres 1), as the cache's lookup would; task 80's shell-hit ray is unchanged.
+//            With -raystats 1 their first pass also prints a [raystats] window (as FULL's).
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -322,7 +328,8 @@ public partial class PlaygroundCapture
                   $"cpu main p50 {Pct(r.cpuMain, 0.5f),5:F1} (present wait {Pct(r.presentWait, 0.5f),5:F1})  render thr {Pct(r.render, 0.5f),5:F1}  " +
                   $"gpu* {Pct(r.gpu, 0.5f),5:F1}  deficit frames {r.deficitFrames}  far busy {r.farBusyFrames}  resident {store.ResidentCount}  " +
                   $"kernel {(RaymarchFeature.ShellDiagDrawnLastFrame ? "diag" : RaymarchFeature.Diet2RoofDrawnLastFrame ? "diet2+roof" : RaymarchFeature.SunDeferDrawnLastFrame ? "diet2+sun" : RaymarchFeature.Diet2DrawnLastFrame ? "diet2" : "lean")}  " +
-                  $"skyfill {RaymarchFeature.SkyFill} res {(RaymarchFeature.SkyFillResDrawnLastFrame == 0 ? "inline" : RaymarchFeature.SkyFillResDrawnLastFrame + "x" + RaymarchFeature.SkyFillResDrawnLastFrame)}  sunfar {RaymarchFeature.SunFarM:0.#} m  sunres {(RaymarchFeature.SunResDrawnLastFrame == 0 ? "inline" : RaymarchFeature.SunResDrawnLastFrame + "x" + RaymarchFeature.SunResDrawnLastFrame)}  flood {(RaymarchFeature.FloodTwinDrawnLastFrame ? "twin" : RaymarchFeature.FloodTwinSkippedLastFrame ? "skip" : "-")}");   // task 227, 228, 229, 232
+                  $"skyfill {RaymarchFeature.SkyFill} res {(RaymarchFeature.SkyFillResDrawnLastFrame == 0 ? "inline" : RaymarchFeature.SkyFillResDrawnLastFrame + "x" + RaymarchFeature.SkyFillResDrawnLastFrame)}  sunfar {RaymarchFeature.SunFarM:0.#} m  sunres {(RaymarchFeature.SunResDrawnLastFrame == 0 ? "inline" : RaymarchFeature.SunResDrawnLastFrame + "x" + RaymarchFeature.SunResDrawnLastFrame)}  flood {(RaymarchFeature.FloodTwinDrawnLastFrame ? "twin" : RaymarchFeature.FloodTwinSkippedLastFrame ? "skip" : "-")}" +
+                  (RaymarchFeature.SunContactArm != 0 ? $"  suncontact {RaymarchFeature.SunContactArm} sunreuse 1 in {RaymarchFeature.ShadowReusePeriod}" : ""));   // task 227, 228, 229, 232, 252b
                 if (RaymarchFeature.ShadowRoofSkip || RaymarchFeature.DebugRoofBuildOnly) L($"     {RaymarchFeature.RoofIncSummary()}");   // task 168
                 File.WriteAllText(Path.Combine(root, "costsplit.txt"), _log.ToString());
             }
@@ -450,7 +457,10 @@ public partial class PlaygroundCapture
         // Task 118: clampN = the voxel sun-shadow clamp at N m (see the header).
         RaymarchFeature.ShadowMaxDistanceOverrideM = CostClampM(arm, out float clampM) ? clampM : _costBaseClamp;
         // Task 124: reuseN = temporal sun-shadow reuse one frame in N (see the header).
-        RaymarchFeature.ShadowReusePeriod = CostReuseN(arm, out int reuseN) ? reuseN : _costBaseReuse;
+        // Task 252b: suncontact / suncontactnear (see the header): every face every frame, the inline sun path.
+        int sunContact = arm == "suncontact" ? 1 : arm == "suncontactnear" ? 2 : 0;
+        RaymarchFeature.SunContactArm = sunContact;
+        RaymarchFeature.ShadowReusePeriod = sunContact != 0 ? 1 : CostReuseN(arm, out int reuseN) ? reuseN : _costBaseReuse;
         RaymarchFeature.UseLODCascade = arm != "tiers_off";
         // Task 75: see_on turns see-through liquids ON; FULL keeps the launch's
         // value (OFF unless -seethrough 1), so saved = OFF - ON (negative = its cost).
@@ -478,7 +488,7 @@ public partial class PlaygroundCapture
             : arm.StartsWith("sunfar") && float.TryParse(arm.Substring(6), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sfm)
                 ? RaymarchFeature.ValidSunFar(sfm) : _costBaseSunFar;
         // Task 232: sunres_off = today's sun path; sunres2 / sunres4 = the low-res sun; else the launch's -sunres.
-        RaymarchFeature.SunRes = arm == "sunres_off" ? 1 : arm == "sunres2" ? 2 : arm == "sunres4" ? 4 : _costBaseSunRes;
+        RaymarchFeature.SunRes = arm == "sunres_off" || sunContact != 0 ? 1 : arm == "sunres2" ? 2 : arm == "sunres4" ? 4 : _costBaseSunRes;
         // Task 225: lookfix_off (both off = before 225), lookexact_off, skylinear_off (FULL keeps the launch's values).
         RaymarchFeature.LookExactSrgb = arm != "lookfix_off" && arm != "lookexact_off" && _costBaseLookExact;
         RaymarchFeature.SkyShareLinear = arm != "lookfix_off" && arm != "skylinear_off" && _costBaseSkyLinear;
@@ -942,7 +952,7 @@ public partial class PlaygroundCapture
             }
             yield return CostFarCounters(r.arm);
             // Task 244: -raystats 1 -- the ray-work counters at this pose, FULL's first pass, play's upscaler and rows.
-            if (CostRayStats && (r.arm == "full" || r.arm.StartsWith("foliage_"))) yield return CostRayStatsWindow(path.name + (r.arm == "full" ? "" : " [" + r.arm + "]"));   // task 245: + foliage arms
+            if (CostRayStats && (r.arm == "full" || r.arm.StartsWith("foliage_") || (r.arm.StartsWith("suncontact") && r.pass == 0))) yield return CostRayStatsWindow(path.name + (r.arm == "full" ? "" : " [" + r.arm + "]"));   // task 245: + foliage arms
             acd.resetHistory = true;
             yield return Frames(10);
         }

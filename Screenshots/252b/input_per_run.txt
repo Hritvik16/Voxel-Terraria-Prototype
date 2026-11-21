@@ -1,0 +1,53 @@
+# task 252b: min Logs/budget/hididle (s since the last owner keyboard/mouse input) while each cost-split run was in progress (5 s samples).
+# ioreg HIDIdleTime is reset by the player's own window launch, so hididle is the owner-input measure (as task 238).
+# Flag = an input happened inside the run (min hididle < seconds the run lasted).
+A run  1  ended ~1795264722  lasted 2457 s  min hididle 4628 s
+A run  2  ended ~1795264747  lasted  25 s  min hididle 7084 s
+A run  3  ended ~1795264773  lasted  26 s  min hididle 7110 s
+A run  4  ended ~1795264799  lasted  26 s  min hididle 7135 s
+A run  5  ended ~1795264829  lasted  30 s  min hididle 7161 s
+A run  6  ended ~1795264855  lasted  26 s  min hididle 7192 s
+A run  7  ended ~1795264881  lasted  26 s  min hididle 7218 s
+A run  8  ended ~1795264912  lasted  31 s  min hididle 7243 s
+A run  9  ended ~1795264937  lasted  25 s  min hididle 7274 s
+A run 10  ended ~1795264963  lasted  26 s  min hididle 7300 s
+A run 11  ended ~1795264989  lasted  26 s  min hididle 7325 s
+A run 12  ended ~1795265014  lasted  25 s  min hididle 7351 s
+A run 13  ended ~1795265040  lasted  26 s  min hididle 7377 s
+A run 14  ended ~1795265065  lasted  25 s  min hididle 7402 s
+A run 15  ended ~1795265091  lasted  26 s  min hididle 7428 s
+A run 16  ended ~1795265116  lasted  25 s  min hididle 7453 s
+A run 17  ended ~1795265142  lasted  26 s  min hididle 7479 s
+A run 18  ended ~1795265167  lasted  25 s  min hididle 7504 s
+A run 19  ended ~1795265194  lasted  27 s  min hididle 7530 s
+A run 20  ended ~1795265690  lasted 496 s  min hididle 7558 s
+A run 21  ended ~1795265920  lasted 230 s  min hididle 8053 s
+A run 22  ended ~1795266135  lasted 215 s  min hididle 8282 s
+A run 23  ended ~1795266355  lasted 220 s  min hididle 8497 s
+A run 24  ended ~1795266590  lasted 235 s  min hididle 8717 s
+A run 25  ended ~1795266804  lasted 214 s  min hididle 8952 s
+A run 26  ended ~1795267024  lasted 220 s  min hididle 9167 s
+A run 27  ended ~1795267253  lasted 229 s  min hididle 9386 s
+A run 28  ended ~1795267469  lasted 216 s  min hididle 9616 s
+A run 29  ended ~1795267684  lasted 215 s  min hididle 9831 s
+A run 30  ended ~1795267903  lasted 219 s  min hididle 10046 s
+A run 31  ended ~1795268118  lasted 215 s  min hididle 10265 s
+A run 32  ended ~1795268334  lasted 216 s  min hididle 10480 s
+A run 33  ended ~1795268553  lasted 219 s  min hididle 10696 s
+A run 34  ended ~1795268769  lasted 216 s  min hididle 10915 s
+A run 35  ended ~1795268985  lasted 216 s  min hididle 11132 s
+A run 36  ended ~1795269199  lasted 214 s  min hididle 11347 s
+A run 37  ended ~1795269412  lasted 213 s  min hididle 11562 s
+B run  1  ended ~1795269867  lasted 126 s  min hididle 12103 s
+B run  2  ended ~1795270350  lasted 483 s  min hididle 12230 s
+B run  3  ended ~1795270580  lasted 230 s  min hididle 12712 s
+B run  4  ended ~1795270791  lasted 211 s  min hididle 12942 s
+B run  5  ended ~1795271007  lasted 216 s  min hididle 13153 s
+B run  6  ended ~1795271232  lasted 225 s  min hididle 13369 s
+B run  7  ended ~1795271443  lasted 211 s  min hididle 0 s  <-- OWNER INPUT
+B run  8  ended ~1795271657  lasted 214 s  min hididle 56 s  (= the run-7 input at ~1795271387 seen at this run's first sample; no input inside run 8)
+B run  9  ended ~1795271876  lasted 219 s  min hididle 271 s
+B run 10  ended ~1795272083  lasted 207 s  min hididle 490 s
+B run 11  ended ~1795272303  lasted 220 s  min hididle 697 s
+B run 12  ended ~1795272522  lasted 219 s  min hididle 917 s
+B run 13  ended ~1795272736  lasted 214 s  min hididle 1135 s

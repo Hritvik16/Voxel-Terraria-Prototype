@@ -2284,3 +2284,16 @@ cost); C4 is now `[Explicit]` report-only (far-zone softening); C8 prints the ne
 249's C4 skipped (`[Explicit]`). Merged without checking out `main`: `git commit-tree engine-phase^{tree} -p main -p engine-phase` + `git update-ref`
 (277 commits, merge `3a4ca0a`, `git diff main engine-phase` empty, rollback `412e04e`). Secrets/size check: no .env / credentials / settings.local.json
 in the range, largest blob 413 KB (`Raymarch.compute`). Pushed `main` (412e04e..3a4ca0a) and `engine-phase` (475ac85..eec7e3d) to origin.
+
+**Task 252b (performance, 8.18's 247b kill test, owner Q-247 (a) / Q-249 (b); capture-only arms, nothing in play changes).** Cost-split arms
+`suncontact` / `suncontactnear` (`RaymarchFeature.SunContactArm` 1 / 2, no flag; Raymarch.compute `_SunContactArm`, far-shading primaries only):
+the tier-0 sun ray capped at 8 DDA cells (`SUN_CONTACT_CELLS`, 8.18's contact ray; a per-thread `gSunCellCap` read by `TraceShadowRay`,
+set around the primary's sun ray only), no roof skip / coarse steps / task 133 continuation, + 8 dummy taps of a 1x1 white `_SunContactTex`
+(4 B, imported into the render graph, bound on every far-shading primary dispatch); `suncontactnear` caps faces < 12.8 m at 8 + 128 cells.
+Both force temporal sun reuse 1 in 1 and `-sunres 1` (the lookup runs on every face every frame); task 80's shell-hit ray unchanged.
+`-raystats 1` prints a counter window on each arm's first pass. Tests `SunContactArmTests` (4 pins). Driver `Screenshots/252b/drive.sh`
+(`TAG`, `ARMS`, `TIMED`, `RS`, `SKIP_BUILD`, `SKIP_WARM`). Result (warm, 432 rows, sun 16 deg; `Screenshots/252b/costsplit_{A,B}.txt`):
+forest_eye FULL ~138-170, sun_off 71-99, suncontact 86-111, suncontactnear 98-99 ms p50 (big drift inside launch A, likely shells still filling);
+suncontact - sun_off 13.4 (A) / 19.5 (B) ms = 16.4 mean (kill line 15), suncontactnear - sun_off ~27 (go line 8); sun steps/frame
+9.30 M -> 3.75 M (contact; 57 % of it is the shell-hit ray at 82 m+) / 8.14 M (near). walk_near: suncontact - sun_off ~6, near ~9-11,
+near faster than FULL by 2.7-5.4 ms. Owner call: Q-252b in HANDOFF 252b.

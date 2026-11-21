@@ -2215,6 +2215,21 @@ struct ShadowHit
 // (_MaxRayDistance, 128 m: shorter than the window's far corners); Stage F's clamp still applies.
 int _NearShadowShells;
 
+// TASK 252b (CAPTURE-ONLY cost arms `suncontact` / `suncontactnear`, AMENDMENT_8_18 sec. 3.2 / 6's 247b kill test; NOT a
+// product path, 0 everywhere but those two cost-split arms): far-shading primary kernels only. 1 = the tier-0 sun ray is
+// capped at SUN_CONTACT_CELLS DDA cells (8.18's contact ray, L_c), no roof skip, no coarse steps, no task 133 continuation,
+// plus 8 dummy taps of _SunContactTex (a constant 1x1 white texture: the 4 texels x 2 slots of 8.18 step 4); 2 = the same,
+// but a receiver closer than SUN_CONTACT_NEAR_VOX (8.18 NEAR_ZONE_VOX, 12.8 m) caps at 8 + SUN_CONTACT_LEG (NEAR_LEG_CAP)
+// cells: the near zone's leg on EVERY near face (an upper bound). gSunCellCap is the per-thread cap TraceShadowRay reads
+// (0 = none); the primary kernel sets it around its sun ray only, so sky-fill rays never see it.
+int _SunContactArm;
+Texture2D<float4> _SunContactTex;
+SamplerState sunct_point_clamp_sampler;
+#define SUN_CONTACT_CELLS 8
+#define SUN_CONTACT_LEG 128
+#define SUN_CONTACT_NEAR_VOX 128.0
+static int gSunCellCap = 0;
+
 /// Solid test at a tier, for C.10's near-miss scan.
 ///
 /// Out of the window means NO DATA, and no data must read as air -- returning
@@ -2370,8 +2385,10 @@ ShadowHit TraceShadowRay(int3 hitVoxel, int3 hitNormal, float3 sunDir,
     int3 nrm = int3(0, 0, 0);         // the leap helpers want these; unused here
     int exitIters = 0, nonExitIters = 0;
 
+    int stepCap = gSunCellCap > 0 ? min(_MaxShadowSteps, gSunCellCap) : _MaxShadowSteps;   // task 252b (capture-only arms)
+
     [loop]
-    while (currentDist < maxDist && r.steps < _MaxShadowSteps)
+    while (currentDist < maxDist && r.steps < stepCap)
     {
         // Content-ceiling early exit. Same structural fact the primary ray
         // uses: above the highest chunk layer generation can produce, and
@@ -5983,13 +6000,35 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
         // Task 228: a far receiver's ray goes coarse above its climb guard (SunCoarseY); near receivers stay exact.
         int sunCoarseY0 = SunCoarseY(currentDist, voxel.y + normal.y, 0);
         sh.fol = false;
+#ifdef VE_FAR_SHADE
+        // Task 252b (capture-only cost arms, see _SunContactArm): the contact ray (and on arm 2 the near leg) only.
+        if (_SunContactArm != 0)
+        {
+            gSunCellCap = (_SunContactArm == 2 && currentDist < SUN_CONTACT_NEAR_VOX) ? SUN_CONTACT_CELLS + SUN_CONTACT_LEG : SUN_CONTACT_CELLS;
+            sunRoof = false;
+            sunCoarseY0 = SUN_COARSE_NEVER;
+        }
+#endif
         if (traceMine) sh = TraceShadowRay(voxel, normal, _SunDir, _WindowDimsBricks, softShadows, isDebugPixel, sunRoof, sunCoarseY0, true);
 #ifdef VE_FAR_SHADE
+        gSunCellCap = 0;
+        if (traceMine && _SunContactArm != 0)
+        {
+            // 8.18 step 4's taps (4 texels x 2 slots) at Q = the contact ray's end; the texture is white, so the
+            // product is 1 and the picture keeps the capped ray's answer. Distinct uvs: the compiler cannot merge them.
+            float2 scUv = ((float3)(voxel + normal) + 0.5 + normalize(_SunDir) * (float)SUN_CONTACT_CELLS).xz * (1.0 / 4096.0);
+            float scTap = 0.0;
+            [unroll]
+            for (int sct = 0; sct < 8; sct++)
+                scTap += _SunContactTex.SampleLevel(sunct_point_clamp_sampler, scUv + float2((float)(sct & 3), (float)(sct >> 2)) * (1.0 / 64.0), 0).x;
+            sh.sunVis *= saturate(scTap * 0.125);
+        }
         // TASK 133 (see _NearShadowShells): a tier-0 sun ray that left the window or the band ceiling
         // unblocked goes on through the shells from where it left, as a shell hit's sun ray does
         // (the same march, start one cell off the hit face, the shell by camera distance). Here,
         // before the 2x2 / temporal reuse, so the lanes that reuse this value get the same answer.
-        if (traceMine && _NearShadowShells != 0 && _ShellCount > 1 && shellAtHit == 0 && sh.exitT >= 0.0 && sh.sunVis > 0.0)
+        // Task 252b: the cost arms skip it (8.18 sec. 3.1: the cache replaces the continuation).
+        if (traceMine && _SunContactArm == 0 && _NearShadowShells != 0 && _ShellCount > 1 && shellAtHit == 0 && sh.exitT >= 0.0 && sh.sunVis > 0.0)
         {
             float3 nso = (float3)(voxel + normal) + 0.5;
 #ifdef VE_SUNDEFER
