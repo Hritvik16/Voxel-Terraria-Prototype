@@ -1,6 +1,6 @@
 #!/bin/bash
 # task 254 driver: build (play player), warm-up, then ONE cost split fsr3_j0,ups_none,reuse16 (238 flags).
-cd "$(dirname "$0")/../../.."
+cd "$(dirname "$0")/../.."
 set -uo pipefail
 D=Logs/overnight/254
 source tools/play-flags.sh

@@ -2314,3 +2314,9 @@ table `Logs/TerrainGen/props253/bodies.txt`; only air -> prop material; nesting)
 41,942 prop voxels; shells 1-3 = the 0.1 m voxel at the sample, shell 4 gathers none). Runner `Screenshots/253/run.sh` (walk_near, forest_eye,
 props_close x levels 0/1/2/3 at 16 deg, `-raystats 1`), `python3 -I Screenshots/253/props.py` -> `Screenshots/253/props.txt`. Result: HANDOFF 253,
 WORLD_FILL_BUDGET sec. 1b.7 / 4 / 5.
+
+**Task 254 (performance, capture-only arm; nothing in play changes).** Cost-split arm `fsr3_j0` (`PlaygroundCapture.CostSplit.cs` `CostApply`):
+FSR 3 with ZERO sub-pixel jitter (`RaymarchFeature.Fsr3ZeroJitter`, task 166's switch; FSR told 0 too); every other arm, FULL included, sets
+it back to false. Use `-costarms fsr3_j0[,...]`. Driver `Screenshots/254/drive.sh` (play player DEV_KERNELS=0, warm-up, one launch with 238's
+forest_eye 16 deg flags). Result (warm, `Screenshots/254/report.md`): FULL 155.6, `fsr3_j0` 97.6 (saved 58.5), `ups_none` 91.1 (63.5),
+`reuse16` 147.9 (5.9) ms p50: FSR 3's jitter costs ~58 ms at forest_eye 16 deg -> decision row 1 (make the temporal reuse jitter-proof).
