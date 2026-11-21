@@ -27,6 +27,7 @@
 //             fluid_off  Playground.DebugSuspendFluidSim = true
 //             ups_none   UpscalerSelect none at the same rows (540: gate 960x540, plain blit)
 //             hud_off    Playground.DebugHideUi + minimap hidden
+//             fsr3_j0    (task 254, capture-only, -costarms) FSR 3 with zero jitter (RaymarchFeature.Fsr3ZeroJitter)
 //           plus tiny_gate, a DIAGNOSTIC: no upscaler, 256x144 march -- the
 //           CPU + fixed-cost floor (cpuMainThreadFrameTime tracks wall time on
 //           Metal and its present wait reads 0, so it cannot say CPU vs GPU).
@@ -410,6 +411,9 @@ public partial class PlaygroundCapture
         // tiny_gate: a DIAGNOSTIC, not one thing off -- no upscaler and a 256x144
         // march (7% of 540's pixels): what is left is the CPU + fixed-cost floor
         if (arm == "tiny_gate") RaymarchFeature.CustomGateResolution = new Vector2Int(256, 144);
+        // Task 254: fsr3_j0 = FSR 3 with NO sub-pixel jitter (FSR told 0 too; task 166's capture-only switch). Every other arm
+        // (FULL too) sets it back to false = play's jittered FSR 3, so nothing leaks past the arm.
+        RaymarchFeature.Fsr3ZeroJitter = arm == "fsr3_j0";
         RaymarchFeature.ShadowQualityLevel = (arm == "sun_off" || arm == "skysun_off" || arm == "sunshells_off" || arm == "ceiling") ? 3 : arm == "halfres" ? 1 : _costBaseShadow;
         RaymarchFeature.Rung1DistanceOverrideM = arm == "halfres" ? 0.001f : _costBaseRung1;
         RaymarchFeature.TorchShadowsOverride = arm == "torch_off" ? 0 : _costBaseTorch;
