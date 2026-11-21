@@ -4,7 +4,7 @@
 - `Assets/Game/PlaygroundCapture.CostSplit.cs`: ONE capture-only cost arm `fsr3_j0` (`CostApply`: `RaymarchFeature.Fsr3ZeroJitter = arm == "fsr3_j0"`,
   so FULL and every other arm reset it to play's jittered FSR 3) + a header line. No product behaviour change. Commit `f1bded0`.
 - Driver `Screenshots/254/drive.sh` (238's, one launch), report `Screenshots/254/report.md`, report copy `Screenshots/254/costsplit.txt`,
-  `TASKS.md` Task 254 paragraph. Commit: see `git log` (the "254: report" commit after `f1bded0`).
+  `TASKS.md` Task 254 paragraph. Commit `de4bed2`.
 
 ## Evidence
 - Fast suite **PASS 1133 FAIL 0 SKIP 25** (`Logs/overnight/254/tests_fast.out`), run once before the commit.
