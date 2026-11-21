@@ -24,3 +24,8 @@ Poses run: `FarBand/2026-10-08_224205_world`.
 - Before/after `ledge_view` captioned (the crescent gone), plus the full `MODE=poses` sheet read for
   regressions (holes, floating geometry, black areas).
 - Fast EditMode suite 0 FAIL; `run-phase7-rig.sh` PASS if the lighting path changed.
+
+## Supervisor note (2026-11-21, requeued as owner-independent work)
+Written 2026-10-08 on map v4 / B5; the renderer has changed a lot since (far band, shells, lighting, FSR 3). FIRST reproduce at `ledge_view`
+on today's build (one short launch, <= 10 min, rule 3; `Assets/Game/PlaygroundCapture.FarBand.cs` has the pose). If the crescent is gone,
+report the still (captioned) and finish: no code. If it is still there, do the task as written.
