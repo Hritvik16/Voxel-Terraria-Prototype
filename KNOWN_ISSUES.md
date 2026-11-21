@@ -50,6 +50,10 @@ real and separate reason — see the LOD-cascade finding in
   in EditMode with safety checks (450 shell chunks, shells 1-3, round the oak and forest_eye, mode 2: no exception). `ShellFillJob` reads no tree
   data, so the content only changes what it floods / flattens; suspect a latent shell-fill bug that this content reaches (or a race on the shell
   workers). Do not use `-crowncore 2` in play until this is found. Default (`-crowncore 0`) is untouched.
+  **Task 253 (2026-11-21): NOT only `-crowncore 2`.** Same frame (`ShellFillJob` <- `FillShellChunk`, null read, ShellGen1/2) in 2 of 4
+  `-solidprops` launches (level 1 at its end, level 3 mid-run; `Logs/overnight/253/*.ips`), and in task 250's `-fringe 0` (= default content)
+  launch at 00:38 (`DiagnosticReports/Retired/...-2026-11-21-003830.ips`). So the latent bug is reachable by default content; more shell
+  content raises the rate. Needs its own bug task.
 - **NIGHT TORCH SCENE PEAKED AT ~6.0 GB; PLAY'S TORCH FILL AT ~3.4-3.6 GB (found task 230, 2026-11-17; DIAGNOSED + FIXED task 236, `-tfupload 0` = old).**
   Not the flood's CPU memory (union + caches + scratch ~48 MB; Unity's "allocated" flat; an EditMode flood of 3.8 M voxels = +16-29 MB).
   `footprint` samples: the growth was **IOAccelerator (Metal)**. `TorchFloodPool.Upload` issued ONE `GraphicsBuffer.SetData` per dirty data

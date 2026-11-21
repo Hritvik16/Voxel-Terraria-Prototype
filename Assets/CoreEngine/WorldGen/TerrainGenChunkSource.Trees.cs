@@ -112,14 +112,14 @@ namespace VoxelEngine.WorldGen
         {
             internal NativeArray<TerrainGen.Tree> trees;
             internal NativeArray<TerrainGen.TreePrim> prims;
-            internal NativeArray<int> counts;   // [0] trees, [1] primitives
+            internal NativeArray<int> counts;   // [0] trees, [1] primitives, [2] task 253's props (the LAST counts[2] of the counts[0] entries)
             private readonly Allocator _a;
 
             internal TreeScratch(int maxTrees, Allocator a)
             {
                 _a = a;
                 Alloc(math.max(1, maxTrees));
-                counts = new NativeArray<int>(2, a);
+                counts = new NativeArray<int>(3, a);
             }
 
             private void Alloc(int maxTrees)
@@ -146,7 +146,7 @@ namespace VoxelEngine.WorldGen
                 int nt = o.counts[0], np = o.counts[1];
                 NativeArray<TerrainGen.Tree>.Copy(o.trees, trees, nt);
                 NativeArray<TerrainGen.TreePrim>.Copy(o.prims, prims, np);
-                counts[0] = nt; counts[1] = np;
+                counts[0] = nt; counts[1] = np; counts[2] = o.counts[2];
             }
 
             internal long Bytes => (long)trees.Length * UnsafeUtility.SizeOf<TerrainGen.Tree>()
@@ -183,7 +183,7 @@ namespace VoxelEngine.WorldGen
         internal static unsafe void GatherTrees(in TerrainGen.TerrainSpec spec, in TerrainGen.MapView map, in TerrainGen.Offsets o,
                                                 int x0, int z0, int x1, int z1,
                                                 NativeArray<TerrainGen.Tree> trees, NativeArray<TerrainGen.TreePrim> prims,
-                                                NativeArray<int> counts, ref int top)
+                                                NativeArray<int> counts, ref int top, bool withProps)
         {
             int np;
             int nt = TerrainGen.Trees.Gather(in spec, in map, in o, x0, z0, x1, z1,
@@ -192,7 +192,14 @@ namespace VoxelEngine.WorldGen
             if (spec.Trees2)   // task 210: the library trees after 192's (which they may empty)
                 nt += GatherLib(in spec, in map, in o, x0, z0, x1, z1, (TerrainGen.Tree*)trees.GetUnsafePtr(), trees.Length, nt,
                                 (TerrainGen.TreePrim*)prims.GetUnsafePtr(), ref top);
-            counts[0] = nt; counts[1] = np;
+            int npr = 0;
+            if (withProps && spec.SolidProps)   // task 253: the solid props LAST (leaf pass, after every tree voxel)
+            {
+                npr = TerrainGen.Props.Gather(in spec, in map, in o, x0, z0, x1, z1, (TerrainGen.Tree*)trees.GetUnsafePtr() + nt, trees.Length - nt,
+                                              (TerrainGen.TreePrim*)prims.GetUnsafePtr(), prims.Length, ref np, ref top);
+                nt += npr;
+            }
+            counts[0] = nt; counts[1] = np; counts[2] = npr;
             top = math.max(top, GalleryTop(x0, z0, x1, z1));   // task 200 (int.MinValue without a gallery)
         }
 
@@ -289,11 +296,13 @@ namespace VoxelEngine.WorldGen
                 int x1 = tx + E - 1, z1 = tz + E - 1;
                 int cap = TerrainGen.Trees.MaxTrees(tx, tz, x1, z1);
                 int libCap = spec.Trees2 ? TerrainGen.Trees2.MaxTrees(tx, tz, x1, z1, spec.Trees2Dense) : 0;   // task 210 / 213
-                if (col.treeList == null || col.treePrimsCap < cap * TerrainGen.Trees.MAX_PRIMS || col.treeListCap < cap + libCap)
+                int propCap = spec.SolidProps ? TerrainGen.Props.MaxProps(tx, tz, x1, z1) : 0;   // task 253
+                int primNeed = cap * TerrainGen.Trees.MAX_PRIMS + propCap * TerrainGen.Props.MAX_PRIMS;
+                if (col.treeList == null || col.treePrimsCap < primNeed || col.treeListCap < cap + libCap + propCap)
                 {
                     col.Dispose();
-                    col.treeListCap = math.max(1, cap + libCap);
-                    col.treePrimsCap = math.max(1, cap * TerrainGen.Trees.MAX_PRIMS);
+                    col.treeListCap = math.max(1, cap + libCap + propCap);
+                    col.treePrimsCap = math.max(1, primNeed);
                     col.treeList = (TerrainGen.Tree*)UnsafeUtility.Malloc((long)UnsafeUtility.SizeOf<TerrainGen.Tree>() * col.treeListCap,
                                                                           UnsafeUtility.AlignOf<TerrainGen.Tree>(), Allocator.Persistent);
                     col.treePrims = (TerrainGen.TreePrim*)UnsafeUtility.Malloc((long)UnsafeUtility.SizeOf<TerrainGen.TreePrim>() * col.treePrimsCap,
@@ -305,6 +314,9 @@ namespace VoxelEngine.WorldGen
                 col.treeCount = nt;
                 if (spec.Trees2)
                     col.treeCount += GatherLib(in spec, in map, in o, tx, tz, x1, z1, col.treeList, cap + libCap, nt, col.treePrims, ref top);
+                if (spec.SolidProps)   // task 253: the props after every tree, as GatherTrees appends them
+                    col.treeCount += TerrainGen.Props.Gather(in spec, in map, in o, tx, tz, x1, z1, col.treeList + col.treeCount,
+                                                             col.treeListCap - col.treeCount, col.treePrims, col.treePrimsCap, ref col.treePrimCount, ref top);
                 col.treeTileX = tx; col.treeTileZ = tz;
                 col.treesValid = true;
             }

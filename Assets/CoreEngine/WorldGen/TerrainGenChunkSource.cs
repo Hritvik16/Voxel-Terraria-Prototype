@@ -281,6 +281,7 @@ namespace VoxelEngine.WorldGen
             if (!LandSigArg()) spec.landSigOff = 1;   // task 189 / 190b: ON unless -landsig 0
             if (TownsArg()) { spec.townsOn = 1; spec.sitesOn = 1; }   // task 190 (towns need the sites)
             if (FringeArg()) spec.fringeOn = 1;   // task 250: voxel grass fringe, OFF unless -fringe 1 (LOD-0 chunks only)
+            spec.solidProps = SolidPropsArg();   // task 253: solid voxel props, 0 (off) unless -solidprops 1|2|3
             Spec = spec;
             O = TerrainGen.Offsets.For(in spec);   // v4: carries the biome scale
             Map = TerrainGen.WorldMap.Build(Spec);
@@ -543,7 +544,9 @@ namespace VoxelEngine.WorldGen
                 if (!shared)
                 {
                     cp.valid = false;
-                    if (Spec.Trees2) cp.trees.Ensure(ChunkMaxTrees, ChunkMaxLibTrees);   // task 210: room for the library trees
+                    if (Spec.Trees2 || Spec.SolidProps)   // task 210: room for the library trees; task 253: + the props
+                        cp.trees.Ensure(ChunkMaxTrees + (Spec.SolidProps ? PropUnits(ChunkMaxProps) : 0),
+                                        (Spec.Trees2 ? ChunkMaxLibTrees : 0) + (Spec.SolidProps ? ChunkMaxProps : 0));
                     new ColumnJob
                     {
                         h = _h, r = _r, w = _w, cls = _cls, flow = _flow, routeMask = _route, shoreField = _shore, pocketPlane = _pocket, landSigPlane = _landSig, townPlane = _town, ore = _ore, spec = Spec, o = O, origin = coord * E,
@@ -554,6 +557,7 @@ namespace VoxelEngine.WorldGen
                     System.Threading.Interlocked.Increment(ref _columnPasses);
                     if (_columnTop.Count > COLUMN_TOP_MEMO_MAX) _columnTop.Clear();
                     _columnTop[ColumnKey(coord)] = cp.top[0];
+                    if (Spec.SolidProps) AddPropStats(cp, coord);   // task 253 (once per column pass)
                 }
                 var colS = cp.colS; var colSt = cp.colSt; var colCd = cp.colCd;
 
@@ -690,7 +694,7 @@ namespace VoxelEngine.WorldGen
                 }
                 hg.Dispose();
                 // task 180: the trees round this column; their crowns raise the top (air fast path)
-                GatherTrees(in spec, in map, in o, origin.x, origin.z, origin.x + E - 1, origin.z + E - 1, trees, prims, treeCounts, ref maxTop);
+                GatherTrees(in spec, in map, in o, origin.x, origin.z, origin.x + E - 1, origin.z + E - 1, trees, prims, treeCounts, ref maxTop, spec.SolidProps);
                 if (spec.Towns) maxTop = math.max(maxTop, TownTop(townPlane, origin.x, origin.z, origin.x + E - 1, origin.z + E - 1, 0));   // task 190
                 top[0] = maxTop;
             }

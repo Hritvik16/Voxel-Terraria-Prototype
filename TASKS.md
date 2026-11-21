@@ -2297,3 +2297,20 @@ forest_eye FULL ~138-170, sun_off 71-99, suncontact 86-111, suncontactnear 98-99
 suncontact - sun_off 13.4 (A) / 19.5 (B) ms = 16.4 mean (kill line 15), suncontactnear - sun_off ~27 (go line 8); sun steps/frame
 9.30 M -> 3.75 M (contact; 57 % of it is the shell-hit ray at 82 m+) / 8.14 M (near). walk_near: suncontact - sun_off ~6, near ~9-11,
 near faster than FULL by 2.7-5.4 ms. Owner call: Q-252b in HANDOFF 252b.
+
+**Task 253 (WORLD_FILL_BUDGET sec. 5 E4: solid voxel props, COUNTS + MEMORY only; `-solidprops 0|1|2|3`, DEFAULT 0).** `TerrainGen/Props.cs`
+(`TerrainSpec.solidProps` / `SolidProps`, map v4): boulders (1-2 BLOB primitives with edge noise, the biome's rock `Props.Rock`) and fallen logs
+(a horizontal CAPSULE resting on the ground at both ends + an optional branch stub, `Trees.Wood`), one per 3.2 m prop cell picked by hash at
+1 / 4 / 16 in 16 cells (levels nest: a level's props are all in the next). Rules, local only: the tree density plane != 0 (no sea, route corridors,
+signature features, sheer ground), dry column above sea with no stamp / opening, footprint slope <= 45 deg (boulder) / ends within 0.4 x length and
+no dip under the middle (log), none inside a town site; logs in 8/16 (forest, jungle), 6/16 snow, 4/16 savanna, 0 desert / badlands. THE STAMP PATH:
+props are `Tree` entries (`shape` bit `Props.SHAPE_PROP` 0x40) appended LAST to the tree gather (`GatherTrees`, `PointTree`; `TreeScratch.counts[2]`
+= props, `ShellChunk.TreeCount` stays trees only, `PropCount`), their primitives in the LAST pass (leaf = 1): they fill only air the trees left,
+so LOD 0, shells 1-3 (`Props.MAX_SHELL`) and the point query agree voxel for voxel; shells 4+ and the far band have none. Nothing stored per
+prop, no new pass. Launch line `[props] -solidprops N: column passes, boulders, logs, primitives`. `TerrainGenChunkSource.PropsAround(...)`
+(Burst, same planes as ColumnJob) for tests / reports. Tests `SolidPropsTests`: `World_PropsOff_ByteIdentical` (fast; FNV `0xE514954A82BAAD25`
+pinned from the code before 253, 3x3 surface chunks at forest_eye + savanna_eye), Slow `World_PropsOn_BodiesPerProp` (writes the bodies-per-prop
+table `Logs/TerrainGen/props253/bodies.txt`; only air -> prop material; nesting) and `World_PropsOn_PointAndShellsAgree` (FarQuery = chunk on
+41,942 prop voxels; shells 1-3 = the 0.1 m voxel at the sample, shell 4 gathers none). Runner `Screenshots/253/run.sh` (walk_near, forest_eye,
+props_close x levels 0/1/2/3 at 16 deg, `-raystats 1`), `python3 -I Screenshots/253/props.py` -> `Screenshots/253/props.txt`. Result: HANDOFF 253,
+WORLD_FILL_BUDGET sec. 1b.7 / 4 / 5.

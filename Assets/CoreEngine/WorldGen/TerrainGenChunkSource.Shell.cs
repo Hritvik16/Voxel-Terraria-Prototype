@@ -104,13 +104,14 @@ namespace VoxelEngine.WorldGen
             internal TreeScratch trees;   // task 180: the trees gathered with the column pass
             /// Task 188 (reports): the trees the column pass gathered, and their fine y span
             /// (min lo.y, max hi.y; (MaxValue, MinValue) when none).
-            public int TreeCount => trees.counts[0];
+            public int TreeCount => trees.counts[0] - trees.counts[2];   // task 253: the props are not trees
+            public int PropCount => trees.counts[2];
             public int2 TreeSpanY
             {
                 get
                 {
                     int2 s = new int2(int.MaxValue, int.MinValue);
-                    for (int i = 0; i < trees.counts[0]; i++) s = new int2(math.min(s.x, trees.trees[i].lo.y), math.max(s.y, trees.trees[i].hi.y));
+                    for (int i = 0; i < TreeCount; i++) s = new int2(math.min(s.x, trees.trees[i].lo.y), math.max(s.y, trees.trees[i].hi.y));
                     return s;
                 }
             }
@@ -215,13 +216,14 @@ namespace VoxelEngine.WorldGen
             {
                 output.colValid = false;
                 int maxTrees = ShellMaxTrees(shell, origin, half);   // task 180
-                output.trees.Ensure(maxTrees, ShellMaxLibTrees(shell, origin, half));   // task 210: + library trees (0 when off)
+                int maxProps = ShellMaxProps(shell, origin, half);   // task 253 (0 when off or above Props.MAX_SHELL)
+                output.trees.Ensure(maxTrees + PropUnits(maxProps), ShellMaxLibTrees(shell, origin, half) + maxProps);   // task 210: + library trees (0 when off)
                 new ShellColumnJob
                 {
                     h = _h, r = _r, w = _w, cls = _cls, flow = _flow, routeMask = _route, shoreField = _shore, pocketPlane = _pocket, landSigPlane = _landSig, townPlane = _town, ore = _ore, spec = Spec, o = O,
                     origin = origin, shift = shell, half = half,
                     colS = output.colS, colSt = output.colSt, colCd = output.colCd, top = output.top,
-                    treePlane = _treePlane, oreCellPlane = _oreCell, gatherTrees = maxTrees > 0,
+                    treePlane = _treePlane, oreCellPlane = _oreCell, gatherTrees = maxTrees > 0 || maxProps > 0, gatherProps = maxProps > 0,
                     trees = output.trees.trees, prims = output.trees.prims, treeCounts = output.trees.counts,
                 }.Run();
                 System.Threading.Interlocked.Increment(ref _shellColumnPasses);
@@ -323,6 +325,7 @@ namespace VoxelEngine.WorldGen
             [ReadOnly] public NativeArray<byte> treePlane;   // task 180
             [ReadOnly] public NativeArray<uint> oreCellPlane;   // task 181
             public bool gatherTrees;
+            public bool gatherProps;   // task 253
             public NativeArray<TerrainGen.Tree> trees;
             public NativeArray<TerrainGen.TreePrim> prims;
             public NativeArray<int> treeCounts;
@@ -369,10 +372,10 @@ namespace VoxelEngine.WorldGen
                     maxTop = math.max(maxTop, math.max(c.height, c.water));
                 }
                 if (spec.MatRules && shift > 0) Expose(ref map);
-                treeCounts[0] = 0; treeCounts[1] = 0;
+                treeCounts[0] = 0; treeCounts[1] = 0; treeCounts[2] = 0;
                 if (gatherTrees)   // task 180: the trees round the sampled footprint; crowns raise the top
                     GatherTrees(in spec, in map, in o, origin.x + half, origin.z + half,
-                                origin.x + half + ((E - 1) << shift), origin.z + half + ((E - 1) << shift), trees, prims, treeCounts, ref maxTop);
+                                origin.x + half + ((E - 1) << shift), origin.z + half + ((E - 1) << shift), trees, prims, treeCounts, ref maxTop, gatherProps);
                 if (spec.Towns)   // task 190: a coarse cell reaches 2^shift past its sample
                     maxTop = math.max(maxTop, TownTop(townPlane, origin.x, origin.z, origin.x + (E << shift) - 1, origin.z + (E << shift) - 1, 1 << shift));
                 top[0] = maxTop;

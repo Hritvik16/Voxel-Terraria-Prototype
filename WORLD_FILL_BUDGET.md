@@ -39,6 +39,12 @@ That gives **three rules** for everything else we add:
    few voxels before the ground it would have hit anyway. This holds only for stubs inside the surface block. Tall or see-through grass
    that rises into the empty block above is still untested, and the layer above stays the plan for anything taller (sec. 1b.6).
 
+   **UPDATE (task 253, E4): solid props are cheap to DRAW but the GPU body pool is the limit.** Boulders and logs (2-5 m) cut
+   tier-0 ray work (-1.4 to -7.3 % at forest_eye) and cost **~3-7 new GPU bodies each** (most of their bricks are the ground's own
+   surface bricks). But the dense forest leaves only **8,696 free bodies** in the GPU pool, not the 40 k this plan guessed: the
+   dense prop scatter (`-solidprops 3`) filled it (4 refused). The limit is set in sec. 4: **<= 7,800 new solid-prop bodies per mirror
+   box**, about 1,000-2,000 small props (density 2) or 5-9 houses. More than that needs a bigger pool or fewer forest bodies (sec. 1b.7).
+
 Moving things (creatures, NPCs, falling leaves) are already planned as separate meshes in the spec (§5.4, §6.2) with a 1.5 ms reserve.
 Light sources use the torch flood we already have.
 
@@ -184,6 +190,43 @@ them (`PERF_SLICE_BUDGETS.md` sec. 2b unknown). Confound: shell fill after the 6
    **Its limit, seen in the stills:** the no-new-brick rule refuses a stub whose ground voxel is a brick's TOP layer (1 surface height in
    8; ~5 % of stub voxels refused), which leaves bare brick-aligned 0.8 m patches. And the shells and the point query do not have it.
 
+7. **Solid voxel props (task 253, E4 done; `-solidprops 0|1|2|3`, DEFAULT 0).** Boulders (1-2 noisy ellipsoids, the biome's rock)
+   and fallen logs (a capsule resting on the ground at both ends, the biome's wood), one per 3.2 m cell picked by hash at 1 / 4 / 16
+   in 16 cells, through the TREE gather (LOD 0, shells 1-3 and the point query agree voxel for voxel; tests). Bodies per prop from the
+   generator itself (`SolidPropsTests.World_PropsOn_BodiesPerProp`, `Logs/TerrainGen/props253/bodies.txt`; seed 42, 3 x 3 chunk
+   columns round each pose; GPU body = dense brick NOT sealed by 201a's rule):
+
+   | site, level | kind | props | bricks touched / prop | new CPU bricks / prop | **new GPU bodies / prop** | uniform solid / prop | already dense / prop | sealed % of new | voxels / prop |
+   |---|---|---|---|---|---|---|---|---|---|
+   | forest_eye 2 | boulder (2.0-3.5 m) | 23 | 15.2 | 3.8 | **3.8** | 0.2 | 11.4 | 0 | 1,420 |
+   | forest_eye 2 | log (3-5 m) | 7 | 18.9 | 5.6 | **5.6** | 0.0 | 13.3 | 0 | 1,221 |
+   | forest_eye 3 | boulder / log | 68 / 50 | 13.1 / 15.6 | 3.4 / 4.9 | **3.4 / 4.9** | 0.1 / 0.0 | 9.7 / 10.8 | 0 | 1,194 / 1,097 |
+   | savanna_eye 2 | boulder / log | 26 / 9 | 17.2 / 19.0 | 6.7 / 8.4 | **6.7 / 8.4** | 0.0 | 10.4 / 10.6 | 0 | 1,786 / 1,007 |
+   | savanna_eye 1 | boulder / log | 5 / 5 | 15.4 / 21.6 | 4.6 / 9.6 | **4.6 / 9.6** | 0.0 | 10.8 / 12.0 | 0 | 1,701 / 1,326 |
+
+   **A 2-5 m solid prop costs 3.4-9.6 GPU bodies (1.7-4.9 KB GPU + the same CPU), not the ~16 sec. 2 guessed: 2/3 of the bricks it
+   touches are the ground's own surface bricks, already dense.** Sealed share is **0 %**: a 2-3 m boulder has no 0.8 m brick whose 10^3
+   box is all solid, so "sealed interiors" pay only from ~4 m up (0.1-0.2 bricks per prop came out uniform solid). Region totals, forest_eye:
+   GPU bodies +0.5 / +1.4 / +5.3 % at levels 1 / 2 / 3 (savanna +1.7 / +5.5 %: open ground, fewer already-dense bricks).
+
+   In the player (`Screenshots/253/run.sh`, 16 deg, 432 rows, `-raystats 1`; table `Screenshots/253/props.txt`):
+
+   | forest_eye, 16 deg | props in view (still) | tier-0 steps/frame (M) | vs OFF | per 1 % of screen changed | GPU bodies in use (cap 254,400) | refused | CPU pool peak (valve 484,500) | process peak MB |
+   |---|---|---|---|---|---|---|---|---|
+   | 0 (off) | - | 23.00 | | | 245,704 | 0 | 493,652 | 2,509 |
+   | 1 (1 in 16 cells, ~7.5 / 1,000 m2) | 7 % of screen | 22.68 | -1.4 % | -46 k | 246,412 (+708) | 0 | 492,331 | 2,641 |
+   | 2 (4 in 16, ~20-24 / 1,000 m2) | 16 % | 21.66 | -5.8 % | -83 k | 248,583 (+2,879) | 0 | 492,463 | 2,585 |
+   | 3 (16 in 16, ~80 / 1,000 m2) | 30 % | 21.31 | -7.3 % | -55 k | **254,321 (full)** | **4** | 493,151 | 2,561 |
+
+   **Solid props add no tier-0 steps; they remove them** (-46 to -83 k per 1 % of screen changed, props_close -46 to -66 k), inside 1b.3's
+   solid rate (0 to -0.19 M) and the opposite sign of leaves (+305 k). Budget them at ~0 ms, do not bank the saving. walk_near shows no
+   props (its 0-10 m ground view sits where the placement mask is 0) and does not move. CPU valve: 0 `[valve]` lines in every launch;
+   the CPU pool peak stays at the valve (the forest already sits there). Process peak 2,509 / 2,641 / 2,585 / 2,561 MB: no order by
+   density (level 1 highest), inside 248's 2,511-2,630 noise; the pools are fixed caps and props add only gather scratch (36 entries per
+   column pass). Shell stored counts follow fill progress after the 60 s wait (forest_eye 4,781 / 3,464 / 5,347 / 5,357 chunks), not props;
+   the ledger does not print shell bodies. Crash: 2 of 4 launches with props died in the Burst `ShellFillJob` (KNOWN_ISSUES, task 243
+   entry; it also hit task 250's fringe-OFF launch, so it is older than the props); level 3 was re-run.
+
 ## 2. Classes of world fill and the render path that fits each
 
 What the spec allows (ARCHITECTURE_v8.6):
@@ -201,7 +244,7 @@ drawn after it can depth-test against the voxels.
 
 | class | examples | render path | est. ms at tier A (typical / forest worst) | est. MB | look trade | amendment? |
 |---|---|---|---|---|---|---|
-| **Solid props** | rocks, boulders, logs, stumps, crates, walls, buildings, bridges | **voxels in the mirror** (§5.4: SetVoxel batches / generator stamps), interiors sealed (201a: sealed bricks take no GPU body) | ~0 ray cost (sec. 1b.3); +0.1-0.5 shading (guess) | **per prop:** surface bricks x 512 B GPU + 512 B CPU. A 2 m boulder ~16 bricks = 8 KB each pool. A 10 x 10 x 8 m house ~800-1,600 bodies = 0.4-0.8 MB each pool. Shells store them again, coarser | none: they are the world | **no** |
+| **Solid props** | rocks, boulders, logs, stumps, crates, walls, buildings, bridges | **voxels in the mirror** (§5.4: SetVoxel batches / generator stamps), interiors sealed (201a: sealed bricks take no GPU body) | ~0 ray cost: **measured -46 to -83 k tier-0 steps per 1 % of screen** (sec. 1b.7); +0.1-0.5 shading (guess) | **per prop (measured, 253):** a 2-5 m boulder or log = **3.4-9.6 new GPU bodies** (1.7-4.9 KB each pool; 2/3 of its bricks are the ground's surface bricks, already dense); sealed 0 % below ~4 m. A 10 x 10 x 8 m house ~800-1,600 bodies = 0.4-0.8 MB each pool (guess). Shells 1-3 store them again, coarser | none: they are the world | **no** |
 | **Porous large foliage** | tree crowns, bushes, hedges, big ferns | **voxels**, but porosity is budgeted. Bushes and hedges get **solid cores** (task 243's rule: ragged 2-voxel skin over a filled interior). Crowns stay as approved | **1.3-1.8 ms per 1 % of screen** of see-through voxel (est.); the dense forest's 28 % is ~36-49 ms | trees today +45 MB GPU bodies at forest_eye (sec. 1b) | solid-cored bush: no light through it, no see-through gaps | no |
 | **Small ground clutter** | grass tufts, flowers, ferns, pebbles, twigs | **NOT voxels.** A separate **near-camera instanced mesh layer**: a few kinds of small meshes built from 0.1 m cubes (§6.1 look kept), placed on the GPU from the terrain each frame (no stored instances), within ~30-40 m, thinned and faded with distance. Depth-tested against the voxel depth, drawn before FSR 3 with depth + motion. **No cast shadows**; lit by the sun visibility the voxel pass already computed for the ground pixel under them, plus sky fill | **~1-3 ms (guess)** until E2 measures it. As voxels instead: grass over the ~35 % of screen that is ground within 40 m = **est. +15-60 ms** (sec. 1b.2 rate x 0.3-1 for a shallow layer) | 2-10 MB (meshes + one instance buffer, e.g. 100 k x 32 B = 3.2 MB) | clutter casts no shadow, cannot be dug or collided, fades out past ~40 m. Under-canopy darkness comes from the ground under it, so it still reads as shaded | **YES, flag:** §6.2 limits mesh rendering to Rigidbody entities. A static clutter layer, its FSR 3 depth/motion input and its lighting rule need an amendment (8.18 draft) before any code |
 | **Ground clutter, voxel-native variant** | 1-3 voxel grass fringe, pebbles | voxels, but **only inside surface bricks that are already dense**, so no new bricks or bodies (`-fringe 1`, task 250) | **~0 ms: measured -47 to -108 k tier-0 steps per 1 % of screen (E3, sec. 1b.6), solid-like, not porous** | **~0 MB**: 0 new bodies (-50 at forest_eye: sealing), refused 0 | stubby clutter only (<= 0.3 m, never into the empty brick above); bare 0.8 m patches where the ground is a brick's top layer; no shells / far | no |
@@ -249,13 +292,13 @@ Today's 8.17 slices have **no free ms** for clutter: the reserves are reflection
 
 | class | ms (typical / forest 16 deg) | memory | count limit (P4) | taken from |
 |---|---|---|---|---|
-| solid voxel props | 0.5 / 0.5 (guess) | **40 MB**: +40 k GPU bodies (20 MB) and the CPU bricks behind them; **0 refusals** at the 4 worst poses | bodies per mirror box (205 m cube) <= the pool's free bodies at forest_eye minus 10 % | D2 placement reserve |
+| solid voxel props | 0.5 / 0.5 (guess) | **4 MB, set from data (task 253):** <= **7,800 new GPU bodies per mirror box** (205 m cube) = 90 % of the 8,696 bodies free at forest_eye (16 deg); CPU bricks the same count behind the valve; **0 refusals** | **<= 7,800 new solid-prop GPU bodies per mirror box at forest_eye.** Small props (2-5 m, 3.4-9.6 bodies each): **density <= level 2** (~20-24 per 1,000 m2, +2,879 bodies, 0 refused); level 3 (+>= 8,617, 4 refused) is over. A house (800-1,600) takes 10-20 % of it: ~5-9 houses per mirror box in the dense forest. The old 40 k guess needs a bigger pool or fewer forest bodies (owner, later) | D2 placement reserve |
 | porous large foliage | **0 new**: today's trees ARE the budget (28 % leaf screen at forest_eye) | 0 new | leaf % of screen at forest_eye <= 28 % (dense today). Bushes count in it unless solid-cored | -- (any new porous cover replaces tree cover) |
 | ground clutter (separate layer) | **2.0 / 1.0** (fewer, closer instances in heavy views) | 10 MB | instances in view <= 100 k (guess; E2 sets it) | **owner trade**: reflections reserve, or sun savings from F1/F2 once measured |
 | thin things | 0.3 / 0.3 | 5 MB | inside the porous % limit | D2 reserve |
 | moving things | 1.5 (8.17 reserve) + 0.3 particles | 60 MB | ~20 characters in view (guess) | characters reserve |
 | light sources | 1.0 at night (8.17 reserve) | 0 new (flood 38 MB exists) | flood capacity | torches reserve |
-| **total new** | ~4.6 typical | **~115 MB** of the 250 MB reserve (rest = safety) | | |
+| **total new** | ~4.6 typical | **~79 MB** of the 250 MB reserve (rest = safety; solid props now 4 MB by the pool limit, was 40) | | |
 
 **Admission rule for any placement task** (extends `PERF_SLICE_BUDGETS.md` sec. 4; same declare-fit-proxy steps):
 
@@ -296,7 +339,8 @@ bricks; an assertion counts zero new bodies). `-raystats 1` at forest_eye + a me
 steps per 1 % of screen covered by fringe are printed and compared with the leaf rate (sec. 1b.2). If it is << the leaf rate, the
 voxel-native variant can carry short clutter at ~0 MB.
 
-**E4 -- `246d-solid-prop-memory-card` (content behind a flag, DEFAULT OFF).** Scatter solid voxel boulders and logs (two prototypes,
+**E4 -- `246d-solid-prop-memory-card` (content behind a flag, DEFAULT OFF). DONE as task 253: sec. 1b.7, limit in sec. 4. Answer:
+3.4-9.6 GPU bodies per 2-5 m prop, sealed 0 %, tier-0 steps DOWN; the GPU pool's 8.7 k free bodies at forest_eye are the limit (density 2).** Scatter solid voxel boulders and logs (two prototypes,
 sealed interiors) at 3 densities with the generator's existing stamp path. Report bodies per prop, sealed share, GPU pool peak +
 refusals, CPU valve, shell stored counts and `-raystats` tier-0 steps at forest_eye and walk 16 deg. Done when a "bodies per prop"
 table exists. It sets the solid-prop count limit in sec. 4 from data instead of a guess, and checks that solid props add ~0 tier-0

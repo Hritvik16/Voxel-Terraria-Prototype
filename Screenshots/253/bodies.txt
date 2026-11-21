@@ -1,0 +1,96 @@
+Task 253: solid props, seed 42. Region = 3 x 3 chunk columns x 3 chunks round the surface (38.4 m square).
+Per prop (props whose AABB lies inside the region's columns): bricks = 8^3 bricks holding a voxel it wrote;
+newCPU = bricks it turned from uniform to dense (a new CPU pool brick AND, unless sealed, a new GPU body);
+newGPU = dense and NOT sealed (201a: inner brick, 10^3 box all seal-solid) where OFF was not a body;
+uniform = bricks it filled completely (uniform solid: no brick, no body); wasDense = bricks already dense (no new body).
+Region totals = every brick of the region ON - OFF (includes edge props and sealing a prop adds or removes).
+
+== forest_eye (3366.4, 4950.0 m): OFF CPU bricks 12,547, GPU bodies 8,857 (sealed 3,690)
+  level kind      props prims  bricks/prop newCPU/prop newGPU/prop uniform/prop wasDense/prop sealed%  voxels/prop
+      1 boulder     11    14        16.2         4.1         4.1          0.1          12.1     0.0        1471
+      1 log          0     0         0.0         0.0         0.0          0.0           0.0     0.0           0
+        region: props anchored or reaching in 15, inside 11; CPU bricks +54 (+0.4%), GPU bodies +43 (+0.5%); prop voxels 18,639; bricks from edge props 44
+      2 boulder     23    32        15.2         3.8         3.8          0.2          11.4     0.0        1420
+      2 log          7     9        18.9         5.6         5.6          0.0          13.3     0.0        1221
+        region: props anchored or reaching in 39, inside 30; CPU bricks +140 (+1.1%), GPU bodies +121 (+1.4%); prop voxels 46,817; bricks from edge props 93
+          boulder root (3390.2, 527.1, 4929.1) m, size 2.3 x 1.6 x 2.4 m, 2 prims
+          log     root (3367.4, 525.4, 4932.6) m, size 3.5 x 1.6 x 2.5 m, 1 prims
+          log     root (3371.3, 525.6, 4931.8) m, size 4.7 x 1.9 x 3.9 m, 1 prims
+          boulder root (3385.1, 526.7, 4932.6) m, size 3.5 x 2.5 x 3.5 m, 1 prims
+          boulder root (3387.3, 527.0, 4933.3) m, size 2.5 x 1.8 x 2.1 m, 1 prims
+          boulder root (3374.7, 526.5, 4935.1) m, size 3.3 x 2.2 x 2.7 m, 1 prims
+          log     root (3379.9, 527.8, 4935.6) m, size 3.7 x 2.0 x 3.5 m, 2 prims
+          log     root (3360.9, 528.1, 4940.0) m, size 4.9 x 1.4 x 3.1 m, 1 prims
+          boulder root (3381.2, 528.3, 4939.1) m, size 3.3 x 2.2 x 4.0 m, 2 prims
+          boulder root (3362.2, 528.2, 4942.9) m, size 2.9 x 2.2 x 3.3 m, 1 prims
+          boulder root (3368.2, 529.2, 4943.4) m, size 2.7 x 1.9 x 2.5 m, 1 prims
+          boulder root (3373.9, 529.2, 4942.8) m, size 2.9 x 2.2 x 2.9 m, 1 prims
+          boulder root (3379.6, 529.6, 4942.9) m, size 3.3 x 2.5 x 3.1 m, 1 prims
+          boulder root (3389.8, 529.8, 4941.2) m, size 2.7 x 1.8 x 2.4 m, 2 prims
+          log     root (3365.2, 529.5, 4945.1) m, size 3.7 x 2.0 x 2.9 m, 1 prims
+          log     root (3357.3, 528.6, 4949.1) m, size 2.9 x 1.5 x 2.9 m, 1 prims
+          boulder root (3364.0, 529.6, 4949.7) m, size 3.4 x 2.4 x 2.7 m, 2 prims
+          boulder root (3387.6, 532.8, 4947.7) m, size 1.9 x 1.5 x 1.9 m, 1 prims
+          boulder root (3375.0, 531.6, 4951.3) m, size 3.3 x 2.5 x 3.5 m, 1 prims
+          boulder root (3383.4, 532.8, 4953.0) m, size 1.9 x 1.5 x 2.1 m, 1 prims
+          boulder root (3375.3, 532.5, 4956.2) m, size 2.7 x 1.8 x 3.0 m, 2 prims
+          boulder root (3384.2, 533.4, 4955.6) m, size 3.1 x 2.5 x 3.3 m, 1 prims
+          boulder root (3364.2, 529.7, 4957.8) m, size 3.4 x 2.4 x 2.5 m, 2 prims
+          boulder root (3387.4, 535.0, 4959.3) m, size 2.9 x 2.1 x 2.7 m, 1 prims
+          boulder root (3389.2, 535.4, 4957.9) m, size 2.9 x 1.9 x 3.4 m, 2 prims
+          boulder root (3360.8, 527.3, 4962.6) m, size 1.9 x 1.4 x 2.1 m, 1 prims
+          log     root (3376.6, 532.4, 4962.7) m, size 4.7 x 2.1 x 3.3 m, 2 prims
+          boulder root (3380.1, 533.2, 4962.7) m, size 2.3 x 1.5 x 2.3 m, 2 prims
+          boulder root (3386.0, 534.7, 4961.1) m, size 3.3 x 2.4 x 3.7 m, 1 prims
+          boulder root (3390.8, 537.6, 4964.4) m, size 2.3 x 1.9 x 2.3 m, 2 prims
+      3 boulder     68   100        13.1         3.4         3.4          0.1           9.7     0.0        1194
+      3 log         50    73        15.6         4.9         4.9          0.0          10.8     0.0        1097
+        region: props anchored or reaching in 149, inside 118; CPU bricks +520 (+4.1%), GPU bodies +469 (+5.3%); prop voxels 151,455; bricks from edge props 236
+
+== savanna_eye (2060.8, 4950.0 m): OFF CPU bricks 7,840, GPU bodies 4,701 (sealed 3,139)
+  level kind      props prims  bricks/prop newCPU/prop newGPU/prop uniform/prop wasDense/prop sealed%  voxels/prop
+      1 boulder      5     9        15.4         4.6         4.6          0.0          10.8     0.0        1701
+      1 log          5     8        21.6         9.6         9.6          0.0          12.0     0.0        1326
+        region: props anchored or reaching in 12, inside 10; CPU bricks +82 (+1.0%), GPU bodies +79 (+1.7%); prop voxels 18,795; bricks from edge props 23
+      2 boulder     26    42        17.2         6.7         6.7          0.0          10.4     0.0        1786
+      2 log          9    13        19.0         8.4         8.4          0.0          10.6     0.0        1007
+        region: props anchored or reaching in 42, inside 35; CPU bricks +276 (+3.5%), GPU bodies +257 (+5.5%); prop voxels 62,852; bricks from edge props 65
+          boulder root (2063.4, 515.5, 4929.5) m, size 2.7 x 2.0 x 2.9 m, 1 prims
+          boulder root (2065.9, 515.3, 4929.1) m, size 2.1 x 1.5 x 1.5 m, 2 prims
+          boulder root (2069.5, 515.0, 4929.9) m, size 2.1 x 1.5 x 1.9 m, 1 prims
+          boulder root (2071.6, 514.8, 4930.1) m, size 2.0 x 1.5 x 1.9 m, 2 prims
+          boulder root (2059.3, 515.7, 4932.7) m, size 3.5 x 2.5 x 3.9 m, 1 prims
+          boulder root (2062.4, 515.6, 4932.3) m, size 2.5 x 1.6 x 2.1 m, 1 prims
+          log     root (2064.9, 515.7, 4932.9) m, size 3.3 x 1.0 x 3.5 m, 1 prims
+          boulder root (2077.2, 514.7, 4933.2) m, size 3.1 x 1.9 x 2.8 m, 2 prims
+          boulder root (2055.8, 516.4, 4937.0) m, size 2.9 x 1.8 x 2.7 m, 1 prims
+          boulder root (2063.1, 515.9, 4936.7) m, size 2.1 x 1.4 x 2.0 m, 2 prims
+          boulder root (2065.5, 515.6, 4936.1) m, size 2.7 x 1.9 x 2.3 m, 2 prims
+          boulder root (2068.7, 515.1, 4935.2) m, size 3.4 x 2.6 x 3.7 m, 2 prims
+          boulder root (2074.5, 514.5, 4936.1) m, size 1.9 x 1.3 x 2.2 m, 2 prims
+          log     root (2077.6, 514.9, 4935.2) m, size 2.7 x 1.2 x 2.5 m, 1 prims
+          boulder root (2063.2, 516.0, 4940.3) m, size 3.1 x 2.1 x 3.7 m, 1 prims
+          boulder root (2064.8, 515.7, 4939.2) m, size 2.9 x 2.4 x 3.2 m, 2 prims
+          boulder root (2067.6, 515.3, 4939.1) m, size 2.4 x 1.5 x 2.3 m, 2 prims
+          boulder root (2082.7, 515.4, 4938.9) m, size 3.2 x 2.5 x 3.7 m, 2 prims
+          log     root (2072.6, 515.1, 4941.8) m, size 3.9 x 1.4 x 2.3 m, 1 prims
+          boulder root (2081.9, 515.7, 4943.4) m, size 3.0 x 2.2 x 2.3 m, 2 prims
+          log     root (2063.4, 516.5, 4946.0) m, size 4.7 x 1.4 x 2.3 m, 1 prims
+          log     root (2068.5, 516.1, 4945.5) m, size 4.9 x 1.8 x 2.7 m, 2 prims
+          boulder root (2072.9, 515.5, 4945.8) m, size 2.7 x 2.2 x 2.5 m, 1 prims
+          boulder root (2065.9, 516.5, 4948.0) m, size 2.9 x 1.9 x 3.3 m, 2 prims
+          boulder root (2071.8, 516.0, 4949.3) m, size 3.3 x 2.6 x 2.9 m, 1 prims
+          boulder root (2081.1, 515.8, 4949.5) m, size 3.3 x 2.2 x 2.8 m, 2 prims
+          boulder root (2062.2, 517.1, 4952.5) m, size 3.1 x 2.2 x 2.7 m, 2 prims
+          boulder root (2072.1, 516.5, 4953.1) m, size 2.3 x 1.6 x 2.5 m, 1 prims
+          boulder root (2080.8, 515.8, 4952.2) m, size 2.5 x 1.6 x 2.9 m, 1 prims
+          boulder root (2055.6, 517.3, 4957.2) m, size 2.5 x 2.0 x 2.1 m, 2 prims
+          log     root (2060.0, 517.5, 4957.8) m, size 5.3 x 1.6 x 2.5 m, 2 prims
+          boulder root (2083.9, 515.9, 4958.2) m, size 3.3 x 2.2 x 2.9 m, 2 prims
+          log     root (2053.3, 517.4, 4960.4) m, size 3.3 x 1.7 x 1.9 m, 2 prims
+          log     root (2061.7, 517.4, 4961.1) m, size 1.6 x 1.6 x 5.7 m, 2 prims
+          log     root (2072.3, 516.9, 4962.1) m, size 3.7 x 1.7 x 4.7 m, 1 prims
+      3 boulder     98   150        15.4         6.5         6.5          0.0           8.9     0.0        1680
+      3 log         27    37        17.0         7.5         7.5          0.0           9.5     0.0        1128
+        region: props anchored or reaching in 160, inside 125; CPU bricks +980 (+12.5%), GPU bodies +894 (+19.0%); prop voxels 232,020; bricks from edge props 338
+

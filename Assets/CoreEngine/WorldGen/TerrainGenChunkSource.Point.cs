@@ -97,7 +97,7 @@ namespace VoxelEngine.WorldGen
             // The brick's origin: (v >> 3) << 3 by mask, negatives included.
             var cr = TerrainGen.DetailField.CullBrick(in spec, in o, v.x & ~7, v.y & ~7, v.z & ~7);
             byte g = TerrainGen.DetailField.Material(in spec, in o, in col.c, in col.cd, col.st, v.x, v.y, v.z, in cr);
-            if (g == TerrainGen.GenMat.Air && spec.Trees && map.trees != null)   // task 180: OverlayTrees' rule
+            if (g == TerrainGen.GenMat.Air && (spec.Trees || spec.SolidProps) && map.trees != null)   // task 180: OverlayTrees' rule (253: + the props)
                 g = PointTree(in spec, in map, in o, v, ref col);
             return toEngine[g];
         }
