@@ -11,7 +11,7 @@ and make its proof include the build cost. (c) other.
 
 # 252b-suncache-kill-timing: DONE (two capture-only cost arms + warm ABBA timing); result = at the kill line -> Q-252b
 
-## What changed (commit below, on engine-phase)
+## What changed (commit e53a595 + this HANDOFF fix-up, on engine-phase)
 - `Raymarch.compute`: `_SunContactArm` (0 everywhere except the two arms), `gSunCellCap` (a per-thread cap that `TraceShadowRay` reads; set only around
   the far-shading primary's sun ray, then cleared), `_SunContactTex` + inline point sampler (8 dummy taps), task 133's continuation skipped on the arms.
 - `RaymarchFeature.cs`: `SunContactArm` static (no flag). A 1x1 white texture (4 B) is imported into the render graph and bound on every far-shading primary dispatch.
