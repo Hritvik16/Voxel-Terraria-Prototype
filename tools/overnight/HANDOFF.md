@@ -1,7 +1,7 @@
 # 40-bug-ledge-view-crescent: DONE -- no code. The black is the capture default's ambient (`-skyfill 0`), not a render bug; play's `-skyfill 2` has no black
 
 ## What changed
-- No engine code. `TASKS.md` gains the task 40 paragraph. Text logs: `Screenshots/40/farpreview_skyfill{0,2}.txt` (images git-ignored).
+- No engine code (commit `80d933d`). `TASKS.md` gains the task 40 paragraph. Text logs: `Screenshots/40/farpreview_skyfill{0,2}.txt` (images git-ignored).
 
 ## Evidence (2 short launches, ~2.5 min each, no timing arms; build `Builds/Playground.app` 12:10 today, newer than the last Assets commit)
 - Launch A `MODE=poses EXTRA="-poses ledge_view"` (rig default sky fill 0): log `Logs/tg2world_20261121_151138.txt`.
