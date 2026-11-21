@@ -1,7 +1,7 @@
 # 255-perf-budget-check-after-merge: DONE -- BUDGET NOT CLEAN (forest_eye dirty twice: owner input); the CLEAN launches still hold FAIL rows (jungle_eye noon, night sky fill)
 
 ## What changed
-- No code. Committed the check's text output: `Logs/budget/2026-11-21_120922/` (check.txt = the table, costsplit_*.txt, input_*.txt, idlewatch).
+- No code. Commit `fb02a4f`. Committed the check's text output: `Logs/budget/2026-11-21_120922/` (check.txt = the table, costsplit_*.txt, input_*.txt, idlewatch).
 - `BUDGET_COUNT` untouched by the script (NOT CLEAN sets nothing): still 2.
 
 ## Evidence (warm steady state: warm-up `Logs/tg2world_20261121_121039.txt`, discarded; launches back to back 12:15-15:06; AC power, no hold)
