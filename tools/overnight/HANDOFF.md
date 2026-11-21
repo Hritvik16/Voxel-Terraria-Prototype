@@ -1,6 +1,6 @@
 # 253-solid-prop-memory-card: DONE (WORLD_FILL_BUDGET E4) -- 3.4-9.6 GPU bodies per 2-5 m prop, tier-0 steps DOWN; limit = density 2 (pool)
 
-## What changed (commit: see `git log -1`, on engine-phase)
+## What changed (commit 56e0ed1 + this HANDOFF fix-up, on engine-phase)
 - `Assets/TerrainGen/Props.cs` (new): boulders (1-2 noisy BLOBs, the biome's rock) and fallen logs (a CAPSULE resting on the ground at both
   ends + optional branch stub, the biome's wood), one per 3.2 m prop cell, hash-picked 1 / 4 / 16 in 16 cells (levels nest). Local rules only:
   tree density plane != 0 (no sea / routes / features / sheer), dry, above sea, no stamp, slope <= 45 deg, logs on even ground, no town site.
