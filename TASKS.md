@@ -2320,3 +2320,10 @@ FSR 3 with ZERO sub-pixel jitter (`RaymarchFeature.Fsr3ZeroJitter`, task 166's s
 it back to false. Use `-costarms fsr3_j0[,...]`. Driver `Screenshots/254/drive.sh` (play player DEV_KERNELS=0, warm-up, one launch with 238's
 forest_eye 16 deg flags). Result (warm, `Screenshots/254/report.md`): FULL 155.6, `fsr3_j0` 97.6 (saved 58.5), `ups_none` 91.1 (63.5),
 `reuse16` 147.9 (5.9) ms p50: FSR 3's jitter costs ~58 ms at forest_eye 16 deg -> decision row 1 (make the temporal reuse jitter-proof).
+
+**Task 40 (bug, B5's `ledge_view` black crescent; 2026-11-21): NOT A RENDER BUG, NO CODE.** Reproduced on today's build
+(`MODE=poses EXTRA="-poses ledge_view"`; the ledge finder now lands at eye 4791.6, 601.2, 3467.8 m, not B5's 4780.9, 620.5, 3305.2,
+because the terrain changed). With the capture default `-skyfill 0` (the vertical sky probe), the shadowed faces under the cap-rock overhang and
+a crease above it render PURE BLACK; the same launch with `-skyfill 2` (play's default since task 194a) shows every one of those pixels as
+shaded rock (noon and golden). So the black is the legacy ambient term (no vertical sky view + no sun = 0), not a primary-hit miss, NaN or
+far-band seam (band view: voxels draw the whole frame). Same bytes as a 2026-11-19 attempt. Stills `Screenshots/40/skyfill{0,2}_{noon,golden}.png`.
