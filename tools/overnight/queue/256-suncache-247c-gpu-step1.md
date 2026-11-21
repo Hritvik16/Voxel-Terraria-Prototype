@@ -1,5 +1,6 @@
 # 256-suncache-247c-gpu-step1
 Model: opus
+Requires: 257-plan-jitter-proof-reuse
 Approval: OWNER 2026-11-21, Q-252b answer (b) "go to 247c" (Queue decisions doc). Spec: `AMENDMENT_8_18_CACHED_SUN_SHADOW.md` sec. 6, the
 247c outline, with sec. 1.3a's near zone (task 251) and task 249's two twin fixes (1/8-voxel line offset; build each slot with the sun
 2 periods ahead). Everything behind `-suncache 1`, OFF by default: play does not change.
