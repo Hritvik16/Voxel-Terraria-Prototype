@@ -1,10 +1,10 @@
 # 261-perf-rebaseline-median
 Model: opus
-Requires: 260-jitter-proof-reuse-r1
+Requires: 256-suncache-247c-gpu-step1
 Approval: SUPERVISOR 2026-11-21 ("going ahead unless you object", G-258 (C)): 255 and 258 (both clean) show one launch per pose is not enough:
 jungle_eye noon 61.2 / 75.5 / 79.9, forest_eye FULL moved +27 ms between 255 and 258 with the same play code. Nothing ON in play changed since the
 2026-11-18 baseline except 170/242 (night). `main` stays as merged (no rollback).
-NEEDS AN IDLE MAC (release with `tools/overnight/release-when-idle.sh later/261-perf-rebaseline-median.md 45` AFTER 260 and 256 are done, so the
+NEEDS AN IDLE MAC (release with `tools/overnight/release-when-idle.sh later/261-perf-rebaseline-median.md 45` AFTER 256 is done, so the
 baseline includes R1 and the sun cache's OFF twin). Performance task (rule 10 allows timing).
 
 ## Do
