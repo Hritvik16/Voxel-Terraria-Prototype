@@ -1,8 +1,7 @@
 # 264-perf-suncache-timed-abba
 Model: opus
-Requires: 262-jitter-proof-reuse-r3
 Approval: OWNER 2026-11-22, Q-256 answer (a): accept the harder near-shadow edges as 8.18 specifies; then the timed ABBA (8.18 sec. 6, "the one timed check").
-NEEDS AN IDLE MAC: release with `tools/overnight/release-when-idle.sh later/264-perf-suncache-timed-abba.md 45` after 262 is done. Performance task.
+NEEDS AN IDLE MAC: release with `tools/overnight/release-when-idle.sh later/264-perf-suncache-timed-abba.md 45` now (262 ended, R3 stays OFF). Performance task.
 
 ## Do
 1. One warm-up launch (discarded), then ABBA cost split `-suncache 0 / 1` at forest_eye 16 deg + noon, walk_near 16 deg, jungle_eye noon, torch_camp night, 432 rows, play flags.
