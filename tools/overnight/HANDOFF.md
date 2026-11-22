@@ -1,40 +1,53 @@
-# 263-test-suite-nightly-tier: DONE -- `SUITE=all` 37m55s -> 14m33s (green); `SUITE=nightly` green except 2 PRE-EXISTING reds -> follow-up task 265. Commit `8930a73`.
+STOP_FOR_OWNER (pre-written outcome row 2: hits up, ms NOT down). R3 is built, correct and OFF by default (`-reusesub 0`).
+Sun hits at forest_eye 16 deg went 68.8 -> 83.6 %, sky rays traced inline 8.3 -> 1.5 %, and the big kernel's sun rays fell to near the
+no-jitter level (150 k -> 116 k; j0 104 k). But the frame time did not move (reusesub_on 133 ms vs FULL 125-138 ms; no jitter 92 ms).
+So the ~40 ms jitter cost does NOT come from the lockstep wait on these misses, as the plan assumed.
+**Question for the owner:** (a) keep R3 in the code, OFF (0 bytes, no cost while off), and stop chasing the jitter cost through the histories;
+or (b) delete R3; or (c) a diagnostic task that times the R3 passes alone (one capture-only arm that skips CSReuseSubTrace) to see whether
+the 53 k moved rays now cost the ~40 ms there. Recommended: (a). The stills show no artefact (below).
 
-## What changed (commit `8930a73`; test attributes, the runner and docs only; no play/shader/terrain code)
-- The 23 cases >= 25 s in 259's `SUITE=all` (`Logs/overnight/259/TestResults_all.xml`; 22 at >= 25.2 s, plus CoarseColumns at 24.6 s, the 23rd in 259's count)
-  now carry `[Category("Nightly")]`, with a "task 263" comment. They are still Slow. For the 4 per-seed tests (FluidAtRest.RiverSeaLava, LakeShore, LakeLevel,
-  OreRule.FourSeeds) the last seed, 31337, went Nightly too, so all four seeds of each now run only at night. Nothing deleted, no assert changed.
-- `run-editmode-tests.sh`: `all` = !Nightly, `nightly` = ONLY Nightly (`-testCategory Nightly`), `everything` = no filter (copies the results to `TestResults_everything.xml`).
-  Every tier except `everything` prints "left out N of M cases", counted against the newest `TestResults_everything.xml`, else all + nightly unioned (FILTER runs skip it).
-- CLAUDE.md Commands: `everything` before a merge, `all` on a generator change, plus one line each for the nightly and everything commands. PREAMBLE rule 3: one added clause.
-- `tools/overnight/later/NIGHTLY-suite-nightly.md`: a reusable task (Sonnet) that runs `SUITE=nightly`, reports, and changes no code. It treats the 2 known reds as "known (265)".
-  The supervisor releases it once a night, after that night's timing tasks.
-- `tools/overnight/queue/265-nightly-reds-shell-checks.md` (Requires 263): bug-fix follow-up for the 2 reds (bisect, fix, re-pin only with a named cause).
-- TASKS.md paragraph "Task 263".
-
-## Evidence
-- `SUITE=all`: PASS 1220 FAIL 0 SKIP 38, wall **14m33s** (target <= 15 min met; `Logs/overnight/263/all.out`, XML beside it). Unity root 838 s.
-  Case diff vs 259's run: exactly the 23 tagged cases gone, plus 16 new cases (HistJitterReuse, SunCacheGpu, RayStats from 256/262, all < 2 s) -> 1227 - 23 + 16 = 1220. Same total.
-  Slowest left in `all`: StampFit.CaveMouth 22.4 s, Route.V4_FourSeeds 22.2, Town.FourSeeds 20.0, SolidProps.BodiesPerProp 19.7, StampFit.GeyserBasin 19.2.
-- `SUITE=nightly`: PASS 110 FAIL 2 SKIP 10, wall **90m24s** (`Logs/overnight/263/nightly.out`, XML beside it). 1380 cases across both tiers (1258 all + 122 nightly).
-  That is far longer than the "~25 min" I first guessed: the 23 moved tests (~23 min) were added to 184b's Nightly set (51m16s on Nov 7), and that set has slowed since.
-  So `SUITE=everything` (the merge gate) is now ~105 min.
-- **The 2 reds are NOT caused by the tiering.** Run alone with FILTER they fail the same way in 29 s (`Logs/overnight/263/alone.out`). Both were already Nightly (184b),
-  and Nightly was last green on 2026-11-07 (`Logs/overnight/184b/nightly_only.out`). Since then nothing ran them, while several world changes went default-ON.
-  - `ShellChunkTests.ShellVoxels_AreTheGeneratorsVoxelAtTheirCentre_Shells1to7`: shell 1 chunk (97,22,97), 21 coarse voxels differ from D; first (66,9,30) D 145 vs shell 150.
-    This is a correctness check (far shell == generator), so it may be a real far/near mismatch.
-  - `ShellFillTests.Fill_BytesAsGolden_FastAndReference`: "chunk 1 161 34 150 not in GOLDEN" (last re-pinned by 179). It is expected to move when the world changes on purpose.
-  I fixed neither: this task is test tiering only, and re-pinning without a named cause would loosen the check. That is task 265's job.
-
+# 262-jitter-proof-reuse-r3: DONE (built, tests green, default OFF; outcome row 2). Commit `a0448bd`
+## What changed
+- `Raymarch.compute` block "SUB-PIXEL MISSES OUT OF THE BIG KERNEL": `_ReuseSub` (bit 0 sun, bit 1 sky). Sun miss (task 56 path, records in
+  232's face form): an agreeing 2x2 same-plane prior, else the 4x4 block (own key = exact; else >= 2 same-normal records, agreeing). The pixel
+  shades with that value this frame and its record is flagged. Disagreeing priors (shadow edge) and "none" trace inline as before. A sky orphan
+  takes the 4x4 block's first same-normal record with samples. New kernels `CSReuseSubClear` / `CSReuseSubCompact` / `CSReuseSubTrace` trace
+  each flagged face's own ray (sun: SunTraceFace; sky: the inline orphan's sample). They run before CSSkyFillTrace, so the history ends as the
+  inline path's. The primary kernel gains no buffer/UAV/atomic (Metal limits, tasks 206/244).
+- `RaymarchFeature.cs`: `ReuseSub` (`-reusesub`, default 0), `R3Buf` 512 KB only while on, dispatch, `tsMode` 20.
+  `RayStatsReport` +8 words + an `[r3]` line. `KernelHealth` list. Cost-split arms `reusesub_on|off` and a run-line field.
+- CPU twin `ReuseSubReference.cs`; `ReuseSubTests` (8 tests); RayStatsReport/SunCacheGpu tests updated for LEN. TASKS.md "Task 262".
+## Evidence (WARM STEADY STATE: warm-up `Logs/tg2world_20261122_135502.txt` discarded; launch 14:00-15:01, `Logs/overnight/262/costsplit_A.txt`)
+- All-kernels build, no shader errors; `[kernels]` no failures. Owner input 0 (`Logs/budget/hididle` never reset, `idlewatch.txt`).
+- forest_eye 16 deg `[r3]`: sun served 83.6 % = key 68.8 + 2x2 prior 7.9 + block prior 6.9; still inline: edge 3.6 %, none 12.9 %;
+  34.3 k faces queued/frame. Sky: 18.7 k orphans took a block value, 4.1 k still inline (sky served 98.5 %). R1-only FULL: sun 70.1 %, sky inline 8.3 %.
+  j0: 100 % / 0 %. dapples pose: sun 79.5 -> 91.8 % served, sky inline 5.1 -> 0.8 %. walk_near: 100 % in every arm.
+- In-kernel rays/frame forest_eye: sun 150.2 k (FULL) -> 115.5 k (R3) vs 103.8 k (j0); sky 40.6 k -> 22.0 k vs 17.9 k. The R3 pass's own
+  ~53 k rays are NOT in those rows (that kernel has no Diag twin).
+- Cost split p50 forest_eye (ms): FULL 124.7 / 134.9 / 137.6 (range 12.9), reusesub_on 130.9 / 135.4, fsr3_j0 90.3 / 93.9.
+  R3 vs its bracketing FULLs (mean 129.8): +3.4 ms, inside the noise. Outcome row 2.
+- Stills (FSR 3 jittered, 432 rows, 16 deg): px differing > 16 levels R3 on vs off: forest_eye 3.95 %, dapples 3.25 %, walk_near 0.14 %.
+  FSR's own noise floor (off vs a second off still): 9.13 / 6.62 / 0.16 %. I looked at both crops: the trunks, canopy and grass match. The diff
+  is scattered noise like the floor. In dapples ON I saw one small darker grass blob (crop, middle panel, ~1/4 from the left, just above the
+  bottom third), within the noise-level speckle.
+- Tests: filter 33/33; fast suite before PASS 1131, after **PASS 1139 FAIL 0 SKIP 24** (`Logs/overnight/262/fast.out`; +8 new tests).
+- Memory (rule 11): R3Buf 512 KB GPU, only while on (OFF = 0 B; the run line printed `reusesub 3 (512 KB)` ON, `0 (0 KB)` OFF). Process peak
+  2,531.4 MB. GPU body pool peak 245,704/254,400, refused 0. CPU pool peak 496,981 (valve 484,500), 0 `[valve]` lines. ON and OFF share one launch.
+- Pass card (rule 12, switch ON only): 3 small dispatches at render rows, every frame. Clear = 1 thread. Compact = 1 thread/pixel, 24 B read.
+  Trace = 1 lane per queued face (~53 k rays: the same rays as before, moved out of the big kernel). +512 KB. Step: sun + sky fill shares (8.17).
+  No output-res pass, no new per-pixel march. Slice (rule 14): takes nothing while OFF; ON measured no saving and no cost beyond noise.
 ## Unfinished / next
-- Task 265 (queued): find which commit broke each test, then fix, or re-pin the golden with a named cause. Until it is done, NIGHTLY reports those two as known.
-- Supervisor: release `later/NIGHTLY-suite-nightly.md` after each night's timing tasks. It holds the Unity lock for ~90 min.
-- If ~90 min a night or ~105 min for the merge gate is too long, the owner can choose 259's option (D) (parallelize the top oracles) later. Not needed for `all`.
-- Efficiency rules 11/12/14: not applicable (no content, data or drawing changed).
+- Owner: (a)/(b)/(c) above. The remaining sun misses are "none" (12.9 %, mostly foliage: no same-normal neighbour within 2 px) and edges (3.6 %).
+  Even at 98 % hits the ms may not follow: the in-kernel rays are already near j0's, yet ms is not.
+- No follow-up queued (any next step is a design/measure decision). BUDGET_COUNT unchanged (OFF by default).
 
 ## For the doc
-- `SUITE=all` (the owner-waiting tier): 37m55s -> **14m33s**, PASS 1227 -> 1220 (-23 moved, +16 new fast cases), FAIL 0 (`Logs/overnight/263/all.out`).
-- `SUITE=nightly` (only Nightly, 122 cases): **90m24s**, PASS 110 FAIL 2 SKIP 10 (`Logs/overnight/263/nightly.out`). The 2 reds were already there before this task (red alone, last green Nov 7) -> task 265.
-- Case counts per tier: all 1258 (1220 pass + 38 skip), nightly 122, everything 1380.
-- New commands: `SUITE=all` on a generator change, `SUITE=nightly` once a night in the queue (after the timing tasks), `SUITE=everything` before a merge to `main` (~105 min).
-- No images: a test-suite task, nothing visible changed.
+- Sun reuse at forest_eye 16 deg (served without an inline ray): R1 only **70.1 %** -> R3 **83.6 %** (no jitter 100 %). Sky rays traced inline:
+  **8.3 % -> 1.5 %** of lookups (22.7 k -> 4.1 k per frame). `Logs/overnight/262/costsplit_A.txt`
+- Big-kernel sun rays per frame: 150 k -> 116 k (no jitter: 104 k). Sky: 41 k -> 22 k (18 k).
+- forest_eye p50: FULL (R1 only) **125-138 ms** (3 runs), R3 ON **131 / 135 ms**, no jitter **90 / 94 ms**. R3 saves nothing measurable.
+- Memory: +512 KB GPU only with `-reusesub 1`; process peak 2,531 MB.
+- Image `Screenshots/262/sheets/forest_eye_off_on_diff.png`: forest_eye at a 16 deg sun, four panels: R3 off | R3 on | |on - off| x4 |
+  |off - second off| x4. Compare the 3rd and 4th panels: R3's difference is fainter than FSR's own frame-to-frame noise.
+- Image `Screenshots/262/sheets/forest_eye_crop.png`: the 256 px area with the most R3 difference (trunks and a riverbank), shown x2:
+  off | on | diff x4. The trunks and grass look the same; the diff is scattered single-pixel noise.
