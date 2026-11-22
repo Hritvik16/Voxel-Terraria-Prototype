@@ -2341,3 +2341,13 @@ serial order), OreRule.FourSeeds (exposure scans per stack row, deposit table ro
 counts; + per-section `time:` lines in `pockets183/sites.txt`), MaterialRuleChunk.Shells (compare slabs). Nightly `*_SerialEqualsParallel` (both
 `ParallelEquivalenceTests.cs`) run each test with `TestPar.Serial` true then false and require the same report bytes (timings masked). Tests
 > 2 s left in fast got `Category("Slow")`. Logs: `Logs/overnight/184c/`, `Logs/overnight/259/`. Result: HANDOFF 259.
+
+**Task 257 (design, supervisor 2026-11-21 from 254's decision row 1; STOP_FOR_OWNER): which temporal history FSR 3's jitter breaks,
+and the plan `PLAN_JITTER_PROOF_REUSE.md` (NOT built).** Capture-only counters: `-raystats 1` now prints a `[hist]` line per window
+(RayStats header [2..7], *Diag kernels only, 0 new bytes; `RayStatsReport.HistLine`; RS_HIST_* bits in Raymarch.compute): sun reuse
+(task 56's keyed `-tshadow`) lookups + key hits, sky fill lookups + key / prior / traced-inline. The window also runs on the first pass of
+`fsr3_j0` and the new STACKED capture arms `j0_sunoff` (j0 + sun_off) and `j0_skyfill0` (j0 + skyfill0). Result (forest_eye 16 deg, 432
+rows, warm, `Logs/overnight/257/costsplit_A.txt`): sun key hits 66.6 % with jitter / 100 % j0; sky fill key 75.1 % + prior 15.2 % +
+inline 9.7 % / 100 % j0. Jitter adds ~33.3 ms to the sun and ~23.7 ms to sky fill (FULL 164.6, j0 101.4, sun_off 96.7, j0_sunoff
+68.5, skyfill0 141.1, j0_skyfill0 106.9). Cause: the probe window ignores last frame's jitter (and sub-pixel faces). Test
+`RayStatsReportTests.HistoryCounters_TwinTheShader_AndReportRates`. Driver `Screenshots/257/drive.sh`.

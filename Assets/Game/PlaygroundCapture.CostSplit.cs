@@ -28,6 +28,8 @@
 //             ups_none   UpscalerSelect none at the same rows (540: gate 960x540, plain blit)
 //             hud_off    Playground.DebugHideUi + minimap hidden
 //             fsr3_j0    (task 254, capture-only, -costarms) FSR 3 with zero jitter (RaymarchFeature.Fsr3ZeroJitter)
+//             j0_sunoff / j0_skyfill0 (task 257, capture-only, STACKED) fsr3_j0 + sun_off / fsr3_j0 + skyfill0: does the
+//                        jitter's cost live in the sun or in sky fill? With -raystats 1 the j0 arms also get a counter window.
 //           plus tiny_gate, a DIAGNOSTIC: no upscaler, 256x144 march -- the
 //           CPU + fixed-cost floor (cpuMainThreadFrameTime tracks wall time on
 //           Metal and its present wait reads 0, so it cannot say CPU vs GPU).
@@ -413,8 +415,8 @@ public partial class PlaygroundCapture
         if (arm == "tiny_gate") RaymarchFeature.CustomGateResolution = new Vector2Int(256, 144);
         // Task 254: fsr3_j0 = FSR 3 with NO sub-pixel jitter (FSR told 0 too; task 166's capture-only switch). Every other arm
         // (FULL too) sets it back to false = play's jittered FSR 3, so nothing leaks past the arm.
-        RaymarchFeature.Fsr3ZeroJitter = arm == "fsr3_j0";
-        RaymarchFeature.ShadowQualityLevel = (arm == "sun_off" || arm == "skysun_off" || arm == "sunshells_off" || arm == "ceiling") ? 3 : arm == "halfres" ? 1 : _costBaseShadow;
+        RaymarchFeature.Fsr3ZeroJitter = arm == "fsr3_j0" || arm == "j0_sunoff" || arm == "j0_skyfill0";   // task 257: stacked j0 arms
+        RaymarchFeature.ShadowQualityLevel = (arm == "sun_off" || arm == "j0_sunoff" || arm == "skysun_off" || arm == "sunshells_off" || arm == "ceiling") ? 3 : arm == "halfres" ? 1 : _costBaseShadow;
         RaymarchFeature.Rung1DistanceOverrideM = arm == "halfres" ? 0.001f : _costBaseRung1;
         RaymarchFeature.TorchShadowsOverride = arm == "torch_off" ? 0 : _costBaseTorch;
         RaymarchFeature.ShadowRoofSkip = arm == "roof_on" || arm == "roof_full" || (arm != "roof_off" && _costBaseRoof);
@@ -482,7 +484,7 @@ public partial class PlaygroundCapture
         // Task 229: floodnear_off / tf_twin = the flood twin whenever the flood is Ready (before 229); FULL keeps the launch's -floodnear.
         RaymarchFeature.FloodNearOnly = arm != "floodnear_off" && arm != "tf_twin" && _costBaseFloodNear;
         if (VoxelEngine.Rendering.TorchFloodPool.Enabled != floodWant) VoxelEngine.Rendering.TorchFloodPool.SetEnabled(floodWant);
-        RaymarchFeature.SkyFill = arm == "skyfill0" ? 0 : _costBaseSkyFill;
+        RaymarchFeature.SkyFill = (arm == "skyfill0" || arm == "j0_skyfill0") ? 0 : _costBaseSkyFill;   // task 257: + j0_skyfill0
         RaymarchFeature.FoliageOut = arm != "foliage_off" && _costBaseFoliage;   // task 245 (needs -foliageout 1 at launch)
         RaymarchFeature.FoliageEps = arm.StartsWith("foliage_e") && int.TryParse(arm.Substring(9), out int fe) && fe > 0 ? 1f / fe : _costBaseFoliageEps;   // foliage_eN: eps 1/N
         // Task 227: sfres1 = task 193's inline sky fill (one ray per pixel), sfres2 / sfres4 = the low-res trace pass.
@@ -956,7 +958,8 @@ public partial class PlaygroundCapture
             }
             yield return CostFarCounters(r.arm);
             // Task 244: -raystats 1 -- the ray-work counters at this pose, FULL's first pass, play's upscaler and rows.
-            if (CostRayStats && (r.arm == "full" || r.arm.StartsWith("foliage_") || (r.arm.StartsWith("suncontact") && r.pass == 0))) yield return CostRayStatsWindow(path.name + (r.arm == "full" ? "" : " [" + r.arm + "]"));   // task 245: + foliage arms
+            // Task 257: + the jitter arms' first pass (history hit rates with and without the jitter).
+            if (CostRayStats && (r.arm == "full" || r.arm.StartsWith("foliage_") || ((r.arm.StartsWith("suncontact") || r.arm == "fsr3_j0" || r.arm.StartsWith("j0_")) && r.pass == 0))) yield return CostRayStatsWindow(path.name + (r.arm == "full" ? "" : " [" + r.arm + "]"));   // task 245: + foliage arms
             acd.resetHistory = true;
             yield return Frames(10);
         }

@@ -249,4 +249,24 @@ public class RayStatsReportTests
         }
         Assert.GreaterOrEqual(uses, 8, "the counter sites were found");
     }
+    /// Task 257: the history hit-rate counters (header [2..7]) -- the shader's bits and slots, and the report's rates.
+    [Test]
+    public void HistoryCounters_TwinTheShader_AndReportRates()
+    {
+        string src = File.ReadAllText(Shader);
+        foreach (var def in new[] { "#define RS_HIST_SUN_LOOK   1u", "#define RS_HIST_SUN_KEY    2u", "#define RS_HIST_SKY_LOOK   4u",
+                                    "#define RS_HIST_SKY_KEY    8u", "#define RS_HIST_SKY_PRIOR  16u", "#define RS_HIST_SKY_INLINE 32u" })
+            StringAssert.Contains(def, src);
+        for (int slot = 2; slot <= 7; slot++) StringAssert.Contains($"InterlockedAdd(RayStats[{slot}], 1u)", src);
+        var d = new uint[RayStatsReport.LEN];
+        d[0] = 10; d[1] = 1000;
+        d[2] = 4000; d[3] = 1000;            // sun: 400 lookups/frame, 25 % key hits
+        d[4] = 8000; d[5] = 6000; d[6] = 1200; d[7] = 800;   // sky: 75 % key, 15 % prior, 10 % inline (80/frame)
+        string line = RayStatsReport.HistLine(d, 10.0);
+        StringAssert.Contains("sun reuse: 400 lookups/frame, key hit 25.0%", line);
+        StringAssert.Contains("sky fill: 800 lookups/frame, key 75.0%, prior 15.0%, traced inline 10.0% (80/frame)", line);
+        StringAssert.Contains("[hist]", RayStatsReport.Format(d, "pose"));
+        // No lookups (temporal off / first frame): 0 %, never a division by zero.
+        StringAssert.Contains("key hit 0.0%", RayStatsReport.HistLine(new uint[RayStatsReport.LEN], 1.0));
+    }
 }

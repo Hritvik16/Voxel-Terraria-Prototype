@@ -4,7 +4,7 @@
 // (Raymarch.compute, RaymarchFeature.CollectRayStats / -raystats 1) into the capture report's table. CPU only, no Unity
 // objects: the layout and the histogram bins are the shader's (RS_HDR / RS_REC / RS_HIST, RayStatsBin), twinned here and
 // pinned by RayStatsReportTests.
-//   [0] frames, [1] in-bounds primary pixels, [2..7] spare; then 12 records of 200 uints: kind (0 primary, 1 sun, 2 sky)
+//   [0] frames, [1] in-bounds primary pixels, [2..7] the history counters (task 257, HistLine); then 12 records of 200 uints: kind (0 primary, 1 sun, 2 sky)
 //   x 4 + band (0-10 m, 10-40 m, 40-82 m, 82 m+ / no hit): [0] rays, [1] steps, [2] tier-0 steps, [3] blocked, [4] blocked
 //   by a tier-0 leaf voxel, [5] stopped by the foliage early-out (task 245), [6] primary hit is wood, [7] primary hit is
 //   ground (task 248, the shader's RayStatsMatClass), [8..199] steps-per-ray histogram.
@@ -128,6 +128,16 @@ namespace VoxelEngine.Rendering
                       $"{P(m.leaf),10:F1}%{P(m.wood + m.ground + m.other),9:F1}%{P(m.wood + m.other),12:F1}%{P(m.fringe),8:F1}%\n");
         }
 
+        /// Task 257: the per-pixel temporal history counters (header [2..7], the shader's RS_HIST_* bits): sun = task 56's
+        /// keyed reuse (a pixel off its tile's turn looks up last frame's value; hit = key match, else it traces); sky = sky
+        /// fill's running mean (key = this face's own record, prior = a compatible neighbour's, inline = traced here, an orphan).
+        public static string HistLine(uint[] d, double frames)
+        {
+            double P(uint n, uint of) => of > 0 ? 100.0 * n / of : 0.0;
+            return $"    [hist] sun reuse: {d[2] / frames:N0} lookups/frame, key hit {P(d[3], d[2]):F1}%  |  sky fill: {d[4] / frames:N0} lookups/frame, " +
+                   $"key {P(d[5], d[4]):F1}%, prior {P(d[6], d[4]):F1}%, traced inline {P(d[7], d[4]):F1}% ({d[7] / frames:N0}/frame)\n";
+        }
+
         /// The table for one counter window. d.Length must be LEN; frames = d[0] (the GPU's own count).
         public static string Format(uint[] d, string title)
         {
@@ -137,6 +147,7 @@ namespace VoxelEngine.Rendering
             ulong pixels = d[1];
             sb.Append($"  [raystats] {title}: {d[0]} frames (GPU-counted), {pixels / frames:N0} primary px/frame; per frame, " +
                       "band = camera distance of the ray's pixel / face (no hit or far band = 82 m+)\n");
+            sb.Append(HistLine(d, frames));
             sb.Append("    kind    band      rays/frame  %px  steps/frame  avg/ray  p50 steps  p95 steps  tier-0  blocked   leaf  folstop\n");
             for (int kind = 0; kind < KINDS; kind++)
             {

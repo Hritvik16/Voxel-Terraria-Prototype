@@ -321,6 +321,15 @@ int _RayStats;
 #define RAY_STATS_ON false
 #endif
 #define RS_HDR  8u
+// Task 257: header [2..7] = the per-pixel history counters (once per in-bounds pixel, beside [1]): [2] sun temporal
+// lookups (task 56's keyed reuse, a pixel not on its tile's turn), [3] of them key hits; [4] sky-fill lookups, [5] key hits,
+// [6] compatible-neighbour priors (non-empty), [7] traced inline (orphans). C# twin RayStatsReport.HistLine.
+#define RS_HIST_SUN_LOOK   1u
+#define RS_HIST_SUN_KEY    2u
+#define RS_HIST_SKY_LOOK   4u
+#define RS_HIST_SKY_KEY    8u
+#define RS_HIST_SKY_PRIOR  16u
+#define RS_HIST_SKY_INLINE 32u
 #define RS_REC  200u
 #define RS_HIST 8u
 /// 0-63 exact, 64-1087 in 16s, 1088-5119 in 64s, 191 = 5120 and over (C# twin RayStatsReport.BinLow).
@@ -5791,6 +5800,9 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
     // ray, the far band's sun ray): traced at all, its steps, of them tier 0, blocked, blocked by a tier-0 leaf voxel.
     bool rsSun = false, rsSunBlk = false, rsSunLeaf = false, rsSunFol = false;
     uint rsSunSteps = 0u, rsSunT0 = 0u;
+    // Task 257: this pixel's history lookups (RS_HIST_* bits, header slots [2..7]): which temporal history it asked
+    // and whether its key matched. Counted once per pixel with RayStats[1].
+    uint rsHist = 0u;
 #endif
     float skyVis = 1.0;
     SkyRec skyRec = SkyRecNone();   // task 193: this pixel's sky-fill record (none); task 227: 12 B, carries the face
@@ -5977,6 +5989,9 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
                         }
                     }
                 }
+#ifdef VE_SHELL_DIAG
+                if (RAY_STATS_ON) { rsHist |= RS_HIST_SUN_LOOK; if (histHit) rsHist |= RS_HIST_SUN_KEY; }   // task 257: plain ifs (task 206)
+#endif
             }
         }
 
@@ -6193,9 +6208,10 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
         SkyRec hv = SkyRecNone();
         float hs = 0.0, hb = 0.0;
         uint cs = 0u, cb = 0u;
+        uint hk = 0u;
         if (_SkyFill != 0)
         {
-            uint hk = SkyHistFetch(fillKey, voxel, normal, _SkyFillLow != 0 ? SkyShareT(voxel, 2.0) : 0.0,
+            hk = SkyHistFetch(fillKey, voxel, normal, _SkyFillLow != 0 ? SkyShareT(voxel, 2.0) : 0.0,
                                    rayStart + rayDir * currentDist, width, height, hv);
             if (hk != 0u)
             {
@@ -6207,6 +6223,15 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
             }
         }
         bool traceHere = fillTrace && (_SkyFill == 0 || _SkyFillLow == 0 || (cs == 0u && cb == 0u));
+#ifdef VE_SHELL_DIAG
+        if (RAY_STATS_ON && _SkyFill != 0 && _SkyHistValid != 0)   // task 257: sky fill's history (key / prior / inline orphan)
+        {
+            rsHist |= RS_HIST_SKY_LOOK;
+            if (hk == 1u) rsHist |= RS_HIST_SKY_KEY;
+            if (hk == 2u && (cs != 0u || cb != 0u)) rsHist |= RS_HIST_SKY_PRIOR;
+            if (traceHere) rsHist |= RS_HIST_SKY_INLINE;
+        }
+#endif
         float fillSample = 0.0;
         if (traceHere) fillSample = SkyFillTraceSample(voxel, normal, probeDir, fillHalf);
         skyVis = fillSample;
@@ -6242,6 +6267,12 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
         RayStatsAdd(0u, rsBand, (uint)steps + (uint)dbgShellIters + (uint)fh.steps, (uint)steps, hit, hit && RayStatsLeaf(mat), false, hit ? RayStatsMatClass(mat) : 0u);
         if (farShadowSteps > 0) { rsSun = true; rsSunSteps += (uint)farShadowSteps; if (farSunVis <= 0.0) rsSunBlk = true; }
         if (rsSun) RayStatsAdd(1u, rsBand, rsSunSteps, rsSunT0, rsSunBlk, rsSunLeaf, rsSunFol, 0u);
+        if ((rsHist & RS_HIST_SUN_LOOK) != 0u)    InterlockedAdd(RayStats[2], 1u);   // task 257
+        if ((rsHist & RS_HIST_SUN_KEY) != 0u)     InterlockedAdd(RayStats[3], 1u);
+        if ((rsHist & RS_HIST_SKY_LOOK) != 0u)    InterlockedAdd(RayStats[4], 1u);
+        if ((rsHist & RS_HIST_SKY_KEY) != 0u)     InterlockedAdd(RayStats[5], 1u);
+        if ((rsHist & RS_HIST_SKY_PRIOR) != 0u)   InterlockedAdd(RayStats[6], 1u);
+        if ((rsHist & RS_HIST_SKY_INLINE) != 0u)  InterlockedAdd(RayStats[7], 1u);
     }
 #endif
 
