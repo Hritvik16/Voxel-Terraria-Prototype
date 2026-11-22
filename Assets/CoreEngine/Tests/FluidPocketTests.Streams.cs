@@ -58,7 +58,7 @@ public unsafe partial class FluidPocketTests
 
     private struct SCase { public string name; public int rec; public int node; public int3 org; public int bx, by, bz; public byte fluid; }
 
-    [Test, Category("Slow"), Timeout(3600000)]
+    [Test, Category("Slow"), Category("Nightly"), Timeout(3600000)]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void Streams_Seed42_AtRest_PathsAgree()
     {
         Directory.CreateDirectory(StreamLogDir); Directory.CreateDirectory(StreamShotDir);

@@ -215,7 +215,7 @@ public class MaterialRuleChunkTests
     /// The rules repaint SOLID voxels only: shells 1-3 round every site, and LOD 0's
     /// 3 x 3 x 3 chunks round the snow cliff (where the ON | OFF shot differed), keep
     /// every air / fluid voxel of the OFF arm.
-    [Test, Category("Slow")]
+    [Test, Category("Slow"), Category("Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void Shells_And_SnowCliff_AirAndFluidUnchanged()
     {
         var sites = Sites();

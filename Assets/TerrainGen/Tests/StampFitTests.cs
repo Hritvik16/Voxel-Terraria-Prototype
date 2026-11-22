@@ -245,7 +245,7 @@ namespace TerrainGen.Tests
         }
 
         [Test]
-        [Category("Slow")]
+        [Category("Slow"), Category("Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
         public void Ledges_FlatShelfOnALayerBoundary_FourSeeds_AndTallestCliff()
         {
             var lines = new List<string>();

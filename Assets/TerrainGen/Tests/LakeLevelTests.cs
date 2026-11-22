@@ -190,7 +190,7 @@ namespace TerrainGen.Tests
         [TestCase(42u, Category = "Nightly")]   // task 184c (option (a), supervisor 2026-11-07): SUITE=all keeps 31337 only
         [TestCase(7u, Category = "Nightly")]      // task 184b; 184c: 31337 alone in SUITE=all (TRADEOFF: 42 has 28x the exact lake checks; 51 vs 90 lakes)
         [TestCase(2026u, Category = "Nightly")]
-        [TestCase(31337u)]
+        [TestCase(31337u, Category = "Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
         public void LakeWater_IsAtRest(uint seed)
         {
             var spec = TerrainSpec.SizeClass2(seed, 4);

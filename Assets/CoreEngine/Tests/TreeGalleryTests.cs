@@ -110,7 +110,7 @@ public class TreeGalleryTests
     // ------------------------------------------------------------------
     // Every species x method x 3 seeds: rules, sheets, cost
     // ------------------------------------------------------------------
-    [Test, Category("Slow")]
+    [Test, Category("Slow"), Category("Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void Methods_Species_SheetsCost()
     {
         Directory.CreateDirectory(LogDir); Directory.CreateDirectory(ShotDir);

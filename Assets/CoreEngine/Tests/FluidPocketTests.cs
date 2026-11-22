@@ -505,7 +505,7 @@ public unsafe partial class FluidPocketTests
     // ------------------------------------------------------------------
     // Four seeds: plane determinism, keep-outs, the table
     // ------------------------------------------------------------------
-    [Test, Category("Slow"), Timeout(3600000)]
+    [Test, Category("Slow"), Category("Nightly"), Timeout(3600000)]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void FourSeeds_Plane_Table_KeepOuts()
     {
         Directory.CreateDirectory(LogDir);
@@ -645,7 +645,7 @@ public unsafe partial class FluidPocketTests
         public int3 org; public int bx, by, bz;   // the settle box
     }
 
-    [Test, Category("Slow"), Timeout(3600000)]
+    [Test, Category("Slow"), Category("Nightly"), Timeout(3600000)]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void Sites_AtRest_PathsAgree_Adversarial()
     {
         Directory.CreateDirectory(LogDir); Directory.CreateDirectory(ShotDir);

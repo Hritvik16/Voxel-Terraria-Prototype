@@ -2404,3 +2404,10 @@ takes the median and spread (max - min) per pose x number, and prints a PROPOSAL
 tolerance gets a per-pose floor = the spread in PERF_BUDGET.json `tolerance_by_pose`; `budget_compare.compare()` uses max(global, floor).
 Memory/refusal tolerances stay global. Runs 2..N use `SKIP_BUILD=1 SKIPWARM=1` straight after run 1 (its warm-up); the script ignores
 only the SKIPWARM "not clean" note. Report `Logs/overnight/261/median_proposal.txt`; previous baseline kept in `previous_baselines[0]`.
+
+Task 263 (test suite: Nightly tier, owner Q-259 (A), 2026-11-22). The 23 checks >= 25 s in 259's `SUITE=all` (list: 259's HANDOFF + `Logs/overnight/259/TestResults_all.xml`;
+the 4 per-seed tests lose their last seed 31337 too) carry `[Category("Nightly")]` (comment "task 263"); nothing deleted or weakened. `run-editmode-tests.sh`: `SUITE=all` =
+!Nightly (owner-waiting tier, every generator change), `SUITE=nightly` = ONLY Nightly (queue, once a night after the timing tasks: `tools/overnight/later/NIGHTLY-suite-nightly.md`),
+`SUITE=everything` = both (merge-to-main gate; leaves `TestResults_everything.xml`). Each tier prints how many cases it left out vs the newest everything XML (else all + nightly).
+Run: all PASS 1220 FAIL 0 SKIP 38 14m33s (was 37m55s), nightly PASS 110 FAIL 2 SKIP 10 90m24s; 1380 cases in all. The 2 nightly reds fail ALONE too (pre-existing,
+nightly last green 184b 2026-11-07): ShellChunk ShellVoxels shells 1-7 and ShellFill GOLDEN -> task 265. Logs `Logs/overnight/263/`.

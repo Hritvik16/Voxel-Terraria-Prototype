@@ -524,7 +524,7 @@ public class TreeTests
     // ==================================================================
     // 4 seeds: placement rules, 30-tree sheets per biome, floating / embedded
     // ==================================================================
-    [Test, Category("Slow")]
+    [Test, Category("Slow"), Category("Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void FourSeeds_Rules_Sheets()
     {
         var log = new StringBuilder();
@@ -692,7 +692,7 @@ public class TreeTests
         }
     }
 
-    [Test, Category("Slow")]
+    [Test, Category("Slow"), Category("Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void Look_FillSkyUniqueness_Sheets()
     {
         var log = new StringBuilder();

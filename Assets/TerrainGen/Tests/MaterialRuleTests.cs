@@ -386,7 +386,7 @@ namespace TerrainGen.Tests
         private static readonly int[] DEPTHS = { 0, 5, 20, 60, 150, 220 };   // voxels: skin, 0.5, 2, 6, 15, 22 m
         private static readonly string[] DEPTH_NAMES = { "top 0-0.3 m", "0.5 m", "2 m", "6 m", "15 m", "22 m" };
 
-        [Test, Category("Slow")]
+        [Test, Category("Slow"), Category("Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
         public void FourSeeds_AdversarialCases_AndTheTable()
         {
             var slotN = new long[GenBiome.Count, GroundRules.SlotCount];

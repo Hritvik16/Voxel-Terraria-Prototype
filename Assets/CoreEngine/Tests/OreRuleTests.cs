@@ -314,7 +314,7 @@ public class OreRuleTests
         return sites;
     }
 
-    [Test, Category("Slow"), Timeout(1200000)]
+    [Test, Category("Slow"), Category("Nightly"), Timeout(1200000)]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void Sites_OnVsOff_Deterministic_PointShellsSkipAgree_Images()
     {
         Directory.CreateDirectory(LogDir); Directory.CreateDirectory(ShotDir);
@@ -569,7 +569,7 @@ public class OreRuleTests
     [TestCase(42u, Category = "Nightly")]   // task 184c (option (a)): 31337 alone in SUITE=all; mutant "start cells skip the depth guard" (184b M5b = 184c M5c) fails both 42 and 31337
     [TestCase(7u, Category = "Nightly")]
     [TestCase(2026u, Category = "Nightly")]
-    [TestCase(31337u)]
+    [TestCase(31337u, Category = "Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void FourSeeds_StartHidden_AndTable(uint seed)
     {
         Directory.CreateDirectory(LogDir);

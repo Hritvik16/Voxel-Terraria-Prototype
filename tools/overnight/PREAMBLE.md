@@ -21,7 +21,8 @@ You are running UNATTENDED in a fresh headless session started by
 3. **Rules that still apply:** the shared Unity lock (`tools/unity-lock.sh` /
    `tools/with-unity-lock.sh`), EditMode suite before committing (the fast
    suite, `./run-editmode-tests.sh`, ~3 min; `SUITE=all` when the task changes
-   terrain-generator code -- every B step -- or prepares a merge to `main`), one
+   terrain-generator code -- every B step; `SUITE=everything` when it prepares a merge to `main`;
+   the queue runs `SUITE=nightly` once a night after the timing tasks, task 263), one
    performance change per measurement, look at screenshots before concluding.
    **Test trim (owner, 2026-10-12, (a)):** while iterating, run only your own
    tests (a `-testFilter` run); run the required suite (fast or `SUITE=all`)
