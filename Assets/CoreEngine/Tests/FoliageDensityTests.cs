@@ -219,7 +219,7 @@ public class FoliageDensityTests
             string args = m.Groups[1].Value;
             Assert.AreEqual(8, args.Split(',').Length - 1, $"TraceShadowRay call without the foliage flag: {args}");
         }
-        Assert.AreEqual(3, calls, "the three TraceShadowRay calls (sun x 2, sky)");
+        Assert.AreEqual(4, calls, "the four TraceShadowRay calls (sun x 2, sky, task 256's sun-cache capped ray)");
         StringAssert.Contains("wdb, false, false, true, SUN_COARSE_NEVER, leg == legs - 1);", src);
         StringAssert.Contains("else if (shadow && FOLIAGE_ON && sh == k)", src);
         Assert.IsFalse(FoliageDensity.Enabled, "OFF unless -foliageout 1");

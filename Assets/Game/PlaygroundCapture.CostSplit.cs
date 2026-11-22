@@ -374,6 +374,8 @@ public partial class PlaygroundCapture
             }
             t.AppendLine();
         }
+        yield return SunCacheDemo(stills, pg, cam, acd, sm, far, store);   // task 256: -suncachedemo 1
+        CostApply("full");
         L("");
         L("COST SPLIT TABLES (gpu* = FrameTimingManager gpuFrameTime, inflated ~2.6x on this Mac: relative only)");
         L(tables.ToString());
@@ -409,6 +411,7 @@ public partial class PlaygroundCapture
     /// FULL (play's frame at CostRows rows) with exactly one thing switched off.
     private static void CostApply(string arm)
     {
+        arm = CostSunCacheApply(arm);   // task 256: suncache_off / "<arm>_sc0" (PlaygroundCapture.SunCache.cs)
         // Task 225: shade15..shade18 = the SHADE TERMS debug views (stills only, no upscaler so the codes stay whole).
         int shadeView = arm.StartsWith("shade") && int.TryParse(arm.Substring(5), out int sv) && sv >= 15 && sv <= 18 ? sv : 0;
         UpscalerSelect.Apply(arm == "ups_none" || arm == "tiny_gate" || shadeView != 0 ? UpscalerSelect.Kind.None : UpscalerSelect.Kind.Fsr3, CostRows, false);
@@ -961,9 +964,10 @@ public partial class PlaygroundCapture
                 CostApply(r.arm);
             }
             yield return CostFarCounters(r.arm);
+            yield return CostSunCacheCounters(r.arm, path.name);   // task 256 (no-op without -suncache 1)
             // Task 244: -raystats 1 -- the ray-work counters at this pose, FULL's first pass, play's upscaler and rows.
             // Task 257: + the jitter arms' first pass (history hit rates with and without the jitter).
-            if (CostRayStats && (r.arm == "full" || r.arm.StartsWith("foliage_") || ((r.arm.StartsWith("suncontact") || r.arm == "fsr3_j0" || r.arm.StartsWith("j0_") || r.arm == "reusejit_off") && r.pass == 0))) yield return CostRayStatsWindow(path.name + (r.arm == "full" ? "" : " [" + r.arm + "]"));   // task 245: + foliage arms
+            if (CostRayStats && (r.arm == "full" || r.arm.StartsWith("foliage_") || ((r.arm.StartsWith("suncontact") || r.arm == "fsr3_j0" || r.arm.StartsWith("j0_") || r.arm == "reusejit_off" || r.arm == "suncache_off" || r.arm.EndsWith("_sc0")) && r.pass == 0))) yield return CostRayStatsWindow(path.name + (r.arm == "full" ? "" : " [" + r.arm + "]"));   // task 245: + foliage arms
             acd.resetHistory = true;
             yield return Frames(10);
         }

@@ -21,7 +21,9 @@ namespace VoxelEngine.Rendering
         /// Task 250: the PRIMARY record's [5] counts grass-fringe hits (137 / 146); a primary ray never takes the foliage
         /// early-out, so the slot was always 0 there (sun / sky records keep [5] = folstop). No record growth.
         public const int FRINGE = 5;
-        public const int LEN = HDR + KINDS * BANDS * REC;   // = RaymarchFeature.RAYSTATS_LEN
+        /// Task 256: 8 words after the records, the sun cache path's counters (Raymarch.compute RS_SC = 2408).
+        public const int SC = HDR + KINDS * BANDS * REC, SC_WORDS = 8;
+        public const int LEN = SC + SC_WORDS;   // = RaymarchFeature.RAYSTATS_LEN
         public static readonly string[] KindNames = { "primary", "sun", "sky" };
         public static readonly string[] BandNames = { "0-10 m", "10-40 m", "40-82 m", "82 m+" };
 
@@ -138,6 +140,16 @@ namespace VoxelEngine.Rendering
                    $"key {P(d[5], d[4]):F1}%, prior {P(d[6], d[4]):F1}%, traced inline {P(d[7], d[4]):F1}% ({d[7] / frames:N0}/frame)\n";
         }
 
+        /// Task 256: the cache path (-suncache 1): lookups, the near zone's legs (run / steps / capped / from the history), contact-only.
+        public static string SunCacheLine(uint[] d, double frames)
+        {
+            double P(uint n, uint of) => of > 0 ? 100.0 * n / of : 0.0;
+            uint look = d[SC], near = d[SC + 1], legs = d[SC + 2], legSteps = d[SC + 3], capped = d[SC + 4], hist = d[SC + 5], only = d[SC + 6], steps = d[SC + 7];
+            return $"    [suncache] lookups {look / frames:N0}/frame (near zone {P(near, look):F1}%), contact-only {P(only, look):F2}%; near legs run {legs / frames:N0}/frame " +
+                   $"({P(legs, near):F1}% of near faces), steps/leg {(legs > 0 ? (double)legSteps / legs : 0):F1} (contact incl.), capped {P(capped, legs):F1}%, " +
+                   $"from history {hist / frames:N0}/frame; all cache-path ray steps {steps / frames:N0}/frame ({(look > 0 ? (double)steps / look : 0):F1}/lookup)\n";
+        }
+
         /// The table for one counter window. d.Length must be LEN; frames = d[0] (the GPU's own count).
         public static string Format(uint[] d, string title)
         {
@@ -148,6 +160,7 @@ namespace VoxelEngine.Rendering
             sb.Append($"  [raystats] {title}: {d[0]} frames (GPU-counted), {pixels / frames:N0} primary px/frame; per frame, " +
                       "band = camera distance of the ray's pixel / face (no hit or far band = 82 m+)\n");
             sb.Append(HistLine(d, frames));
+            if (d[SC] > 0) sb.Append(SunCacheLine(d, frames));   // task 256
             sb.Append("    kind    band      rays/frame  %px  steps/frame  avg/ray  p50 steps  p95 steps  tier-0  blocked   leaf  folstop\n");
             for (int kind = 0; kind < KINDS; kind++)
             {

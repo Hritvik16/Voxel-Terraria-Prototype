@@ -1,0 +1,7 @@
+twin vs oracle: 153600 lookups, 0 differ by > 1e-4 (0.000 %); near-zone (5 m) strength on exactly-lit floor faces 100.0 % over 401
+sun 80 az 30: mismatches 0
+sun 80 az 255: mismatches 0
+sun 60 az 30: mismatches 0
+sun 60 az 255: mismatches 0
+sun 45 az 30: mismatches 0
+sun 45 az 255: mismatches 0

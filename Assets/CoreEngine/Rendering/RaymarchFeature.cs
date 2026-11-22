@@ -844,7 +844,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
     /// Task 244 (capture only): the temporal sun / sky-fill frame counters stop advancing, so a still pose converges to ONE
     /// image (the same rays every frame) and two frames can be compared byte for byte (the -raystats identity stills).
     public static bool DebugFreezeTemporal = false;
-    public const int RAYSTATS_LEN = VoxelEngine.Rendering.RayStatsReport.LEN;   // 8 + 12 x 200
+    public const int RAYSTATS_LEN = VoxelEngine.Rendering.RayStatsReport.LEN;   // 8 + 12 x 200 + 8 (task 256)
     public static GraphicsBuffer RayStatsBuffer { get; private set; }
     private static readonly uint[] _rayStatsZero = new uint[RAYSTATS_LEN];
     /// Allocates (first call) and zeroes the counters; the next frames accumulate until RequestRayStats.
@@ -891,7 +891,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
     public static bool DebugPixelRequested { get; private set; }
     private const int DEBUG_BUFFER_FLOATS = 128;
 
-    class RaymarchPass : ScriptableRenderPass
+    partial class RaymarchPass : ScriptableRenderPass   // task 256: partial (RaymarchFeature.SunCache.cs)
     {
         private ComputeShader _compute;
         private ComputeShader _computeStripped;
@@ -1034,6 +1034,11 @@ public partial class RaymarchFeature : ScriptableRendererFeature
             public int kSunDefer;                   // task 168c: CSSunDeferLean, or -1 (not this frame)
             public TextureHandle sunDeferB;         // task 168c: the blocked outcome's colour
             public TextureHandle sunContactTex;     // task 252b: the cost arms' 1x1 tap texture (far-shading primaries)
+            public bool scOn;                       // task 256: the cached sun shadow draws this frame (RaymarchFeature.SunCache.cs)
+            public TextureHandle scTex, scKeys;     // task 256: its run maps + tile keys (1 x 1 dummies while off)
+            public Vector4[] scS, scU, scV, scA, scSel;
+            public int scJobCount, scFresh;
+            public int[] scClears;
             public Vector4[] shellRing, shellLo, shellHi, shellCam, shellBounds;
             public int tier0Refused;                // task 194
             public VoxelEngine.Rendering.FarField.Scatter[] farScatters;
@@ -1192,10 +1197,12 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     _tsDummyR = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, SHADOW_REC_STRIDE);
                     _tsDummyW = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, SHADOW_REC_STRIDE);
                 }
-                passData.temporalShadows = TemporalShadows ? 1 : 0;
+                // Task 256: with -suncache 1 the history carries only the near legs' records (SunCacheHistoryNeeded).
+                bool tsWanted = SunCacheOn ? SunCacheHistoryNeeded : TemporalShadows;
+                passData.temporalShadows = tsWanted ? 1 : 0;
                 passData.histPrevJit = (Vector2)SunLowReference.HistPrevJitter(ReuseJit, _histJitLast);   // task 260: before this frame's jitter is chosen
                 // Task 232: the low-res sun keeps its records in the same history (12 B each).
-                if (TemporalShadows || ValidSunRes(SunRes) > 1)
+                if (tsWanted || (!SunCacheOn && ValidSunRes(SunRes) > 1))
                 {
                     if (_tsA == null || _tsW != dispatchW || _tsH != dispatchH)
                     {
@@ -1212,7 +1219,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     passData.tsRead = _tsA; passData.tsWrite = _tsB;
                     passData.tsValid = _tsValid ? 1 : 0;
                     passData.tsFrame = DebugFreezeTemporal ? _tsFrame : _tsFrame++;   // task 244: capture-only freeze
-                    passData.tsReuseMask = ValidReusePeriod(ShadowReusePeriod) - 1;
+                    passData.tsReuseMask = SunCacheOn ? 3 : ValidReusePeriod(ShadowReusePeriod) - 1;   // task 256: legs 1 in 4
                     passData.tsPrevVP = _tsPrevVP;
                     var tc = cameraData.camera;
                     _tsPrevVP = tc.projectionMatrix * tc.worldToCameraMatrix;
@@ -1700,7 +1707,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                 bool diet2Roof = KernelDiet2Rule.RoofKernel(passData.roofSkip);
                 if (diet2 && diet2Roof && !activeCompute.HasKernel("CSMainFarShadeLeanRoof")) diet2 = false;
                 // Task 168c: the sun-defer kernel needs the pre-pass's ShellPre (it carries the rays); not with the roof skip.
-                bool diet2Sun = diet2 && !diet2Roof && KernelDiet2Rule.SunDeferKernel(SunDefer, passData.kShellPrepass >= 0)
+                bool diet2Sun = diet2 && !diet2Roof && !SunCacheOn && KernelDiet2Rule.SunDeferKernel(SunDefer, passData.kShellPrepass >= 0)   // task 256: no defer under the cache
                     && activeCompute.HasKernel("CSMainFarShadeLeanSun") && activeCompute.HasKernel("CSSunDeferLean");
                 passData.kSunDefer = -1;
                 if (diet2)
@@ -1727,7 +1734,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                 SkyFillResDrawnLastFrame = passData.sfLow == 0 ? 0 : 1 << passData.sfLow;
                 // Task 232: the low-res sun's trace pass, with a far-shading primary kernel that is not the sun-defer one.
                 passData.sunLow = 0; passData.kSunTrace = -1;
-                if (ValidSunRes(SunRes) > 1 && passData.primaryFarShade && !diet2Sun && passData.tsRead != _tsDummyR
+                if (ValidSunRes(SunRes) > 1 && !SunCacheOn && passData.primaryFarShade && !diet2Sun && passData.tsRead != _tsDummyR
                     && activeCompute.HasKernel("CSSunTrace"))
                 {
                     passData.sunLow = SunRes == 4 ? 2 : 1;
@@ -1736,7 +1743,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                 }
                 {
                     // A history written by the other mode holds the other record kind: drop it for one frame.
-                    int tsMode = passData.sunLow != 0 ? passData.sunLow : (TemporalShadows ? 0 : -1);
+                    int tsMode = passData.sunLow != 0 ? passData.sunLow : (passData.temporalShadows != 0 ? (SunCacheOn && passData.primaryFarShade ? 10 : 0) : -1);   // task 256: leg records
                     if (tsMode != _tsMode) passData.tsValid = 0;
                     _tsMode = tsMode;
                 }
@@ -1850,6 +1857,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     passData.sunContactTex = renderGraph.ImportTexture(_sunContactRT);
                     builder.UseTexture(passData.sunContactTex, AccessFlags.Read);
                 }
+                SunCachePrepare(passData, builder, renderGraph, cameraData.camera, activeCompute, clip);   // task 256
                 if (passData.ups != null) { builder.UseTexture(passData.ups.motion, AccessFlags.Write); builder.UseTexture(passData.ups.depth, AccessFlags.Write); }
                 if (passData.ups != null && passData.ups.reactive.IsValid()) builder.UseTexture(passData.ups.reactive, AccessFlags.Write);   // task 174
                 builder.AllowPassCulling(false);
@@ -2183,6 +2191,8 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     cmd.SetComputeTextureParam(data.compute, data.kPrimary, "ResultTexture", data.taaResolve != 0 ? data.taaScratch : data.target);
                     if (data.kSunDefer >= 0) cmd.SetComputeTextureParam(data.compute, data.kPrimary, "SunDeferB", data.sunDeferB);   // task 168c
                     if (data.primaryFarShade) cmd.SetComputeTextureParam(data.compute, data.kPrimary, "_SunContactTex", data.sunContactTex);   // task 252b
+                    SunCacheDispatch(cmd, data);                                           // task 256: uniforms, key clears, the build
+                    if (data.primaryFarShade) SunCacheBindRead(cmd, data, data.kPrimary);   // task 256
 
                     int threadGroupsX = Mathf.CeilToInt(data.dispatchWidth / 8f);
                     int threadGroupsY = Mathf.CeilToInt(data.dispatchHeight / 8f);
@@ -2259,6 +2269,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.SetComputeBufferParam(data.compute, kSky, "SkyHistW", data.sfWrite);
                         cmd.SetComputeBufferParam(data.compute, kSky, "FoliageDens", data.foliage);   // task 245
                         cmd.SetComputeBufferParam(data.compute, kSky, "RayStats", data.rayStats);   // task 244 (read by the Diag twin only)
+                        SunCacheBindRead(cmd, data, kSky);   // task 256: the bounce leg's lookup
                         int sfBs = data.sfLow;
                         int bx = (data.dispatchWidth + (1 << sfBs) - 1) >> sfBs, by = (data.dispatchHeight + (1 << sfBs) - 1) >> sfBs;
                         cmd.DispatchCompute(data.compute, kSky, (bx + 7) / 8, (by + 7) / 8, 1);
@@ -2433,6 +2444,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
         _lightDummy?.Release(); _lightDummy = null;
         _sunContactRT?.Release(); _sunContactRT = null;   // task 252b
         if (_sunContactTex != null) { CoreUtils.Destroy(_sunContactTex); _sunContactTex = null; }
+        SunCacheRelease();   // task 256
         _sfA?.Release(); _sfB?.Release(); _sfDummyR?.Release(); _sfDummyW?.Release();   // task 193
         _sfA = _sfB = _sfDummyR = _sfDummyW = null;
         _farDummy = null;

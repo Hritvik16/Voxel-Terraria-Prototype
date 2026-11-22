@@ -697,6 +697,7 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
             // implements IEquatable so it does not box.
             _lastUploadEpoch[chunkCoord] = _uploadEpoch;
             if (RecordUploadedChunks && UploadedChunks.Count < UploadedChunksCap) UploadedChunks.Add(chunkCoord);
+            VoxelEngine.Rendering.SunCache.NotifyChunkUploaded(chunkCoord);   // task 256: no-op unless -suncache 1 draws
             stats.chunksUploaded++;
             bytes += EngineConfig.CLIPMAP_BYTES_PER_CHUNK;
         }

@@ -2363,3 +2363,36 @@ found and never fewer hits than the old window; wiring pins). Result (forest_eye
 sun key hits 66.9 -> 68.6 %, sky key 75.5 -> 77.4 %, inline 9.5 -> 8.3 % (j0 100 %); walk_near 99.8 -> 100 %. ms unchanged (FULL
 148.6 vs reusejit_off 150.6, noise 15.9; j0 97.5). The remaining misses are sub-pixel / foliage faces (10 m+): R1 fixed 63 % of the
 0-10 m jitter misses, 13 % at 10-40 m, ~0 beyond. Driver `Screenshots/260/drive.sh`.
+
+**Task 256 (engine, owner Q-252b (b) 2026-11-21; AMENDMENT_8_18 step 1 = 247c): CACHED SUN SHADOW on the GPU, `-suncache 1` (default 0 =
+OFF, play unchanged).** `Raymarch.compute`: `CSSunCacheBuild` (one thread per sun line, 16 x 16-line jobs; the first solid RUN per line
+through the tier-0 mirror, air-mip / brick leaps; F lines = task 133's ShellMarch from the window's sun-side face) + `CSSunCacheClear`
+(a new slot's tile keys); lookup `SunCacheShadow` in the far-shading primaries (uniform `SUN_CACHE_ON`; ONE TraceShadowRay from §6.5's
+origin with a distance cap `gSunDistCap` = contact 8 cells, + the near leg span + 2 <= 128 for a face < 12.8 m the taps do not call lit;
+blocked inside 8 cells = exact 0; taps x (1 - F)); `SunCacheBounce` in the sky fill's bounce leg (no contact ray). Storage: ONE 512 x 512
+x 15 R32_UInt array (N0-N3 + F x prev / cur / next) + 15 x 32 x 32 tile keys = 15.06 MiB, allocated only when it first draws.
+`SunCache.cs` (VoxelEngine.Rendering): slots (SunCacheReference's basis, integer chunk anchor), rotation every 16 / 32 / 64 / 64 / 64
+frames with the next slot built TWO PERIODS AHEAD (task 249), sun-jump / teleport reset, demand tiles (frustum per band; N3 / F = the
+window box), the line budget (`-suncachebudget`, 32,768): edit boxes (exact rects, every live slot, cap 8 k) -> cur's missing tiles (N3,
+F, N2, N1, N0, nearest first) -> stale tiles (non-edit chunk re-uploads) -> next's slice. Hooks: `EditService` -> `NotifyEditedVoxel`,
+`TerrainClipmap.UploadDirty` -> `NotifyChunkUploaded` (no-ops while off). Near zone `-suncachenear 0|1` (default 1);
+`-suncachenearreuse 1|4` (default 4 = leg records 0 / 1 / 2 on the keyed `-tshadow` history, an edit within 25.6 m runs every leg that
+frame; the history buffers exist only with 4). Under the cache: `-sunres 1`, no sun defer, no 2x2 reuse; shell-hit faces keep task 80's
+ray (step 2 = 247d). Counters: `-raystats` `[suncache]` line (lookups, near legs run / steps / capped / from history, contact-only),
+`SunCache.Summary` + the build kernel's lines / steps per map. Capture: arm `suncache_off`, any arm + `_sc0` (= that arm with the cache
+off), `-suncachedemo 1` (near-dapple close-up ON / OFF at `-scdappledeg` 50; 3-leaf edit demo at forest_eye, raw stills +0 / +1 / +8).
+CPU twin `SunCacheGpuTwin` (the shader's storage, jobs and lookup line for line); tests `SunCacheGpuTests` (twin = oracle on 153,600
+canopy lookups, near-zone dapples 100 %, leg records, edit dirty lines, toroidal keys, rotation, night, pins). Driver `Screenshots/256/drive.sh`.
+Bug found by the first launch and fixed in the task: steep lines enter the window box through its ceiling-clipped top, the entry
+nudge (1e-4) is below float32 resolution at y ~9,000 voxels, so the entry cell floored ONTO the ceiling row and the build loop ended
+at once (0 steps, CLEAR = lit: no tree shadows at noon, cliff1 lit). `ScBuildLine` now clamps the entry cell to the clipped box, as
+the oracle does (pin + float32 repro `Shader_LineEntryClampedToTheClippedBox`); the CPU twin could not see it (it builds with the
+oracle's `BuildLine`). Capture-only `-suncachediag 1` (`PlaygroundCapture.SunCacheDiag.cs`): after each cache-ON still, the
+cache read back and N0 / N1 lines re-marched on the CPU (`[scdiag] WORDS`), the twin's lookup over the read-back words vs an exact
+CPU sun ray at faces in view (`LOOKUP ... LEAKS / FALSE SHADOWS`), F's blocked share, a forced cold rebuild window (`COLD
+REBUILD`, `SunCache.forceReset`) and a sun-clock window at play's 20-minute day (`CLOCK RUNNING`): lines / frame, steps / line. Second fix: F
+(shell occluders) refreshed only through rotation, which needs the sun clock running; with it stopped, F built while an arrival's
+shells streamed in stayed open (cliff1: 4 % blocked vs 39 % rebuilt, ON 18.5 % of pixels brighter). `SunCache.BeginFrame` now marks
+F's held tiles stale every 64 frames while the clock is stopped (8.18 sec. 2.4's "F refreshes on its 64-frame period"); test
+`Manager_StoppedClock_FRefreshesOnItsPeriod_NMapsDoNot`; cliff1 ON brighter 18.5 % -> 0.10 %. Open (owner): ON loses C.10's soft
+penumbra past the 0.8 m contact ray (8.18 table: soft C.10 on the contact cells only), so near shadow edges are harder.
