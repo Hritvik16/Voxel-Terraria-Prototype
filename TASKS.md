@@ -2396,3 +2396,11 @@ shells streamed in stayed open (cliff1: 4 % blocked vs 39 % rebuilt, ON 18.5 % o
 F's held tiles stale every 64 frames while the clock is stopped (8.18 sec. 2.4's "F refreshes on its 64-frame period"); test
 `Manager_StoppedClock_FRefreshesOnItsPeriod_NMapsDoNot`; cliff1 ON brighter 18.5 % -> 0.10 %. Open (owner): ON loses C.10's soft
 penumbra past the 0.8 m contact ray (8.18 table: soft C.10 on the contact cells only), so near shadow edges are harder.
+
+**Task 261 (performance, supervisor 2026-11-21, G-258 (C)): budget baseline = MEDIAN of 3 warm checks.** One launch per pose was too
+noisy (255 / 258: jungle_eye noon 61.2 / 75.5 / 79.9 ms). `tools/overnight/budget_median.py --run DIR x3 [--rebaseline WHO --count-file F]`
+reads each `run-budget-check.sh` folder's `check.txt` (the logs it judged, reruns included), builds budget_compare's per-pose numbers,
+takes the median and spread (max - min) per pose x number, and prints a PROPOSAL table. A worst-case number whose spread exceeds its global
+tolerance gets a per-pose floor = the spread in PERF_BUDGET.json `tolerance_by_pose`; `budget_compare.compare()` uses max(global, floor).
+Memory/refusal tolerances stay global. Runs 2..N use `SKIP_BUILD=1 SKIPWARM=1` straight after run 1 (its warm-up); the script ignores
+only the SKIPWARM "not clean" note. Report `Logs/overnight/261/median_proposal.txt`; previous baseline kept in `previous_baselines[0]`.

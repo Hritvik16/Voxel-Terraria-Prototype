@@ -1,7 +1,7 @@
 {
   "_what": "Performance budget for the guard in PERF_BUDGET_GUARD.md (task 220). Read by tools/overnight/run-budget-check.sh (task 230; owner Q-AO (b), N = 5). The baseline is a RATCHET: the check fails when a number gets worse than the baseline by more than its tolerance; the targets are reported as distance only (today every arm is 3x over them, so failing on them would fail every run and teach everyone to ignore it).",
   "version": 2,
-  "status": "ACCEPTED -- baseline from run-budget-check.sh, 2026-11-18 (owner 2026-11-17, task 235)",
+  "status": "ACCEPTED -- baseline = median of 3 checks, 2026-11-22 (supervisor 2026-11-21, G-258 (C))",
   "machine": "MacBook Air M1, 8 GB, fanless; AC power; warm steady state (one discarded warm-up launch first)",
   "settings": {
     "_why": "Play's own look (owner 2026-11-16 Q-AN: keep the look). 219 showed the presets change memory, not time (Low 108.0 vs High 111.4 ms), so the check runs what the owner plays.",
@@ -205,146 +205,301 @@
     "poses": {
       "walk_near_16": {
         "role": "worst",
-        "full_p50_ms": 35.4,
-        "full_p95_ms": 86.9,
-        "frames_over_33ms_pct": 56.8,
-        "full_noise_ms": 13.5,
-        "deficit": 0,
         "step_ms": {
-          "sun_shadow": 12.9,
-          "sky_fill": -0.5,
-          "shells": 7.0,
+          "shells": 9.5,
+          "sky_fill": 2.2,
+          "sun_shadow": 10.7,
           "torch_flood": 0.0,
-          "rest": 23.0
+          "rest": 19.2
         },
         "step_noise_ms": {
-          "sun_shadow": 13.5,
-          "sky_fill": 1.5,
-          "shells": 4.0
+          "shells": 7.4,
+          "sky_fill": 0.8,
+          "sun_shadow": 0.5
         },
-        "ceiling_p50_ms": 18.6,
-        "ceiling_noise_ms": 2.4,
+        "full_p50_ms": 32.1,
+        "full_p95_ms": 85.2,
+        "frames_over_33ms_pct": 48.6,
+        "full_noise_ms": 9.3,
+        "ceiling_p50_ms": 17.8,
+        "ceiling_noise_ms": 2.0,
+        "deficit": 0,
         "flood_state": [
           "skip"
         ]
       },
       "forest_eye_16": {
         "role": "worst",
-        "full_p50_ms": 135.4,
-        "full_p95_ms": 198.2,
-        "frames_over_33ms_pct": 97.9,
-        "full_noise_ms": 11.2,
-        "deficit": 573,
         "step_ms": {
-          "sun_shadow": 54.7,
-          "sky_fill": 25.5,
+          "sky_fill": 18.6,
+          "sun_shadow": 57.8,
           "torch_flood": 0.0,
-          "rest": 55.2
+          "rest": 47.6
         },
         "step_noise_ms": {
-          "sun_shadow": 0.0,
-          "sky_fill": 11.2
+          "sky_fill": 5.7,
+          "sun_shadow": 1.3
         },
+        "full_p50_ms": 124.0,
+        "full_p95_ms": 208.8,
+        "frames_over_33ms_pct": 100.0,
+        "full_noise_ms": 7.0,
+        "deficit": 579,
         "flood_state": [
           "skip"
         ]
       },
       "jungle_eye_noon": {
         "role": "worst",
-        "full_p50_ms": 70.0,
-        "full_p95_ms": 99.9,
-        "frames_over_33ms_pct": 99.5,
-        "full_noise_ms": 4.4,
-        "deficit": 942,
         "step_ms": {
-          "sun_shadow": 15.5,
-          "sky_fill": -0.8,
+          "sky_fill": 0.7,
+          "sun_shadow": 16.2,
           "torch_flood": 0.0,
-          "rest": 55.3
+          "rest": 43.2
         },
         "step_noise_ms": {
-          "sun_shadow": 3.8,
-          "sky_fill": 4.4
+          "sky_fill": 1.8,
+          "sun_shadow": 1.8
         },
+        "full_p50_ms": 60.1,
+        "full_p95_ms": 98.8,
+        "frames_over_33ms_pct": 79.1,
+        "full_noise_ms": 3.6,
+        "deficit": 940,
         "flood_state": [
           "skip"
         ]
       },
       "torch_camp_night": {
         "role": "worst",
-        "full_p50_ms": 52.7,
-        "full_p95_ms": 76.5,
-        "frames_over_33ms_pct": 90.9,
-        "full_noise_ms": 1.2,
-        "deficit": 0,
         "step_ms": {
-          "sun_shadow": 0.4,
-          "sky_fill": 0.9,
-          "torch_flood": 8.4,
-          "rest": 43.0
+          "sky_fill": 4.6,
+          "sun_shadow": -0.1,
+          "torch_flood": 7.4,
+          "rest": 33.7
         },
         "step_noise_ms": {
-          "sun_shadow": 0.0,
-          "sky_fill": 8.3,
-          "torch_flood": 1.2
+          "sky_fill": 7.0,
+          "sun_shadow": 0.2,
+          "torch_flood": 0.2
         },
-        "points_full_p50_ms": 65.9
+        "full_p50_ms": 45.6,
+        "full_p95_ms": 78.1,
+        "frames_over_33ms_pct": 74.2,
+        "full_noise_ms": 0.2,
+        "points_full_p50_ms": 57.9,
+        "deficit": 0
       },
       "walk_near_noon": {
         "role": "control",
-        "full_p50_ms": 34.1,
-        "full_p95_ms": 64.0,
-        "frames_over_33ms_pct": 53.9,
-        "full_noise_ms": 10.9,
-        "deficit": 0,
         "step_ms": {},
-        "step_noise_ms": {}
+        "step_noise_ms": {},
+        "full_p50_ms": 31.1,
+        "full_p95_ms": 69.4,
+        "frames_over_33ms_pct": 47.2,
+        "full_noise_ms": 8.9,
+        "deficit": 0
       },
       "forest_eye_noon": {
         "role": "control",
-        "full_p50_ms": 99.2,
-        "full_p95_ms": 138.6,
-        "frames_over_33ms_pct": 97.3,
-        "full_noise_ms": 0.2,
-        "deficit": 573,
         "step_ms": {},
-        "step_noise_ms": {}
+        "step_noise_ms": {},
+        "full_p50_ms": 84.2,
+        "full_p95_ms": 134.4,
+        "frames_over_33ms_pct": 100.0,
+        "full_noise_ms": 0.6,
+        "deficit": 579
       }
     },
     "memory": {
-      "walk_peak_mb": 2534.5,
-      "walk_gpu_refusals": 0,
-      "walk_gpu_body_pool_peak": 137730,
-      "walk_cpu_pool_peak": 280111,
+      "cpu_pool_peak_max": 496310,
       "cpu_valve": 484500,
-      "forest_peak_mb": 2621.1,
-      "forest_gpu_refusals": 0,
+      "forest_cpu_pool_peak": 496310,
       "forest_gpu_body_pool_peak": 245704,
-      "forest_cpu_pool_peak": 496071,
-      "jungle_peak_mb": 2520.8,
-      "jungle_gpu_refusals": 4472,
-      "jungle_gpu_body_pool_peak": 254400,
-      "jungle_cpu_pool_peak": 493060,
-      "night_peak_mb": 2511.9,
-      "night_gpu_refusals": 0,
-      "night_gpu_body_pool_peak": 103611,
-      "night_cpu_pool_peak": 225775,
-      "gpu_refusals_walk_near": 0,
-      "process_peak_mb": 2621.1,
-      "gpu_refusals_max": 4472,
+      "forest_gpu_refusals": 0,
+      "forest_peak_mb": 2422.3,
       "gpu_body_pool_peak_max": 254400,
-      "cpu_pool_peak_max": 496071
+      "gpu_refusals_max": 4073,
+      "gpu_refusals_walk_near": 0,
+      "jungle_cpu_pool_peak": 493971,
+      "jungle_gpu_body_pool_peak": 254400,
+      "jungle_gpu_refusals": 4073,
+      "jungle_peak_mb": 2535.1,
+      "night_cpu_pool_peak": 225775,
+      "night_gpu_body_pool_peak": 103611,
+      "night_gpu_refusals": 0,
+      "night_peak_mb": 2552.0,
+      "process_peak_mb": 2553.9,
+      "walk_cpu_pool_peak": 280111,
+      "walk_gpu_body_pool_peak": 137730,
+      "walk_gpu_refusals": 0,
+      "walk_peak_mb": 2469.2
     },
-    "date": "2026-11-18",
+    "date": "2026-11-22",
+    "method": "median of 3 warm run-budget-check.sh runs (task 261); spread in PROPOSAL table",
     "sources": [
-      "Logs/budget/2026-11-17_235256/costsplit_walk.txt",
-      "Logs/budget/2026-11-17_235256/costsplit_forest.txt",
-      "Logs/budget/2026-11-17_235256/costsplit_jungle.txt",
-      "Logs/budget/2026-11-17_235256/costsplit_night.txt"
+      "Logs/budget/2026-11-22_024304/costsplit_walk.txt",
+      "Logs/budget/2026-11-22_024304/costsplit_forest.txt",
+      "Logs/budget/2026-11-22_024304/costsplit_jungle.txt",
+      "Logs/budget/2026-11-22_024304/costsplit_night.txt",
+      "Logs/budget/2026-11-22_042342/costsplit_walk.txt",
+      "Logs/budget/2026-11-22_042342/costsplit_forest.txt",
+      "Logs/budget/2026-11-22_042342/costsplit_jungle.txt",
+      "Logs/budget/2026-11-22_042342/costsplit_night.txt",
+      "Logs/budget/2026-11-22_055748/costsplit_walk.txt",
+      "Logs/budget/2026-11-22_055748/costsplit_forest.txt",
+      "Logs/budget/2026-11-22_055748/costsplit_jungle_rerun.txt",
+      "Logs/budget/2026-11-22_055748/costsplit_night.txt"
     ],
     "settings": "[play flags] -quality high -renderrows 432 -shellwait 60; walk: -startsun 16 -costtimedpaths walk_near -costarms skyfill0,sun_off,shells_off,ceiling,startsun_off | forest: -startsun 16 -costfixed forest_eye -costtimedpaths forest_eye -costarms skyfill0,sun_off,startsun_off | jungle: -startsun 0 -costfixed jungle_eye -costtimedpaths jungle_eye -costarms skyfill0,sun_off | night: -costpaths torch -costarms tf_on,tl_none,skyfill0,sun_off"
   },
   "previous_baselines": [
+    {
+      "_note": "v2 worst-case baseline (one check, task 235), replaced by task 261 median of 3",
+      "baseline": {
+        "poses": {
+          "walk_near_16": {
+            "role": "worst",
+            "full_p50_ms": 35.4,
+            "full_p95_ms": 86.9,
+            "frames_over_33ms_pct": 56.8,
+            "full_noise_ms": 13.5,
+            "deficit": 0,
+            "step_ms": {
+              "sun_shadow": 12.9,
+              "sky_fill": -0.5,
+              "shells": 7.0,
+              "torch_flood": 0.0,
+              "rest": 23.0
+            },
+            "step_noise_ms": {
+              "sun_shadow": 13.5,
+              "sky_fill": 1.5,
+              "shells": 4.0
+            },
+            "ceiling_p50_ms": 18.6,
+            "ceiling_noise_ms": 2.4,
+            "flood_state": [
+              "skip"
+            ]
+          },
+          "forest_eye_16": {
+            "role": "worst",
+            "full_p50_ms": 135.4,
+            "full_p95_ms": 198.2,
+            "frames_over_33ms_pct": 97.9,
+            "full_noise_ms": 11.2,
+            "deficit": 573,
+            "step_ms": {
+              "sun_shadow": 54.7,
+              "sky_fill": 25.5,
+              "torch_flood": 0.0,
+              "rest": 55.2
+            },
+            "step_noise_ms": {
+              "sun_shadow": 0.0,
+              "sky_fill": 11.2
+            },
+            "flood_state": [
+              "skip"
+            ]
+          },
+          "jungle_eye_noon": {
+            "role": "worst",
+            "full_p50_ms": 70.0,
+            "full_p95_ms": 99.9,
+            "frames_over_33ms_pct": 99.5,
+            "full_noise_ms": 4.4,
+            "deficit": 942,
+            "step_ms": {
+              "sun_shadow": 15.5,
+              "sky_fill": -0.8,
+              "torch_flood": 0.0,
+              "rest": 55.3
+            },
+            "step_noise_ms": {
+              "sun_shadow": 3.8,
+              "sky_fill": 4.4
+            },
+            "flood_state": [
+              "skip"
+            ]
+          },
+          "torch_camp_night": {
+            "role": "worst",
+            "full_p50_ms": 52.7,
+            "full_p95_ms": 76.5,
+            "frames_over_33ms_pct": 90.9,
+            "full_noise_ms": 1.2,
+            "deficit": 0,
+            "step_ms": {
+              "sun_shadow": 0.4,
+              "sky_fill": 0.9,
+              "torch_flood": 8.4,
+              "rest": 43.0
+            },
+            "step_noise_ms": {
+              "sun_shadow": 0.0,
+              "sky_fill": 8.3,
+              "torch_flood": 1.2
+            },
+            "points_full_p50_ms": 65.9
+          },
+          "walk_near_noon": {
+            "role": "control",
+            "full_p50_ms": 34.1,
+            "full_p95_ms": 64.0,
+            "frames_over_33ms_pct": 53.9,
+            "full_noise_ms": 10.9,
+            "deficit": 0,
+            "step_ms": {},
+            "step_noise_ms": {}
+          },
+          "forest_eye_noon": {
+            "role": "control",
+            "full_p50_ms": 99.2,
+            "full_p95_ms": 138.6,
+            "frames_over_33ms_pct": 97.3,
+            "full_noise_ms": 0.2,
+            "deficit": 573,
+            "step_ms": {},
+            "step_noise_ms": {}
+          }
+        },
+        "memory": {
+          "walk_peak_mb": 2534.5,
+          "walk_gpu_refusals": 0,
+          "walk_gpu_body_pool_peak": 137730,
+          "walk_cpu_pool_peak": 280111,
+          "cpu_valve": 484500,
+          "forest_peak_mb": 2621.1,
+          "forest_gpu_refusals": 0,
+          "forest_gpu_body_pool_peak": 245704,
+          "forest_cpu_pool_peak": 496071,
+          "jungle_peak_mb": 2520.8,
+          "jungle_gpu_refusals": 4472,
+          "jungle_gpu_body_pool_peak": 254400,
+          "jungle_cpu_pool_peak": 493060,
+          "night_peak_mb": 2511.9,
+          "night_gpu_refusals": 0,
+          "night_gpu_body_pool_peak": 103611,
+          "night_cpu_pool_peak": 225775,
+          "gpu_refusals_walk_near": 0,
+          "process_peak_mb": 2621.1,
+          "gpu_refusals_max": 4472,
+          "gpu_body_pool_peak_max": 254400,
+          "cpu_pool_peak_max": 496071
+        },
+        "date": "2026-11-18",
+        "sources": [
+          "Logs/budget/2026-11-17_235256/costsplit_walk.txt",
+          "Logs/budget/2026-11-17_235256/costsplit_forest.txt",
+          "Logs/budget/2026-11-17_235256/costsplit_jungle.txt",
+          "Logs/budget/2026-11-17_235256/costsplit_night.txt"
+        ],
+        "settings": "[play flags] -quality high -renderrows 432 -shellwait 60; walk: -startsun 16 -costtimedpaths walk_near -costarms skyfill0,sun_off,shells_off,ceiling,startsun_off | forest: -startsun 16 -costfixed forest_eye -costtimedpaths forest_eye -costarms skyfill0,sun_off,startsun_off | jungle: -startsun 0 -costfixed jungle_eye -costtimedpaths jungle_eye -costarms skyfill0,sun_off | night: -costpaths torch -costarms tf_on,tl_none,skyfill0,sun_off"
+      }
+    },
     {
       "_note": "v1 (noon walk_near) provisional baseline from 212 + 219, replaced by task 235's worst-case v2",
       "baseline": {
@@ -398,6 +553,30 @@
       "date": "2026-11-18",
       "by": "owner 2026-11-17, task 235",
       "what": "rebaseline by run-budget-check.sh; verdict vs the previous baseline: PASS"
+    },
+    {
+      "date": "2026-11-22",
+      "by": "supervisor 2026-11-21, G-258 (C)",
+      "what": "task 261 median rebaseline of 3 checks; median vs the previous baseline: WARN"
     }
-  ]
+  ],
+  "tolerance_by_pose": {
+    "walk_near_16": {
+      "step_ms": {
+        "shells": 3.6
+      }
+    },
+    "jungle_eye_noon": {
+      "full_p50_ms": 5.3,
+      "step_ms": {
+        "sky_fill": 5.3
+      }
+    },
+    "torch_camp_night": {
+      "step_ms": {
+        "sky_fill": 4.3
+      }
+    },
+    "_what": "task 261: ms floors per pose = the spread of 3 warm checks where it exceeded the global tolerance; compare() uses max(global, floor)"
+  }
 }

@@ -1,0 +1,60 @@
+BUDGET CHECK (tasks 230, 235: worst-case poses; PERF_BUDGET_GUARD.md sec. 3) -- 2026-11-22 08:48
+budget file PERF_BUDGET.json (status: ACCEPTED -- baseline from run-budget-check.sh, 2026-11-18 (owner 2026-; baseline 2026-11-18)
+walk   log Logs/budget/2026-11-22_055748/costsplit_walk.txt
+forest log Logs/budget/2026-11-22_055748/costsplit_forest.txt
+jungle log Logs/budget/2026-11-22_055748/costsplit_jungle_rerun.txt
+night  log Logs/budget/2026-11-22_055748/costsplit_night.txt
+settings: [play flags] -quality high -renderrows 432 -shellwait 60; walk: -startsun 16 -costtimedpaths walk_near -costarms skyfill0,sun_off,shells_off,ceiling,startsun_off | forest: -startsun 16 -costfixed forest_eye -costtimedpaths forest_eye -costarms skyfill0,sun_off,startsun_off | jungle: -startsun 0 -costfixed jungle_eye -costtimedpaths jungle_eye -costarms skyfill0,sun_off | night: -costpaths torch -costarms tf_on,tl_none,skyfill0,sun_off
+
+POSE x STEP, p50 ms (% of 33.3 ms = 30 fps)
+pose               role              FULL            sun       sky fill          flood           rest      p95  >33% deficit  note
+walk_near_16       worst       32.5 (98%)     10.7 (32%)       2.5 (8%)       0.0 (0%)     19.3 (58%)     86.1  49.0       0  of rest: shells 6.9; ceiling 17.8; flood skip
+forest_eye_16      worst     125.3 (376%)    57.2 (172%)     19.9 (60%)       0.0 (0%)    48.2 (145%)    208.8 100.0     584  flood skip
+jungle_eye_noon    worst      58.7 (176%)     16.2 (49%)       0.7 (2%)       0.0 (0%)    41.8 (126%)     91.1  80.9     940  flood skip
+torch_camp_night   worst      46.5 (140%)      -0.1 (0%)      4.6 (14%)      7.4 (22%)    34.6 (104%)     75.8  80.9       0  FULL = tf_on; sun/sky vs the point-light FULL 58.6
+walk_near_noon     control     31.1 (93%)              -              -              -              -     69.4  47.2       0  
+forest_eye_noon    control    84.1 (253%)              -              -              -              -    133.4  99.8     584  
+
+WORST POSE PER STEP (these rows decide the verdict):
+  FULL       forest_eye_16       125.3 ms = 3.8x 33.3 ms (+92.0 ms from 30 fps)
+  sun        forest_eye_16        57.2 ms = 172% of 33.3 ms; share 5.0 OVER SHARE
+  sky fill   forest_eye_16        19.9 ms =  60% of 33.3 ms; share 2.5 OVER SHARE
+  flood      torch_camp_night      7.4 ms =  22% of 33.3 ms; share 1.0 OVER SHARE
+  rest       forest_eye_16        48.2 ms = 145% of 33.3 ms
+  top 3 steps at the worst pose (forest_eye_16): sun 57.2, rest 48.2, sky fill 19.9
+
+number                                             now  baseline    delta     tol  status  share / target / note
+walk_near_16 FULL p50                             32.5      35.4     -2.9     5.0  PASS    target 33.3 (-0.8)
+walk_near_16 FULL p95                             86.1      86.9     -0.8    10.0  PASS    target 33.3 (+52.8)
+walk_near_16 step sun                             10.7      12.9     -2.2     3.0  PASS    share 5.0 OVER SHARE
+walk_near_16 step sky fill                         2.5      -0.5     +3.0     3.0  WARN    share 2.5
+walk_near_16 step flood                            0.0       0.0     +0.0     3.0  PASS    skip by day (229): 0 by construction
+walk_near_16 step shells                           6.9       7.0     -0.1     3.0  PASS    share 4.0 OVER SHARE
+walk_near_16 ceiling p50                          17.8      18.6     -0.8     5.0  PASS    (sky probe + sun + shells off)
+forest_eye_16 FULL p50                           125.3     135.4    -10.1     6.8  PASS    target 33.3 (+92.0); better than baseline (a perf task may rebaseline)
+forest_eye_16 FULL p95                           208.8     198.2    +10.6    15.9  WARN    target 33.3 (+175.5)
+forest_eye_16 step sun                            57.2      54.7     +2.5     8.2  PASS    share 5.0 OVER SHARE
+forest_eye_16 step sky fill                       19.9      25.5     -5.6     3.8  PASS    share 2.5 OVER SHARE; better than baseline (a perf task may rebaseline)
+forest_eye_16 step flood                           0.0       0.0     +0.0     3.0  PASS    skip by day (229): 0 by construction
+jungle_eye_noon FULL p50                          58.7      70.0    -11.3     5.0  PASS    target 33.3 (+25.4); better than baseline (a perf task may rebaseline)
+jungle_eye_noon FULL p95                          91.1      99.9     -8.8    10.0  PASS    target 33.3 (+57.8)
+jungle_eye_noon step sun                          16.2      15.5     +0.7     3.0  PASS    share 5.0 OVER SHARE
+jungle_eye_noon step sky fill                      0.7      -0.8     +1.5     3.0  PASS    share 2.5
+jungle_eye_noon step flood                         0.0       0.0     +0.0     3.0  PASS    skip by day (229): 0 by construction
+torch_camp_night FULL p50                         46.5      52.7     -6.2     5.0  PASS    target 33.3 (+13.2); better than baseline (a perf task may rebaseline)
+torch_camp_night FULL p95                         75.8      76.5     -0.7    10.0  PASS    target 33.3 (+42.5)
+torch_camp_night step sun                         -0.1       0.4     -0.5     3.0  PASS    share 5.0
+torch_camp_night step sky fill                     4.6       0.9     +3.7     3.0  WARN    share 2.5 OVER SHARE; noisy: noise 10.0 > tol 3.0
+torch_camp_night step flood                        7.4       8.4     -1.0     3.0  PASS    share 1.0 OVER SHARE
+walk_near_noon (control) FULL p50                 31.1      34.1     -3.0     5.0  info    target 33.3 (-2.2); would be ok
+forest_eye_noon (control) FULL p50                84.1      99.2    -15.1     5.0  info    target 33.3 (+50.8); would be ok
+memory process peak MB                          2553.9    2621.1    -67.2    50.0  PASS    walk 2416.7 / forest 2411.9 / jungle 2553.9 / night 2552.0; better than baseline (a perf task may rebaseline)
+memory process peak MB (hard)                   2553.9     3,000   -446.1     0.0  PASS    hard limit 3000
+GPU body refusals at walk_near (hard)                0         0     +0.0     0.0  PASS    hard limit 0
+GPU body refusals (max of launches)              3,830     4,472   -642.0   447.2  PASS    walk 0 / forest 0 / jungle 3830 / night 0; better than baseline (a perf task may rebaseline)
+GPU body pool peak (max)                       254,400   254,400        -       -  info    cap 254,400
+CPU brick pool peak (max)                      496,498   496,071        -       -  info    valve 484500
+
+not clean: SKIPWARM=1 (not warm)
+verdict = the WORST-CASE rows + hard limits (owner 2026-11-17); control (noon) rows are info only
+BUDGET NOT CLEAN
