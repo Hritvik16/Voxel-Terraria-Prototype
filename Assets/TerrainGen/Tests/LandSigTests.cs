@@ -302,7 +302,7 @@ namespace TerrainGen.Tests
             }
         }
 
-        [Test]
+        [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
         public void Plane_ZeroOnKeepOut_PresentPerLandform()
         {
             foreach (uint seed in new[] { 42u, 7u })

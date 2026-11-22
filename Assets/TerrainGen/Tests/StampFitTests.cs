@@ -381,7 +381,7 @@ namespace TerrainGen.Tests
         }
 
         // ------------------------------------------------------------------ hoops
-        [Test]
+        [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
         public void Hoops_OnlyOnARiseOrInRock_FourSeeds_AndThePlain()
         {
             var lines = new List<string>(); int keptAll = 0, droppedAll = 0;

@@ -252,7 +252,7 @@ namespace TerrainGen.Tests
                 h = (h ^ (uint)v) * 16777619u;
         }
 
-        [Test]
+        [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
         public void Flatten_OffPins_OutsideIdentical()
         {
             var log = new StringBuilder("Task 190 flatten: OFF pins, ON outside identical, disc at the pad, ring between\n");

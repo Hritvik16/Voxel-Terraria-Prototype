@@ -73,7 +73,7 @@ public unsafe class TownChunkTests
 
     private static byte Want(int* tp, int3 v, out bool part) { part = Towns.VoxelAt(tp, v, out byte g); return FarField.GenToEngine(g); }
 
-    [Test]
+    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
     public void Hall_ChunksPointShellsAgree_PoolCost()
     {
         var log = new StringBuilder("Task 190 towns in the engine (seed 42, the first town's hall)\n");

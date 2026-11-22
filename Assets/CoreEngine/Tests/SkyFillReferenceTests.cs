@@ -311,7 +311,7 @@ public class SkyFillReferenceTests
     // A deep narrow trench: darker with depth, never black
     // ---------------------------------------------------------------------
 
-    [Test]
+    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
     public void DeepTrench_1mWide6mDeep_DarkensWithDepth_NeverZero()
     {
         Fill(new int3(100, 80, 0), new int3(400, 199, 511), Materials.Stone);    // top y 199

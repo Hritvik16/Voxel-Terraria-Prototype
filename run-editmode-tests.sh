@@ -13,8 +13,10 @@
 #        SUITE=nightly ./run-editmode-tests.sh  EVERYTHING (~1 h): before a merge
 #                                            to main only (task 184b's third tier:
 #                                            the big shell fills, long fuzzers, cost
-#                                            reports, engine tests >= 2 s, seeds 7 /
-#                                            2026 of the per-seed generator tests)
+#                                            reports, engine tests >= 2 s, seeds 42 /
+#                                            7 / 2026 of the per-seed generator tests
+#                                            -- task 184c: SUITE=all keeps 31337 --, and
+#                                            184c's serial-vs-parallel equivalence tests)
 #        FILTER='<testFilter>' ...           only those tests (regex: escape "(42)"
 #                                            as "\(42\)"); overrides SUITE
 #        REPORTS=1 ...                       also the report-only tests

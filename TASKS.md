@@ -2327,3 +2327,17 @@ because the terrain changed). With the capture default `-skyfill 0` (the vertica
 a crease above it render PURE BLACK; the same launch with `-skyfill 2` (play's default since task 194a) shows every one of those pixels as
 shaded rock (noon and golden). So the black is the legacy ambient term (no vertical sky view + no sun = 0), not a primary-hit miss, NaN or
 far-band seam (band view: voxels draw the whole frame). Same bytes as a 2026-11-19 attempt. Stills `Screenshots/40/skyfill{0,2}_{noon,golden}.png`.
+
+Task 184c / 259 (test suite, last minutes; supervisor 2026-11-07 options (a) + (c) of 184b; 184c was terminated near its end, task 259 resumed
+its saved patch): (a) the per-seed generator tests FluidAtRest.RiverSeaLava / LakeShore / LakeLevel / OreRule.FourSeeds keep seed 31337 ONLY in
+`SUITE=all`; 42 (with 7 and 2026) is Nightly. Data: 31337 has the volcano (FluidAtRest checks 5.5 M lava columns; 42 none), LakeShore's ON GRID
+10.24 % is the closest to its 12.5 % gate, OreRule's mutant "start cells skip the depth guard" fails on 42 AND on 31337; TRADEOFF: LakeLevel(42)
+has 28x 31337's exact lake checks (Nightly keeps it). (c) `TestPar` (one copy per test assembly: `TerrainGen/Tests/TestPar.cs`,
+`CoreEngine/Tests/TestPar.cs`): a loop's rows on worker threads, each row writes only its own result object (2D tables like the serial ones, so an
+out-of-range index still throws), asserts recorded with `ck.That(ok, () => Assert...)` and REPLAYED on the main thread in row order, results
+merged in row order (integer sums; dictionaries in order = serial insertion order); chunk / shell generation stays on the main thread (Burst jobs).
+Used by MaterialRule.FourSeeds (grid rows + lake outlets), Cover.FourSeeds (point blocks + speckle windows in batches of 16, the RNG drawn in the
+serial order), OreRule.FourSeeds (exposure scans per stack row, deposit table rows), FluidPocket.Sites (deep-pocket search rows, per-chunk diff
+counts; + per-section `time:` lines in `pockets183/sites.txt`), MaterialRuleChunk.Shells (compare slabs). Nightly `*_SerialEqualsParallel` (both
+`ParallelEquivalenceTests.cs`) run each test with `TestPar.Serial` true then false and require the same report bytes (timings masked). Tests
+> 2 s left in fast got `Category("Slow")`. Logs: `Logs/overnight/184c/`, `Logs/overnight/259/`. Result: HANDOFF 259.

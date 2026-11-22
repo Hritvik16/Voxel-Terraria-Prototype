@@ -187,8 +187,8 @@ namespace TerrainGen.Tests
         }
 
         [Category("Slow")]   // one shared v4 map per case (~30 s to build when not cached)
-        [TestCase(42u)]
-        [TestCase(7u, Category = "Nightly")]      // task 184b: 42 + 31337 (the adversarial river seed) in SUITE=all
+        [TestCase(42u, Category = "Nightly")]   // task 184c (option (a), supervisor 2026-11-07): SUITE=all keeps 31337 only
+        [TestCase(7u, Category = "Nightly")]      // task 184b; 184c: 31337 alone in SUITE=all (TRADEOFF: 42 has 28x the exact lake checks; 51 vs 90 lakes)
         [TestCase(2026u, Category = "Nightly")]
         [TestCase(31337u)]
         public void LakeWater_IsAtRest(uint seed)

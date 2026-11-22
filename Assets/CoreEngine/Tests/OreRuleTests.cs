@@ -26,6 +26,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using VoxelEngine.Tests.Par;
 using NUnit.Framework;
 using TerrainGen;
 using Unity.Collections;
@@ -563,9 +564,9 @@ public class OreRuleTests
     // Four seeds: the start stays hidden; the counts table
     // ------------------------------------------------------------------
     // Task 184b: one case per seed (was one 4x serial test; its assert was the SUM of the
-    // per-seed failures, so per-seed cases assert the same). 42 + 31337 run in SUITE=all.
+    // per-seed failures, so per-seed cases assert the same). Task 184c: 31337 alone runs in SUITE=all.
     [Category("Slow"), Timeout(1800000)]
-    [TestCase(42u)]
+    [TestCase(42u, Category = "Nightly")]   // task 184c (option (a)): 31337 alone in SUITE=all; mutant "start cells skip the depth guard" (184b M5b = 184c M5c) fails both 42 and 31337
     [TestCase(7u, Category = "Nightly")]
     [TestCase(2026u, Category = "Nightly")]
     [TestCase(31337u)]
@@ -602,22 +603,33 @@ public class OreRuleTests
                 if (r > bestR) { bestR = r; bcx = cx; bcz = cz; }
             }
             if (bestR >= 0f) blocks.Add(("zone's steepest cell", SteepestColumn(src, bcx, bcz, out _, out _) >> 7, 1));
+            var genSw = new Stopwatch();   // task 184c: the chunk generation's share of the start blocks
             foreach (var bl in blocks)
             {
                 int exposed = 0, total = 0, stacks = 0; string first = null;
                 for (int dz = -bl.r; dz <= bl.r; dz++)
-                for (int dx = -bl.r; dx <= bl.r; dx++)
                 {
-                    int2 cc = bl.centre + new int2(dx, dz);
-                    var hr = HeightRange(src, cc);
-                    var st = BuildStack(src, cc, hr.x - 160, hr.y + 16, true);
-                    exposed += Exposed(st, out int t, out string f, plane, spec); total += t; stacks++;
-                    if (first == null) first = f;
+                    // Task 184c: a row of stacks generates on the main thread (the chunk jobs), then
+                    // its exposure scans run on worker threads (each reads only its own stack) and
+                    // merge in the serial order (first = the first stack's first, sums).
+                    var row = new List<Stack>();
+                    for (int dx = -bl.r; dx <= bl.r; dx++)
+                    {
+                        int2 cc = bl.centre + new int2(dx, dz);
+                        var hr = HeightRange(src, cc);
+                        genSw.Start(); row.Add(BuildStack(src, cc, hr.x - 160, hr.y + 16, true)); genSw.Stop();
+                    }
+                    var ex = TestPar.Map(row.Count, (k, ck) => (Exposed(row[k], out int t, out string f, plane, spec), t, f));
+                    foreach (var (e, t, f) in ex)
+                    {
+                        exposed += e; total += t; stacks++;
+                        if (first == null) first = f;
+                    }
                 }
                 log.AppendLine($"  {bl.what} round chunk column {bl.centre}: {stacks} chunk columns, rule ore voxels on zone cells {total:N0}, with open sky beside them {exposed}{(first != null ? " e.g. " + first : "")}");
                 if (exposed > 0) failures++;
             }
-            log.AppendLine($"  start zone: {zoneCells} map cells ({zoneCells * 0.0064:F1} km^2); start blocks {phase.Elapsed.TotalSeconds:F1} s");
+            log.AppendLine($"  start zone: {zoneCells} map cells ({zoneCells * 0.0064:F1} km^2); start blocks {phase.Elapsed.TotalSeconds:F1} s (chunk generation {genSw.Elapsed.TotalSeconds:F1} s)");
             phase.Restart();
 
             // ---- the deposit table: passing 32^3 cells over every 8th cell column ----
@@ -625,28 +637,45 @@ public class OreRuleTests
             var harsh = new long[5, 5]; var depthBins = new long[5, 8];
             long cols = 0;
             int cellCols = spec.worldSizeVoxels >> Ores.CELL_SHIFT;
-            for (int cz = 4; cz < cellCols; cz += 8)
-            for (int cx = 4; cx < cellCols; cx += 8)
+            // Task 184c: one cell row (cz) per worker, its own counts; summed on the main thread.
+            var dep = TestPar.Map((cellCols - 4 + 7) / 8, (row, ck) =>
             {
-                int x = (cx << 5) + 16, z = (cz << 5) + 16;
-                var c = ShapeField.Sample(in spec, in view, in o, x + 0.5f, z + 0.5f, 1);
-                var cd = DetailField.PrepareColumn(in spec, in o, x, z);
-                int idx = Ores.CellIndex(x, z, n, spec.mapCellVoxels);
-                byte m = mul[idx]; uint cell = plane[idx];
-                cols++;
-                for (int cy = spec.worldBottomY >> 5; (cy << 5) + 16 < c.height; cy++)
+                int cz = 4 + row * 8;
+                // 2D like the serial tables: an out-of-range index throws, as serial did
+                var r = (on: new long[5, GenBiome.Count], off: new long[5, GenBiome.Count], harsh: new long[5, 5], depth: new long[5, 8], cols: new long[1]);
+                for (int cx = 4; cx < cellCols; cx += 8)
                 {
-                    int y = (cy << 5) + 16;
-                    if (c.height - y <= Ores.MIN_DEPTH) continue;
-                    int layer = Ores.Layer(in spec, y, cd.deepOffset, cd.cavernOffset, cd.underOffset);
-                    int hsh = (int)(Ores.Hash(spec.seed, cx, cy, cz) & 0xFFFFu);
-                    if (hsh < OreRules.CellChance(layer, c.biome, m, cell))
+                    int x = (cx << 5) + 16, z = (cz << 5) + 16;
+                    var c = ShapeField.Sample(in spec, in view, in o, x + 0.5f, z + 0.5f, 1);
+                    var cd = DetailField.PrepareColumn(in spec, in o, x, z);
+                    int idx = Ores.CellIndex(x, z, n, spec.mapCellVoxels);
+                    byte m = mul[idx]; uint cell = plane[idx];
+                    r.cols[0]++;
+                    for (int cy = spec.worldBottomY >> 5; (cy << 5) + 16 < c.height; cy++)
                     {
-                        on[layer, c.biome]++; harsh[layer, (int)(cell & 7u)]++;
-                        depthBins[layer, math.clamp((spec.seaLevelY - y) / 1000 + 1, 0, 7)]++;
+                        int y = (cy << 5) + 16;
+                        if (c.height - y <= Ores.MIN_DEPTH) continue;
+                        int layer = Ores.Layer(in spec, y, cd.deepOffset, cd.cavernOffset, cd.underOffset);
+                        int hsh = (int)(Ores.Hash(spec.seed, cx, cy, cz) & 0xFFFFu);
+                        if (hsh < OreRules.CellChance(layer, c.biome, m, cell))
+                        {
+                            r.on[layer, c.biome]++; r.harsh[layer, (int)(cell & 7u)]++;
+                            r.depth[layer, math.clamp((spec.seaLevelY - y) / 1000 + 1, 0, 7)]++;
+                        }
+                        if (hsh < Ores.CellChance(layer, c.biome, m)) r.off[layer, c.biome]++;
                     }
-                    if (hsh < Ores.CellChance(layer, c.biome, m)) offT[layer, c.biome]++;
                 }
+                return r;
+            });
+            foreach (var r in dep)
+            {
+                for (int l = 0; l < 5; l++)
+                {
+                    for (int b = 0; b < GenBiome.Count; b++) { on[l, b] += r.on[l, b]; offT[l, b] += r.off[l, b]; }
+                    for (int k = 0; k < 5; k++) harsh[l, k] += r.harsh[l, k];
+                    for (int k = 0; k < 8; k++) depthBins[l, k] += r.depth[l, k];
+                }
+                cols += r.cols[0];
             }
             log.AppendLine($"  deposits (32^3 cells that hold one) over {cols:N0} sampled cell columns (1 in 64 of the world), ON / OFF:");
             var sb = new StringBuilder("    ore         ");

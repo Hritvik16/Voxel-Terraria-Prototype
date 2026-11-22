@@ -160,7 +160,7 @@ namespace TerrainGen.Tests
 
         /// The bit-plane implementation against a brute-force reading of the rule (mode 1 and mode 2),
         /// exact voxel sets, on porous ellipsoids of several sizes and box alignments.
-        [Test]
+        [Test, Category("Slow")]   // task 259: > 2 s in the fast suite (184b's tier rule)
         public void Oracle_BruteForce()
         {
             int3[] sizes = { new int3(9, 5, 9), new int3(30, 10, 22), new int3(70, 21, 40) };

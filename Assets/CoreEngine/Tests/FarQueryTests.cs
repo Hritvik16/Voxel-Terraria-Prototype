@@ -148,7 +148,7 @@ public class FarQueryTests
     // Generator
     // ==================================================================
 
-    [Test]
+    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
     public void Generator_EqualsGeneratedChunks_RandomPoints_Borders_NegativeCoords_AboveAndBelowTheWorld()
     {
         int3 s = SurfaceVoxel(out int3 sea);
