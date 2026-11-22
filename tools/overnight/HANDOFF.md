@@ -1,33 +1,58 @@
-# 40-bug-ledge-view-crescent: DONE -- no code. The black is the capture default's ambient (`-skyfill 0`), not a render bug; play's `-skyfill 2` has no black
+STOP_FOR_OWNER: `SUITE=all` is 37m55s (PASS 1227), not <= 15 min. Since 184b (20m46s on Nov 7) the suite gained 164+ cases (~+790 s of NEW slow tests from tasks 190-253) and the terrain made old generator tests slower. 184c's cuts are in and work (-391 s like-for-like). Reaching 15 min means moving ~23 tests (every test >= 25 s) out of `all`. Which way?
+- **(A) RECOMMENDED: `all` = the owner-waiting tier <= 15 min. The 23 tests >= 25 s go to Nightly, and the queue runs `SUITE=nightly` unattended once a night (and before any merge, as now).** Nothing is weakened or deleted: every test still runs each night, but a red one is found up to a day later, not before the commit. -> `all` ~14.9 min.
+- (B) Move only the top 10 (>= 45 s, mostly report sheets + oracles) to Nightly -> `all` ~22 min. Accept a 22-min budget.
+- (C) Accept ~38 min for `all` (run only before merges / generator changes, as CLAUDE.md says), keep everything in it.
+- (D) A follow-up test-code task, same rules as 184c: parallelize the top oracles' managed loops (C8's 300 receivers x 360 frames; RiverSeaLava's tiles; the tree sheets). Estimate -200 to -350 s (unproven); does not reach 15 min alone; combine with (A)/(B).
 
-## What changed
-- No engine code (commit `80d933d`). `TASKS.md` gains the task 40 paragraph. Text logs: `Screenshots/40/farpreview_skyfill{0,2}.txt` (images git-ignored).
+# 259-test-suite-184c-resume: DONE (184c's patch applied + fixed, proofs re-run, commit 56f0be9). Budget still missed -> question above
 
-## Evidence (2 short launches, ~2.5 min each, no timing arms; build `Builds/Playground.app` 12:10 today, newer than the last Assets commit)
-- Launch A `MODE=poses EXTRA="-poses ledge_view"` (rig default sky fill 0): log `Logs/tg2world_20261121_151138.txt`.
-  Launch B, same plus `-skyfill 2` (play's default since 194a): log `Logs/tg2world_20261121_151557.txt`.
-- The pose MOVED: `TryLedgePose` now finds eye (4791.6, 601.2, 3467.8) m vs B5's (4780.9, 620.5, 3305.2) because the terrain changed since
-  map v4 / B5. B5's exact ledge cannot be revisited (no custom pose flag, and the old terrain is gone), so I judged today's ledge by the same symptom.
-- Launch A shows the same symptom: PURE BLACK areas, i.e. a thin crescent/wedge along the top crease and the whole shadowed underside of the
-  cap-rock gap (lower left). Band view (`_golden_band`) is uniform: voxels draw the entire frame, no far-band seam. Mirror lost/lag/stale 0, deficit 0.
-- Launch B at the SAME pose: every one of those pixels is shaded rock (stepped wall lower left, stone texture inside the top wedge) at noon
-  AND golden. A primary-hit miss, NaN or wrong tier would not change with the sky-fill term, so the black is the legacy vertical sky probe
-  (shadowed face with no straight-up sky view gets ambient 0 and sun 0). Play and the budget rigs run sky fill 2, so players never see it.
-- Repeatable: a 2026-11-19 attempt (`Screenshots/40/ledge_view_*.png`, `skyfill2/`) produced byte-identical sky-fill-0 stills.
-- Fast EditMode suite NOT run: no code changed (commit is TASKS.md + this file only). Phase 7 rig not needed (lighting path unchanged).
-- Rule 11/12: no drawing or content change -> no memory/pass card. Slice: none taken.
+## What changed (commit `56f0be9`, test code + runner only, no product code)
+- 184c's saved patch applied (`git apply --exclude=TASKS.md`); its TASKS paragraph re-added by hand ("Task 184c / 259").
+  Untracked `TestPar.cs` + `ParallelEquivalenceTests.cs` (both test assemblies) KEPT: the patched tests and Nightly checks use them.
+- (a) FluidAtRest.RiverSeaLava / LakeShore / LakeLevel / OreRule.FourSeeds: seed 42 -> Nightly; `all` keeps 31337 only (data in TASKS).
+  TRADEOFF (owner-visible): LakeLevel(42) has 28x the exact lake checks of 31337; only Nightly checks it now.
+- (c) `TestPar`: MaterialRule.FourSeeds, Cover.FourSeeds, OreRule.FourSeeds, FluidPocket.Sites, MaterialRuleChunk.Shells run their sampling loops
+  on worker threads; each row writes only its own result; asserts are replayed on the main thread in row order; merged in row order.
+  Chunk generation stays on the main thread. Checked against the single-writer rule: no shared writes, no locks.
+- My fixes: (1) worker scratch was flattened (`b*SlotCount+slot`, `layer*5+harsh`) in MaterialRule / Cover / OreRule. A bad index would
+  have aliased into a neighbour's bin where the serial 2D table threw. Now 2D like the serial code. (2) Tagged `Slow` (>2 s, 184b rule):
+  CrownCore.Oracle_BruteForce 14.7 s, ShellSkyExit.RaysGrazing 3.8 s, Cover.CoverOff 3.1 s.
+- 184c's "M5b" name is confusing: 184b's M5b ("start cells skip the depth guard") is 184c's M5c. 184c's own M5b ("drop the step term")
+  SURVIVES on 42 and 31337 (`Logs/overnight/184c/mut_M5b.out`). It is weaker than the guarded rule, not a 184c regression (assert path unchanged).
+
+## Evidence
+- Mutants on the committed code (`Logs/overnight/259/mutants.out`): M6 (scree rule off) FAILS MaterialRule "canyon floor slot flat"; M3 (top = air)
+  FAILS both MaterialRuleChunk tests; M5c FAILS OreRule(31337) "rule ore with open sky beside it near a start". Leftover MUTATION lines 0.
+- Byte-identity (`Logs/overnight/259/equiv.out`, PASS 3): Nightly `*_SerialEqualsParallel` serial fnv == parallel fnv: ores181/table_31337
+  29D5C3FBF5DB30AD, c2c3/shares177 9F7AEF9A572D9D83, 180b/table180b F5237205BF07C623. Sites + Shells equivalence passed in 184c
+  (`Logs/overnight/184c/equiv*.out`), and their code is unchanged since.
+- `SUITE=all` PASS 1227 FAIL 0 SKIP 38 wall 37m55s (`Logs/overnight/259/all.out`, XML beside it). The first ~10 min ran while macOS
+  indexing (mediaanalysisd + Spotlight, ~340 % CPU) was busy, so some inflation is possible.
+  Fast PASS 1115 FAIL 0 wall 4m15s (`fast2.out`); first run 4m25s. Fast's test bodies take 157 s; ~95 s is fixture set-up (5 fixtures at ~9 s each).
+- Like-for-like vs task 252's all (today, serial code, 43m00s, root 2567 s): (a) -272 s, (c) -130 s (MaterialRule 80->29, Cover 79->34,
+  OreRule 72->42; Sites 134->132 and Shells 45->42 barely move: their time is in chunk generation, not the loops); +83 s new SolidProps tests.
+
+## Slowest tests in `all` now (s; why slow; cutting it from `all` loses)
+| s | test | why slow | moving it to Nightly loses |
+|---|---|---|---|
+| 211 | SunCacheOracle.C8_MovingCameraAndSun | managed CPU oracle, 300 receivers x 360 frames x 2 | sun-cache staleness/sentinel check before commit |
+| 136 | FluidPocket.Streams_Seed42 | generates + settles real chunks around stream sites | streams-at-rest proof (point == shells) |
+| 132 | FluidPocket.Sites_Adversarial | 12 pocket cases, each generates chunks, ON/OFF, settles, shells | pockets at rest / paths agree |
+| 97 | Tree.Look_FillSkyUniqueness_Sheets | 2 seeds x look arms, builds tree sheets + images | a tree-look report (mostly numbers + sheets) |
+| 95 | FluidAtRest.RiverSeaLava(31337) | v4 map + ~1-2 min of tiles settled | river/sea/lava at rest on the volcano seed |
+| 62 | Tree.FourSeeds_Rules_Sheets | 4 seeds of placement rules + 30-tree sheets | floating/embedded tree check |
+| 58 | FluidPocket.FourSeeds_Plane_Table | 4 seeds of plane determinism + table | pocket plane keep-outs |
+| 58 | Town.Flatten_OffPins_OutsideIdentical | whole world on 32 m grid + 2 m site grids, 2 seeds | towns-off pin hash, flatten outside identical |
+| 53 | SolidProps.World_PropsOn_PointAndShells | new (253): world chunks + shells, props ON | props point == shells |
+| 45 | StampFit.Ledges_FlatShelf_FourSeeds | 4 seeds of ledge stamps | ledge shelf rule |
 
 ## Unfinished / next
-- Optional, owner's call (not queued, it is a look/default change): make capture rigs default to `-skyfill 2` like play, so pose sheets stop
-  showing pure-black overhangs that players never see. It changes every rig's look and cost, so it needs the owner.
-- `KNOWN_ISSUES.md` has no entry for this; none added (not a bug in the shipped look).
+- Owner picks A/B/C/D. For (A), the supervisor can queue: move the 23 tests >= 25 s to Nightly + a nightly `SUITE=nightly` queue task.
+- `tools/overnight/blocked/184c-*` (patch, task file, wrong HANDOFF) can be archived: the patch is now committed.
 
 ## For the doc
-- Task 40: the black crescent at `ledge_view` is NOT a render bug. The pose sheets light shadowed overhangs with the old sky term (`-skyfill 0`);
-  the game uses sky fill 2, where the same pixels are shaded rock. Black pixels in the overhang/crease: many (sky fill 0) -> none (sky fill 2),
-  at both noon and golden hour. Code changed: none. Logs `Logs/tg2world_20261121_151138.txt` (0) / `..._151557.txt` (2).
-- `Screenshots/40/skyfill0_noon.png` -- BEFORE (rig default): look at the thin black wedge along the top crease and the big black area lower left
-  under the cap rock. That is the "crescent".
-- `Screenshots/40/skyfill2_noon.png` -- SAME pose with play's sky fill: the wedge shows stone texture and the lower-left black is a stepped,
-  shadowed rock wall. Nothing is missing; it was only unlit.
-- `Screenshots/40/skyfill2_golden.png` -- low sun (worst case): the whole overhang is dark but readable, with no pure-black pixels.
+- `SUITE=all` wall: 184b 20m46s -> 252 (today, before) 43m00s -> after 37m55s (PASS 1227, `Logs/overnight/259/all.out`). Target 15 min NOT met.
+- Fast wall: 252-era ~4m25s -> 4m15s (PASS 1115, `Logs/overnight/259/fast2.out`). Target 3 min NOT met (95 s is fixture set-up).
+- Moved to Nightly: seed 42 of FluidAtRest.RiverSeaLava / LakeShore / LakeLevel / OreRule (-272 s); worker threads: -130 s, byte-identical.
+- The suite grew: +164 cases, ~+790 s of new slow tests since Nov 7. To hit 15 min, the 23 tests >= 25 s would have to move to Nightly.
+- No images: test-suite task, nothing visible changed.
