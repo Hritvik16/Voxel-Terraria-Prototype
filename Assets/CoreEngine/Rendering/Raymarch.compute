@@ -169,6 +169,11 @@
 // sun line, 16 x 16 lines per job) and its tile-key clear. VE_FAR_SHADE: the far map F's lines march the shells (ShellMarch).
 #pragma kernel CSSunCacheBuild VE_FAR_SHADE VE_SUNCACHE_BUILD
 #pragma kernel CSSunCacheClear VE_SUNCACHE_BUILD
+// TASK 262 (R3 of PLAN_JITTER_PROOF_REUSE.md, `-reusesub 1`, OFF by default): the queued faces' small passes, after the
+// primary passes and before CSSkyFillTrace: clear the two counts, compact the flagged records into lists, trace them.
+#pragma kernel CSReuseSubClear VE_REUSESUB_TRACE
+#pragma kernel CSReuseSubCompact VE_REUSESUB_TRACE
+#pragma kernel CSReuseSubTrace VE_FAR_SHADE VE_REUSESUB_TRACE
 #if defined(VE_FAR_SHADE) && !defined(VE_SHELL_DIAG)
 #define VE_SHELL_LEAN
 #endif
@@ -334,12 +339,23 @@ int _RayStats;
 #define RS_HIST_SKY_KEY    8u
 #define RS_HIST_SKY_PRIOR  16u
 #define RS_HIST_SKY_INLINE 32u
+// Task 262 (R3, -reusesub 1): words RS_R3 + 0..7 (C# twin RayStatsReport.R3Line): [0] sun key found only in the 4x4 block,
+// [1] sun 2x2 prior (queued), [2] sun block prior (queued), [3] sun edge (priors disagree: inline), [4] sun nothing (inline),
+// [5] sky orphan given a block value (queued), [6] sky orphan with none (still inline), [7] spare.
+#define RS_HIST_R3_SUNRING  64u
+#define RS_HIST_R3_SUNP1    128u
+#define RS_HIST_R3_SUNP2    256u
+#define RS_HIST_R3_SUNEDGE  512u
+#define RS_HIST_R3_SUNNONE  1024u
+#define RS_HIST_R3_SKYQ     2048u
+#define RS_HIST_R3_SKYINL   4096u
 #define RS_REC  200u
 #define RS_HIST 8u
 // Task 256: 8 words after the 12 records (RS_HDR + 12 x RS_REC): the sun cache path's counters (RayStatsReport.SunCacheLine):
 // [0] cache lookups, [1] of them in the near zone (< 12.8 m), [2] near legs run, [3] their ray steps (contact + leg),
 // [4] legs capped, [5] leg records taken from the history, [6] contact-only (no map), [7] all cache-path ray steps.
 #define RS_SC 2408u
+#define RS_R3 2416u   // task 262: 8 words after the sun cache's
 /// 0-63 exact, 64-1087 in 16s, 1088-5119 in 64s, 191 = 5120 and over (C# twin RayStatsReport.BinLow).
 uint RayStatsBin(uint s) { return s < 64u ? s : (s < 1088u ? 64u + ((s - 64u) >> 4) : min(128u + ((s - 1088u) >> 6), 191u)); }
 /// Camera distance in VOXELS (0.1 m) -> band 0-3 (10 / 40 / 82 m).
@@ -4766,6 +4782,165 @@ float SunTraceFace(int3 v, int3 n, uint shell)
 }
 #endif
 
+// ---- TASK 262 (R3 of PLAN_JITTER_PROOF_REUSE.md; owner Q-260 (a) 2026-11-22): SUB-PIXEL MISSES OUT OF THE BIG KERNEL ----
+// `-reusesub 0|1` (RaymarchFeature.ReuseSub, DEFAULT 0; capture arm `reusesub_on`). R1 (task 260) left ~31 % sun / ~8 % sky
+// misses at forest_eye 16 deg: faces smaller than a pixel that no previous sample landed on. Every miss traced INLINE, and a
+// SIMD group waits for its slowest lane, so scattered misses cost almost as much as tracing everything. With the switch:
+//  * SUN (task 56's keyed reuse, a pixel off its tile's turn): the records carry the FACE (task 232's SunRec form, the key is
+//    derived), and a key miss looks for (1) task 232's prior: >= SUN_PRIOR_MIN of the 2x2 probes on the same face plane
+//    (SunShareT), agreeing within SUN_AGREE; (2) only when the 2x2 decided nothing, the 4x4 BLOCK of last frame's records
+//    around the point: its own key anywhere there (exact), else >= SUN_PRIOR_MIN records of the same normal within the
+//    block's footprint (R3NearBad), agreeing. A prior shades THIS frame; its record is flagged (SUN_REC_PRIOR = queued) and
+//    the small passes below trace its own exact ray into it (SunTraceFace, the same ray the inline path traces), so from
+//    the next frame on it is exactly what the inline path would have stored. Priors that DISAGREE (a shadow edge or its
+//    penumbra) and pixels with no prior trace inline, as before. Shell hits (task 80's march) are unchanged.
+//  * SKY FILL (task 227's low path): an orphan (no record with samples, no compatible 2x2 prior) takes the first record of
+//    the 4x4 block with samples and the same normal within the block's footprint (SkyShareT(v, 4)), counts capped at
+//    SKY_PRIOR_N, for this frame's shade; its record keeps its own (empty) values, flagged (R3_SKY_Q in b's spare top bit),
+//    and the small passes fold its own sample (the inline path's: same seed, half, direction) into it BEFORE CSSkyFillTrace
+//    runs -- so the history is the inline path's exactly. No block value: inline, as before.
+//  * CSReuseSubClear (1 thread) -> CSReuseSubCompact (per pixel: the flagged records into two compact lists, R3Buf) ->
+//    CSReuseSubTrace (one lane per listed face; every lane traces): after both primary passes, before CSSkyFillTrace.
+//    The primary kernel gains NO buffer, no UAV (Metal's 8-UAV / 31-buffer limits, tasks 206 / 244) and no atomics.
+//    R3Buf = 2 counts + 2 x R3_CAP indices = 512 KB, allocated only while the switch is on. A list overflow drops the flag
+//    (sun: no record -> next frame decides anew; sky: the record stays empty -> next frame it is an orphan again).
+// The look risk (owner): a newly seen sub-pixel face shows a neighbour's value for one frame; FSR's accumulation hides
+// most of it. CPU twin ReuseSubReference (ReuseSubTests). Not with -sunfar > 0, the sun cache, -sunres 2|4, the roof
+// kernel or the sun-defer kernel (RaymarchFeature turns the bits off there).
+int _ReuseSub;              // bit 0 sun, bit 1 sky fill (RaymarchFeature.ReuseSub); 0 = today's paths exactly
+#define R3_CAP 65536u
+#define R3_SKY_Q 0x80000000u   // SkyRec.b's top bit: queued (a face's normal index is 0-5, so bit 31 is otherwise 0)
+#if defined(VE_FAR_SHADE) && !defined(VE_SUNDEFER) && !defined(VE_SUNCACHE_BUILD)
+#define R3_SUN_ON ((_ReuseSub & 1) != 0)
+#define R3_SKY_ON ((_ReuseSub & 2) != 0)
+#else
+#define R3_SUN_ON false
+#define R3_SKY_ON false
+#endif
+
+// Same normal, every axis within t voxels (Chebyshev, the plane offset included): the block-value rule. 0 = compatible.
+// Integer arithmetic only (task 227's Metal rule). CPU twin ReuseSubReference.NearBad.
+int R3NearBad(int3 v, int3 n, int3 rv, int3 rn, float t)
+{
+    int3 dn = abs(rn - n);
+    int3 d = abs(rv - v);
+    int over = max(0, max(max(d.x, d.y), d.z) - (int)floor(t));
+    return dn.x + dn.y + dn.z + over;
+}
+
+// The point's continuous previous-frame pixel, R1's jitter subtracted (as the three history probes). False = behind.
+bool R3Reproject(float4x4 vp, float3 hpVox, uint width, uint height, out float2 ppf)
+{
+    float4 pc = mul(vp, float4(hpVox * 0.1, 1.0));
+    ppf = float2(0.0, 0.0);
+    if (pc.w <= 1e-4) return false;
+    ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height) - _HistPrevJitter;
+    return true;
+}
+
+// R3's sun lookup. 1 = own key in the 2x2, 2 = 2x2 prior (agreeing), 3 = an EDGE (compatible records disagree: inline),
+// 0 = nothing (inline), 4 = own key in the 4x4 block, 5 = block prior (agreeing). vis = the value for 1, 2, 4, 5.
+// Plain ifs, no return inside a loop, no bool select (tasks 206 / 227). CPU twin ReuseSubReference.SunFetch.
+uint R3SunFetch(uint key, int3 fv, int3 fn, float3 hpVox, uint width, uint height, out float vis)
+{
+    vis = 1.0;
+    float2 ppf;
+    if (_ShadowHistValid == 0 || !R3Reproject(_PrevViewProj, hpVox, width, height, ppf)) return 0u;
+    int2 p0 = int2(floor(ppf));
+    int2 dn = int2(ppf.x - p0.x >= 0.5 ? 1 : -1, ppf.y - p0.y >= 0.5 ? 1 : -1);
+    int2 probes[4] = { p0, int2(p0.x + dn.x, p0.y), int2(p0.x, p0.y + dn.y), p0 + dn };
+    float shareT = SunShareT(fv);
+    uint kind = 0u, nComp = 0u;
+    float keyVis = 1.0, pFirst = 1.0, pMin = 2.0, pMax = -1.0;
+    [unroll]
+    for (int q = 3; q >= 0; q--)
+    {
+        int2 pp = probes[q];
+        if (pp.x >= 0 && pp.y >= 0 && pp.x < (int)width && pp.y < (int)height)
+        {
+            SunRec hv = ShadowHistR[(uint)pp.y * width + (uint)pp.x];
+            if (hv.b != SKY_REQ_NONE)
+            {
+                int3 hvV, hvN;
+                SkyReqUnpack(hv.a, hv.b, hvV, hvN);
+                float hvis = asfloat(hv.v & SUN_REC_VIS);
+                if (ShadowOriginKey(hvV + hvN) == key) { keyVis = hvis; kind = 1u; }
+                else if (SkyShareBad(fv, fn, hvV, hvN, shareT) == 0)
+                {
+                    pFirst = hvis; pMin = min(pMin, hvis); pMax = max(pMax, hvis); nComp += 1u;
+                }
+            }
+        }
+    }
+    if (kind == 1u) { vis = keyVis; return 1u; }
+    if (nComp >= SUN_PRIOR_MIN)
+    {
+        if (pMax - pMin <= SUN_AGREE) { vis = pFirst; return 2u; }
+        return 3u;
+    }
+    // The 4x4 block around the point (it holds the 2x2), scanned in row order; the first key / compatible record wins.
+    int2 b0 = int2(floor(ppf - 1.5));
+    float shareB = 1.0 + 4.0 * length((float3)fv + 0.5 - _CameraPos * 10.0) * _SunLowParams.z;   // 2 px of footprint
+    uint bKey = 0u, bComp = 0u;
+    float bKeyVis = 1.0, bFirst = 1.0, bMin = 2.0, bMax = -1.0;
+    [loop]
+    for (int k = 0; k < 16; k++)
+    {
+        int2 pp = b0 + int2(k & 3, k >> 2);
+        if (bKey == 0u && pp.x >= 0 && pp.y >= 0 && pp.x < (int)width && pp.y < (int)height)
+        {
+            SunRec hv = ShadowHistR[(uint)pp.y * width + (uint)pp.x];
+            if (hv.b != SKY_REQ_NONE)
+            {
+                int3 hvV, hvN;
+                SkyReqUnpack(hv.a, hv.b, hvV, hvN);
+                float hvis = asfloat(hv.v & SUN_REC_VIS);
+                if (ShadowOriginKey(hvV + hvN) == key) { bKeyVis = hvis; bKey = 1u; }
+                else if (R3NearBad(fv, fn, hvV, hvN, shareB) == 0)
+                {
+                    if (bComp == 0u) bFirst = hvis;
+                    bMin = min(bMin, hvis); bMax = max(bMax, hvis); bComp += 1u;
+                }
+            }
+        }
+    }
+    if (bKey != 0u) { vis = bKeyVis; return 4u; }
+    if (bComp >= SUN_PRIOR_MIN)
+    {
+        if (bMax - bMin <= SUN_AGREE) { vis = bFirst; return 5u; }
+        return 3u;
+    }
+    return 0u;
+}
+
+// R3's sky block value for an orphan: the first record of the 4x4 block (row order) with samples, the same normal and
+// within the block's footprint (R3NearBad, SkyShareT(v, 4)). 1 = found. CPU twin ReuseSubReference.SkyBlock.
+uint R3SkyBlock(int3 fv, int3 fn, float3 hpVox, uint width, uint height, out SkyRec found)
+{
+    found = SkyRecNone();
+    float2 ppf;
+    if (_SkyHistValid == 0 || !R3Reproject(_SkyPrevViewProj, hpVox, width, height, ppf)) return 0u;
+    int2 b0 = int2(floor(ppf - 1.5));
+    float shareB = SkyShareT(fv, 4.0);
+    uint got = 0u;
+    [loop]
+    for (int k = 0; k < 16; k++)
+    {
+        int2 pp = b0 + int2(k & 3, k >> 2);
+        if (got == 0u && pp.x >= 0 && pp.y >= 0 && pp.x < (int)width && pp.y < (int)height)
+        {
+            SkyRec hv = SkyHistR[(uint)pp.y * width + (uint)pp.x];
+            if (hv.b != SKY_REQ_NONE && (hv.v >> 24) != 0u)
+            {
+                int3 hvV, hvN;
+                SkyReqUnpack(hv.a, hv.b, hvV, hvN);
+                if (R3NearBad(fv, fn, hvV, hvN, shareB) == 0) { found = hv; got = 1u; }
+            }
+        }
+    }
+    return got;
+}
+
 // ===========================================================================
 // TASK 256: THE CACHED SUN SHADOW'S LOOKUP (AMENDMENT_8_18 sec. 3.2; CPU twin SunCacheGpuTwin, oracle SunCacheReference)
 // ===========================================================================
@@ -6026,6 +6201,7 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
 #endif
     int shadowSteps = 0;
     float scHistCode = -1.0;   // task 256: this face's near-leg record for the keyed history (-1 = none)
+    bool r3SunQ = false;       // task 262 (R3): this pixel shades with a prior; its own ray is queued for CSReuseSubTrace
 
     // §6.5's night rule and rung 3, evaluated once and shared by every branch
     // below so they cannot disagree. _SunColor is EXACTLY zero below the
@@ -6174,6 +6350,30 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
             uint turn = (tile.x & 1u) | ((tile.y & 1u) << 1u) | ((((tile.x ^ tile.y) >> 1u) & 1u) << 2u) | (((tile.y >> 1u) & 1u) << 3u);
             uint reuseMask = (uint)_ShadowReuseMask;
             bool myTurn = ((turn & reuseMask) == (sFrame & reuseMask));
+#if defined(VE_FAR_SHADE) && !defined(VE_SUNDEFER)
+            // TASK 262 (R3, -reusesub 1): the face-form lookup (key in the 2x2 or the 4x4 block, else an agreeing prior that
+            // queues this face's own ray for CSReuseSubTrace). _ReuseSub is uniform; with it 0 the block below is today's.
+            if (!myTurn && R3_SUN_ON)
+            {
+                float r3v = 1.0;
+                uint r3k = R3SunFetch(shadowKey, voxel, normal, rayStart + rayDir * currentDist, width, height, r3v);
+                if (r3k == 1u || r3k == 4u) { histHit = true; histVis = r3v; }
+                if ((r3k == 2u || r3k == 5u) && shellAtHit == 0 && !reuse) { histHit = true; histVis = r3v; r3SunQ = true; }
+#ifdef VE_SHELL_DIAG
+                if (RAY_STATS_ON)
+                {
+                    rsHist |= RS_HIST_SUN_LOOK;
+                    if (r3k == 1u || r3k == 4u) rsHist |= RS_HIST_SUN_KEY;
+                    if (r3k == 4u) rsHist |= RS_HIST_R3_SUNRING;
+                    if (r3k == 2u && r3SunQ) rsHist |= RS_HIST_R3_SUNP1;
+                    if (r3k == 5u && r3SunQ) rsHist |= RS_HIST_R3_SUNP2;
+                    if (r3k == 3u) rsHist |= RS_HIST_R3_SUNEDGE;
+                    if (r3k == 0u || ((r3k == 2u || r3k == 5u) && !r3SunQ)) rsHist |= RS_HIST_R3_SUNNONE;
+                }
+#endif
+            }
+            else
+#endif
             if (!myTurn)
             {
                 // This pixel's own surface point, where it was last frame. The
@@ -6393,6 +6593,15 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
     // Task 232: the record is a SunRec; this (task 56) path keeps {asuint(sunVis), key, 0} as the uint2 was.
 #if defined(VE_FAR_SHADE) && !defined(VE_SUNDEFER)
     if (SUN_LOW_ON && inBounds) ShadowHistW[id.y * width + id.x] = sunLowRec;
+    else if (R3_SUN_ON && _TemporalShadows != 0 && inBounds)
+    {
+        // Task 262 (R3): the face form (key derived); a prior's record is flagged (queued): CSReuseSubTrace writes its own ray.
+        SunRec tr = SunRecNone();
+        uint r3f = 0u;
+        if (r3SunQ) r3f = SUN_REC_PRIOR;
+        if (needsShadowRay) tr = SunRecMake(sunVis, voxel, normal, r3f);
+        ShadowHistW[id.y * width + id.x] = tr;
+    }
     else
 #endif
     if (_TemporalShadows != 0 && inBounds)
@@ -6469,6 +6678,17 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
             }
         }
         bool traceHere = fillTrace && (_SkyFill == 0 || _SkyFillLow == 0 || (cs == 0u && cb == 0u));
+        // Task 262 (R3, -reusesub 1): an orphan takes the 4x4 block's value for this frame's shade; its own sample is
+        // folded into its (still empty) record by CSReuseSubTrace instead of here. _ReuseSub is uniform.
+        uint r3SkyQ = 0u;
+        SkyRec r3Sky = SkyRecNone();
+        if (R3_SKY_ON && traceHere && _SkyFill != 0 && _SkyFillLow != 0)
+        {
+            if (R3SkyBlock(voxel, normal, rayStart + rayDir * currentDist, width, height, r3Sky) != 0u) { r3SkyQ = 1u; traceHere = false; }
+#ifdef VE_SHELL_DIAG
+            if (RAY_STATS_ON) { if (r3SkyQ != 0u) rsHist |= RS_HIST_R3_SKYQ; else rsHist |= RS_HIST_R3_SKYINL; }
+#endif
+        }
 #ifdef VE_SHELL_DIAG
         if (RAY_STATS_ON && _SkyFill != 0 && _SkyHistValid != 0)   // task 257: sky fill's history (key / prior / inline orphan)
         {
@@ -6498,6 +6718,14 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
 #if defined(VE_FAR_SHADE) && !defined(VE_DIET2)
             spS = cs > 0u ? hs : -1.0; spB = cb > 0u ? hb : -1.0;   // task 225 probe
 #endif
+            if (r3SkyQ != 0u)
+            {
+                // Task 262: shade with the block's record (counts capped as a prior's); flag this record queued.
+                float qs = (float)(r3Sky.v & 0xFFFu) / 4095.0, qb = (float)((r3Sky.v >> 12) & 0xFFFu) / 4095.0;
+                uint qcs = min((r3Sky.v >> 24) & 0xFu, SKY_PRIOR_N), qcb = min((r3Sky.v >> 28) & 0xFu, SKY_PRIOR_N);
+                skyVis = SkyFillOpen(normal, qs, qcs, qb, qcb);
+                skyRec.b = skyRec.b | R3_SKY_Q;
+            }
         }
     }
     // Task 193: every pixel writes its record (none when it has no tier-0 sky fill), so a stale one
@@ -6519,6 +6747,13 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
         if ((rsHist & RS_HIST_SKY_KEY) != 0u)     InterlockedAdd(RayStats[5], 1u);
         if ((rsHist & RS_HIST_SKY_PRIOR) != 0u)   InterlockedAdd(RayStats[6], 1u);
         if ((rsHist & RS_HIST_SKY_INLINE) != 0u)  InterlockedAdd(RayStats[7], 1u);
+        if ((rsHist & RS_HIST_R3_SUNRING) != 0u)  InterlockedAdd(RayStats[RS_R3 + 0u], 1u);   // task 262
+        if ((rsHist & RS_HIST_R3_SUNP1) != 0u)    InterlockedAdd(RayStats[RS_R3 + 1u], 1u);
+        if ((rsHist & RS_HIST_R3_SUNP2) != 0u)    InterlockedAdd(RayStats[RS_R3 + 2u], 1u);
+        if ((rsHist & RS_HIST_R3_SUNEDGE) != 0u)  InterlockedAdd(RayStats[RS_R3 + 3u], 1u);
+        if ((rsHist & RS_HIST_R3_SUNNONE) != 0u)  InterlockedAdd(RayStats[RS_R3 + 4u], 1u);
+        if ((rsHist & RS_HIST_R3_SKYQ) != 0u)     InterlockedAdd(RayStats[RS_R3 + 5u], 1u);
+        if ((rsHist & RS_HIST_R3_SKYINL) != 0u)   InterlockedAdd(RayStats[RS_R3 + 6u], 1u);
     }
 #endif
 
@@ -7557,6 +7792,97 @@ void CSSunTrace(uint3 tid : SV_DispatchThreadID)
                 }
             }
         }
+    }
+#endif
+}
+
+// TASK 262 (R3, see SUB-PIXEL MISSES OUT OF THE BIG KERNEL): the queued faces' passes. R3Buf: [0] sun count, [1] sky count,
+// [2, 2 + R3_CAP) sun pixel indices, [2 + R3_CAP, 2 + 2 R3_CAP) sky pixel indices. Only these kernels name it.
+#ifdef VE_REUSESUB_TRACE
+RWStructuredBuffer<uint> R3Buf;
+#endif
+[numthreads(1, 1, 1)]
+void CSReuseSubClear(uint3 tid : SV_DispatchThreadID)
+{
+#ifdef VE_REUSESUB_TRACE
+    R3Buf[0] = 0u; R3Buf[1] = 0u;
+#endif
+}
+
+// One thread per pixel: a flagged (queued) record goes into its list; on overflow the flag is dropped (sun: no record,
+// next frame decides anew; sky: the record stays empty, next frame it is an orphan again). _SunLowParams.xy = the size.
+[numthreads(8, 8, 1)]
+void CSReuseSubCompact(uint3 tid : SV_DispatchThreadID)
+{
+#ifdef VE_REUSESUB_TRACE
+    uint width = (uint)_SunLowParams.x, height = (uint)_SunLowParams.y;
+    if (tid.x >= width || tid.y >= height) return;   // no barrier in this kernel
+    uint idx = tid.y * width + tid.x;
+    if ((_ReuseSub & 1) != 0)
+    {
+        SunRec r = ShadowHistW[idx];
+        if (r.b != SKY_REQ_NONE && (r.v & SUN_REC_PRIOR) != 0u)
+        {
+            uint s = 0u;
+            InterlockedAdd(R3Buf[0], 1u, s);
+            if (s < R3_CAP) R3Buf[2u + s] = idx;
+            else ShadowHistW[idx] = SunRecNone();
+        }
+    }
+    if ((_ReuseSub & 2) != 0)
+    {
+        SkyRec r = SkyHistW[idx];
+        if (r.b != SKY_REQ_NONE && (r.b & R3_SKY_Q) != 0u)
+        {
+            uint s = 0u;
+            InterlockedAdd(R3Buf[1], 1u, s);
+            if (s < R3_CAP) R3Buf[2u + R3_CAP + s] = idx;
+            else SkyHistW[idx].b = r.b & ~R3_SKY_Q;
+        }
+    }
+#endif
+}
+
+// One lane per listed face; every lane traces (the compaction is the point). Sun: SunTraceFace's tier-0 ray (TraceShadowRay
+// + task 133's continuation: the inline path's ray for a tier-0 face, -sunfar 0), written as the face's record, flag cleared.
+// Sky: the inline orphan's sample (same seed, half, direction: SkyFillTraceSample) folded into its record, flag cleared --
+// the record the inline path would have written. Dispatched as 2 R3_CAP / 64 groups: lanes past the count leave at once.
+[numthreads(64, 1, 1)]
+void CSReuseSubTrace(uint3 tid : SV_DispatchThreadID)
+{
+#if defined(VE_REUSESUB_TRACE) && defined(VE_FAR_SHADE)
+    uint i = tid.x;
+    if (i < R3_CAP)
+    {
+        if (i >= min(R3Buf[0], R3_CAP)) return;   // no barrier in this kernel
+        uint idx = R3Buf[2u + i];
+        SunRec r = ShadowHistW[idx];
+        int3 v, n;
+        SkyReqUnpack(r.a, r.b, v, n);
+        float vis = SunTraceFace(v, n, 0u);
+        ShadowHistW[idx] = SunRecMake(vis, v, n, 0u);
+    }
+    else
+    {
+        uint j = i - R3_CAP;
+        if (j >= min(R3Buf[1], R3_CAP)) return;
+        uint idx = R3Buf[2u + R3_CAP + j];
+        SkyRec r = SkyHistW[idx];
+        uint b = r.b & ~R3_SKY_Q;
+        int3 v, n;
+        SkyReqUnpack(r.a, b, v, n);
+        uint key = ShadowOriginKey(v + n);
+        uint frame = (uint)_SkyFrame;
+        uint hf = SkyFillHalf(n, frame);
+        float smp = SkyFillTraceSample(v, n, SkyFillDirection(n, SkyFillHash(key), frame, hf), hf);
+        float hs = (float)(r.v & 0xFFFu) / 4095.0, hb = (float)((r.v >> 12) & 0xFFFu) / 4095.0;
+        uint cs = (r.v >> 24) & 0xFu, cb = (r.v >> 28) & 0xFu;
+        if (hf == 0u) SkyFillFold(hs, cs, smp);
+        else          SkyFillFold(hb, cb, smp);
+        SkyRec o;
+        o.v = (uint)round(hs * 4095.0) | ((uint)round(hb * 4095.0) << 12) | (cs << 24) | (cb << 28);
+        o.a = r.a; o.b = b;
+        SkyHistW[idx] = o;
     }
 #endif
 }

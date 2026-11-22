@@ -28,7 +28,7 @@ public class RayStatsReportTests
         StringAssert.Contains("uint RayStatsBand(float tVox) { return tVox < 100.0 ? 0u : (tVox < 400.0 ? 1u : (tVox < 820.0 ? 2u : 3u)); }", src);
         Assert.AreEqual(RayStatsReport.REC, RayStatsReport.HIST + RayStatsReport.BINS, "a record = 8 scalars + the histogram");
         Assert.AreEqual(RayStatsReport.LEN, RaymarchFeature.RAYSTATS_LEN);
-        Assert.AreEqual(8 + 12 * 200 + 8, RayStatsReport.LEN);   // task 256: + the sun cache words
+        Assert.AreEqual(8 + 12 * 200 + 8 + 8, RayStatsReport.LEN);   // task 256: + the sun cache words; task 262: + R3's
         // Every count lands in a bin whose [low, high] holds it; bins are contiguous and increasing.
         for (uint s = 0; s < 7000u; s++)
         {

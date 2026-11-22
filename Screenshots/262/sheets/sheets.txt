@@ -1,0 +1,6 @@
+forest_eye: R3 on vs off: px > 16 levels 3.95 %, > 48 0.18 %, mean |d| 4.28  |  noise floor (off vs off b): > 16 9.13 %, > 48 0.44 %, mean 6.64
+  crop at x 1088 y 448 (256 px, shown x2): 9371 px > 16 levels in it
+dapples: R3 on vs off: px > 16 levels 3.25 %, > 48 0.09 %, mean |d| 4.47  |  noise floor (off vs off b): > 16 6.62 %, > 48 0.20 %, mean 5.95
+  crop at x 192 y 96 (256 px, shown x2): 8809 px > 16 levels in it
+walk_near: R3 on vs off: px > 16 levels 0.14 %, > 48 0.00 %, mean |d| 1.58  |  noise floor (off vs off b): > 16 0.16 %, > 48 0.02 %, mean 1.71
+  crop at x 768 y 672 (256 px, shown x2): 696 px > 16 levels in it

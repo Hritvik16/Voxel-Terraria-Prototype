@@ -386,7 +386,8 @@ public class SunCacheGpuTests
         StringAssert.Contains("if (ValidSunRes(SunRes) > 1 && !SunCacheOn && passData.primaryFarShade", f);
         StringAssert.Contains("bool diet2Sun = diet2 && !diet2Roof && !SunCacheOn &&", f);
         StringAssert.Contains("SunCacheDispatch(cmd, data);", f);
-        Assert.AreEqual(RayStatsReport.SC + 8, RayStatsReport.LEN);
+        Assert.AreEqual(RayStatsReport.SC + 8, RayStatsReport.R3);   // task 262: R3's 8 words follow the sun cache's
+        Assert.AreEqual(RayStatsReport.R3 + RayStatsReport.R3_WORDS, RayStatsReport.LEN);
         string tc = File.ReadAllText("Assets/CoreEngine/Mirror/TerrainClipmap.cs");
         StringAssert.Contains("VoxelEngine.Rendering.SunCache.NotifyChunkUploaded(chunkCoord);", tc);
         string es = File.ReadAllText("Assets/CoreEngine/Gameplay/EditService.cs");

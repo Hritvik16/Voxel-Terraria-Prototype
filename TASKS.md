@@ -2411,3 +2411,19 @@ the 4 per-seed tests lose their last seed 31337 too) carry `[Category("Nightly")
 `SUITE=everything` = both (merge-to-main gate; leaves `TestResults_everything.xml`). Each tier prints how many cases it left out vs the newest everything XML (else all + nightly).
 Run: all PASS 1220 FAIL 0 SKIP 38 14m33s (was 37m55s), nightly PASS 110 FAIL 2 SKIP 10 90m24s; 1380 cases in all. The 2 nightly reds fail ALONE too (pre-existing,
 nightly last green 184b 2026-11-07): ShellChunk ShellVoxels shells 1-7 and ShellFill GOLDEN -> task 265. Logs `Logs/overnight/263/`.
+
+**Task 262 (engine, owner Q-260 (a) 2026-11-22; R3 of `PLAN_JITTER_PROOF_REUSE.md`): sub-pixel history misses out of the big kernel, `-reusesub 0|1`
+(DEFAULT 0, kept OFF: hits up, ms not down).** `Raymarch.compute` block SUB-PIXEL MISSES OUT OF THE BIG KERNEL: `_ReuseSub` bit 0 (sun, task 56's
+keyed reuse; records in task 232's face form) / bit 1 (sky fill, task 227's low path). Sun miss: 2x2 agreeing same-plane prior (232's rule), else the
+4x4 block (own key anywhere = exact; else >= 2 same-normal records within 2 px of footprint, agreeing) -> shaded with it this frame, record flagged;
+priors that disagree (shadow edge) and no prior trace inline as before. Sky orphan: the first 4x4 block record with samples and the same normal within
+SkyShareT(v, 4) -> shaded with it (counts capped 8), record flagged. New kernels `CSReuseSubClear` / `CSReuseSubCompact` (flagged records -> two lists
+in `R3Buf`, 2 + 2 x 65,536 uints = 512 KB, allocated only while on) / `CSReuseSubTrace` (one lane per face: SunTraceFace's ray / the inline orphan's
+sky sample folded in), after both primary passes and BEFORE CSSkyFillTrace, so the history ends exactly as the inline path's. The primary kernel gains
+no buffer, UAV or atomic (Metal 8-UAV / 31-buffer limits). Off with -sunfar > 0, the sun cache, -sunres 2|4, the roof or sun-defer kernel. RayStats
++8 words (RS_R3 = 2416, `[r3]` line). Capture arms `reusesub_on|reusesub_off` (counter window on `reusesub_on`), run line `reusesub <bits> (<KB>)`.
+CPU twin `ReuseSubReference`; tests `ReuseSubTests` (switch 0 = today's key-else-inline; a sub-pixel face takes the agreeing neighbours and queues
+exactly its own ray, history then = inline's; shadow edge inline; block rule; overflow drops the flag; sky block value; pins). Result (forest_eye 16 deg,
+warm, `Logs/overnight/262/costsplit_A.txt`): sun served (key + prior) 68.8 -> 83.6 % (still inline: edge 3.6 %, none 12.9 %), sky inline 8.3 -> 1.5 %;
+in-kernel sun rays 150 k -> 116 k (j0 104 k); p50 FULL 124.7/134.9/137.6, reusesub_on 130.9/135.4, fsr3_j0 90.3/93.9 ms: no saving. Stills R3 on vs off
+differ less than FSR's own off-vs-off noise (`Screenshots/262/sheets/`). Driver `Screenshots/262/drive.sh`, sheets `Screenshots/262/sheets.py`.

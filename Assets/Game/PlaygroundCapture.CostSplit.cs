@@ -32,6 +32,8 @@
 //                        jitter's cost live in the sun or in sky fill? With -raystats 1 the j0 arms also get a counter window.
 //             reusejit_off (task 260, capture-only) the history probes ignore last frame's jitter (RaymarchFeature.ReuseJit
 //                        false = the pre-260 lookup); FULL keeps the launch's -reusejit. -raystats 1 gives it a counter window.
+//             reusesub_on / reusesub_off (task 262, capture-only) R3 on / off (RaymarchFeature.ReuseSub); FULL keeps the launch's
+//                        -reusesub (default 0). -raystats 1 gives reusesub_on a counter window.
 //           plus tiny_gate, a DIAGNOSTIC: no upscaler, 256x144 march -- the
 //           CPU + fixed-cost floor (cpuMainThreadFrameTime tracks wall time on
 //           Metal and its present wait reads 0, so it cannot say CPU vs GPU).
@@ -333,7 +335,7 @@ public partial class PlaygroundCapture
                   $"cpu main p50 {Pct(r.cpuMain, 0.5f),5:F1} (present wait {Pct(r.presentWait, 0.5f),5:F1})  render thr {Pct(r.render, 0.5f),5:F1}  " +
                   $"gpu* {Pct(r.gpu, 0.5f),5:F1}  deficit frames {r.deficitFrames}  far busy {r.farBusyFrames}  resident {store.ResidentCount}  " +
                   $"kernel {(RaymarchFeature.ShellDiagDrawnLastFrame ? "diag" : RaymarchFeature.Diet2RoofDrawnLastFrame ? "diet2+roof" : RaymarchFeature.SunDeferDrawnLastFrame ? "diet2+sun" : RaymarchFeature.Diet2DrawnLastFrame ? "diet2" : "lean")}  " +
-                  $"skyfill {RaymarchFeature.SkyFill} res {(RaymarchFeature.SkyFillResDrawnLastFrame == 0 ? "inline" : RaymarchFeature.SkyFillResDrawnLastFrame + "x" + RaymarchFeature.SkyFillResDrawnLastFrame)}  sunfar {RaymarchFeature.SunFarM:0.#} m  sunres {(RaymarchFeature.SunResDrawnLastFrame == 0 ? "inline" : RaymarchFeature.SunResDrawnLastFrame + "x" + RaymarchFeature.SunResDrawnLastFrame)}  flood {(RaymarchFeature.FloodTwinDrawnLastFrame ? "twin" : RaymarchFeature.FloodTwinSkippedLastFrame ? "skip" : "-")}" +
+                  $"skyfill {RaymarchFeature.SkyFill} res {(RaymarchFeature.SkyFillResDrawnLastFrame == 0 ? "inline" : RaymarchFeature.SkyFillResDrawnLastFrame + "x" + RaymarchFeature.SkyFillResDrawnLastFrame)}  sunfar {RaymarchFeature.SunFarM:0.#} m  sunres {(RaymarchFeature.SunResDrawnLastFrame == 0 ? "inline" : RaymarchFeature.SunResDrawnLastFrame + "x" + RaymarchFeature.SunResDrawnLastFrame)}  flood {(RaymarchFeature.FloodTwinDrawnLastFrame ? "twin" : RaymarchFeature.FloodTwinSkippedLastFrame ? "skip" : "-")}  reusesub {RaymarchFeature.ReuseSubDrawnLastFrame} ({RaymarchFeature.ReuseSubBytes / 1024} KB)" +
                   (RaymarchFeature.SunContactArm != 0 ? $"  suncontact {RaymarchFeature.SunContactArm} sunreuse 1 in {RaymarchFeature.ShadowReusePeriod}" : ""));   // task 227, 228, 229, 232, 252b
                 if (RaymarchFeature.ShadowRoofSkip || RaymarchFeature.DebugRoofBuildOnly) L($"     {RaymarchFeature.RoofIncSummary()}");   // task 168
                 File.WriteAllText(Path.Combine(root, "costsplit.txt"), _log.ToString());
@@ -422,6 +424,7 @@ public partial class PlaygroundCapture
         // (FULL too) sets it back to false = play's jittered FSR 3, so nothing leaks past the arm.
         RaymarchFeature.Fsr3ZeroJitter = arm == "fsr3_j0" || arm == "j0_sunoff" || arm == "j0_skyfill0";   // task 257: stacked j0 arms
         RaymarchFeature.ReuseJit = arm != "reusejit_off" && _costBaseReuseJit;   // task 260
+        RaymarchFeature.ReuseSub = arm == "reusesub_on" || (arm != "reusesub_off" && _costBaseReuseSub);   // task 262
         RaymarchFeature.ShadowQualityLevel = (arm == "sun_off" || arm == "j0_sunoff" || arm == "skysun_off" || arm == "sunshells_off" || arm == "ceiling") ? 3 : arm == "halfres" ? 1 : _costBaseShadow;
         RaymarchFeature.Rung1DistanceOverrideM = arm == "halfres" ? 0.001f : _costBaseRung1;
         RaymarchFeature.TorchShadowsOverride = arm == "torch_off" ? 0 : _costBaseTorch;
@@ -622,6 +625,7 @@ public partial class PlaygroundCapture
     private static bool _costBaseRing, _costBaseRingSet;   // task 168e
     private static bool _costBaseSunDefer;   // task 168c
     private static bool _costBaseReuseJit = RaymarchFeature.ReuseJit;   // task 260: the launch's -reusejit
+    private static bool _costBaseReuseSub = RaymarchFeature.ReuseSub;   // task 262: the launch's -reusesub
     private static bool _costBaseRoofInc = true;   // task 168: the launch's -roofinc
     private static float _costBaseRung1;
     private static bool _costBaseHalf, _costBaseSee, _costBaseFarShade, _costBaseSkyExit, _costBaseColLeap, _costBasePrepass, _costBaseNearSh, _costBaseDiet, _costBaseHoleLeap, _costBaseHeightBound, _costBaseDiet2, _costBaseSkyProbe;
@@ -967,7 +971,7 @@ public partial class PlaygroundCapture
             yield return CostSunCacheCounters(r.arm, path.name);   // task 256 (no-op without -suncache 1)
             // Task 244: -raystats 1 -- the ray-work counters at this pose, FULL's first pass, play's upscaler and rows.
             // Task 257: + the jitter arms' first pass (history hit rates with and without the jitter).
-            if (CostRayStats && (r.arm == "full" || r.arm.StartsWith("foliage_") || ((r.arm.StartsWith("suncontact") || r.arm == "fsr3_j0" || r.arm.StartsWith("j0_") || r.arm == "reusejit_off" || r.arm == "suncache_off" || r.arm.EndsWith("_sc0")) && r.pass == 0))) yield return CostRayStatsWindow(path.name + (r.arm == "full" ? "" : " [" + r.arm + "]"));   // task 245: + foliage arms
+            if (CostRayStats && (r.arm == "full" || r.arm.StartsWith("foliage_") || ((r.arm.StartsWith("suncontact") || r.arm == "fsr3_j0" || r.arm.StartsWith("j0_") || r.arm == "reusejit_off" || r.arm == "reusesub_on" || r.arm == "suncache_off" || r.arm.EndsWith("_sc0")) && r.pass == 0))) yield return CostRayStatsWindow(path.name + (r.arm == "full" ? "" : " [" + r.arm + "]"));   // task 245: + foliage arms
             acd.resetHistory = true;
             yield return Frames(10);
         }

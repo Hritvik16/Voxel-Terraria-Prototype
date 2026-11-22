@@ -23,7 +23,9 @@ namespace VoxelEngine.Rendering
         public const int FRINGE = 5;
         /// Task 256: 8 words after the records, the sun cache path's counters (Raymarch.compute RS_SC = 2408).
         public const int SC = HDR + KINDS * BANDS * REC, SC_WORDS = 8;
-        public const int LEN = SC + SC_WORDS;   // = RaymarchFeature.RAYSTATS_LEN
+        /// Task 262: 8 words after those, R3's (-reusesub 1) decisions (Raymarch.compute RS_R3 = 2416; R3Line).
+        public const int R3 = SC + SC_WORDS, R3_WORDS = 8;
+        public const int LEN = R3 + R3_WORDS;   // = RaymarchFeature.RAYSTATS_LEN
         public static readonly string[] KindNames = { "primary", "sun", "sky" };
         public static readonly string[] BandNames = { "0-10 m", "10-40 m", "40-82 m", "82 m+" };
 
@@ -150,6 +152,22 @@ namespace VoxelEngine.Rendering
                    $"from history {hist / frames:N0}/frame; all cache-path ray steps {steps / frames:N0}/frame ({(look > 0 ? (double)steps / look : 0):F1}/lookup)\n";
         }
 
+        /// Task 262: any R3 word set (the line is printed only with -reusesub 1).
+        public static bool R3Any(uint[] d) { for (int k = 0; k < R3_WORDS; k++) if (d[R3 + k] > 0) return true; return false; }
+
+        /// Task 262 (R3): what the sun lookups that missed their 2x2 key and the sky orphans became. "served" = key hits + R3
+        /// priors (no inline ray this frame: the queued ones are traced by CSReuseSubTrace, whose rays the table below does
+        /// NOT count); inline = an edge (priors disagree) or nothing found.
+        public static string R3Line(uint[] d, double frames)
+        {
+            double P(uint n, uint of) => of > 0 ? 100.0 * n / of : 0.0;
+            uint look = d[2], key = d[3], ring = d[R3], p1 = d[R3 + 1], p2 = d[R3 + 2], edge = d[R3 + 3], none = d[R3 + 4];
+            uint skyLook = d[4], skyQ = d[R3 + 5], skyInl = d[R3 + 6];
+            return $"    [r3] sun: served {P(key + p1 + p2, look):F1}% (key {P(key, look):F1}% of which 4x4-only {P(ring, look):F1}%, prior 2x2 {P(p1, look):F1}%, " +
+                   $"prior 4x4 {P(p2, look):F1}%), inline: edge {P(edge, look):F1}%, none {P(none, look):F1}%; queued {(p1 + p2) / frames:N0}/frame  |  " +
+                   $"sky orphans: block value {skyQ / frames:N0}/frame (queued), still inline {skyInl / frames:N0}/frame; served {P(skyLook - d[7], skyLook):F1}% of lookups\n";
+        }
+
         /// The table for one counter window. d.Length must be LEN; frames = d[0] (the GPU's own count).
         public static string Format(uint[] d, string title)
         {
@@ -161,6 +179,7 @@ namespace VoxelEngine.Rendering
                       "band = camera distance of the ray's pixel / face (no hit or far band = 82 m+)\n");
             sb.Append(HistLine(d, frames));
             if (d[SC] > 0) sb.Append(SunCacheLine(d, frames));   // task 256
+            if (R3Any(d)) sb.Append(R3Line(d, frames));         // task 262
             sb.Append("    kind    band      rays/frame  %px  steps/frame  avg/ray  p50 steps  p95 steps  tier-0  blocked   leaf  folstop\n");
             for (int kind = 0; kind < KINDS; kind++)
             {

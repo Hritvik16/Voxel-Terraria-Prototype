@@ -746,6 +746,18 @@ public partial class RaymarchFeature : ScriptableRendererFeature
     public static bool ReuseJit = ReadIntArg("-reusejit", 1) != 0;
     /// The ray jitter of the last frame this feature dispatched (zero when TAA / the upscaler was off that frame).
     private static Vector2 _histJitLast;
+    /// TASK 262 (R3 of PLAN_JITTER_PROOF_REUSE.md; owner Q-260 (a): its own switch, OFF by default -- a look change the owner
+    /// compares first). A sun-reuse / sky-fill history MISS takes an agreeing same-plane prior or the 4x4 block's value for this
+    /// frame, and its face's own ray moves to small compacted passes (Raymarch.compute CSReuseSubClear / Compact / Trace), so
+    /// the big kernel's SIMD groups stop waiting on scattered misses; shadow-edge pixels (priors disagree) still trace inline.
+    /// `-reusesub 0|1` (last match wins); capture arm `reusesub_on`. Costs R3Buf, 512 KB, only while on.
+    public static bool ReuseSub = ReadIntArg("-reusesub", 0) != 0;
+    /// Task 262: which halves ran last frame (bit 0 sun, bit 1 sky fill; 0 = off or not applicable).
+    public static int ReuseSubDrawnLastFrame { get; private set; }
+    public const int R3_CAP = 65536;   // Raymarch.compute R3_CAP: list entries per history
+    private static GraphicsBuffer _r3Buf;
+    /// Task 262: bytes of R3Buf now allocated (0 until the switch is first on; released when it goes off).
+    public static long ReuseSubBytes => _r3Buf == null ? 0L : (long)_r3Buf.count * sizeof(uint);
 
     /// TEMPORAL ANTI-ALIASING (Raymarch.compute's TAA block; overnight task 06).
     /// OFF unless `-taa 1` (last match wins) or Playground's F4. Beauty view
@@ -904,6 +916,8 @@ public partial class RaymarchFeature : ScriptableRendererFeature
         {
             public int temporalShadows, tsValid, tsReuseMask;
             public int sunLow, kSunTrace = -1;           // task 232: block shift (0 = today's path) and CSSunTrace, or -1
+            public int reuseSub, kR3Clear = -1, kR3Compact = -1, kR3Trace = -1;   // task 262: _ReuseSub bits and its kernels
+            public GraphicsBuffer r3Buf;                 // task 262
             public Vector4 sunLowParams;                 // task 232: width, height, pixel angle
             public uint tsFrame;
             public GraphicsBuffer tsRead, tsWrite;
@@ -1741,9 +1755,34 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     passData.kSunTrace = activeCompute.FindKernel("CSSunTrace");
                     passData.sunLowParams = new Vector4(dispatchW, dispatchH, LODConfig.PixelAngleRad(cameraData.camera.fieldOfView, dispatchH), 0f);
                 }
+                // Task 262: R3 (see ReuseSub). Not with the roof or sun-defer kernel (their sun ray differs from CSReuseSubTrace's),
+                // the sun cache or a contact arm. Sun half: task 56's keyed reuse with exact rays (no -sunfar, no low-res sun).
+                // Sky half: task 227's low path. R3Buf exists only while the switch is on.
+                passData.reuseSub = 0; passData.kR3Clear = passData.kR3Compact = passData.kR3Trace = -1; passData.r3Buf = null;
+                if (ReuseSub && passData.primaryFarShade && !diet2Sun && !(diet2 && diet2Roof) && !SunCacheOn && SunContactArm == 0
+                    && activeCompute.HasKernel("CSReuseSubClear") && activeCompute.HasKernel("CSReuseSubCompact") && activeCompute.HasKernel("CSReuseSubTrace"))
+                {
+                    int r3 = 0;
+                    if (passData.sunLow == 0 && passData.temporalShadows != 0 && passData.tsRead != _tsDummyR && SunFarM <= 0f) r3 |= 1;
+                    if (passData.sfLow != 0) r3 |= 2;
+                    if (r3 != 0)
+                    {
+                        if (_r3Buf == null) _r3Buf = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 2 + 2 * R3_CAP, sizeof(uint));
+                        passData.reuseSub = r3;
+                        passData.r3Buf = _r3Buf;
+                        passData.kR3Clear = activeCompute.FindKernel("CSReuseSubClear");
+                        passData.kR3Compact = activeCompute.FindKernel("CSReuseSubCompact");
+                        passData.kR3Trace = activeCompute.FindKernel("CSReuseSubTrace");
+                        if (passData.sunLow == 0)
+                            passData.sunLowParams = new Vector4(dispatchW, dispatchH, LODConfig.PixelAngleRad(cameraData.camera.fieldOfView, dispatchH), 0f);
+                    }
+                }
+                if (!ReuseSub && _r3Buf != null) { _r3Buf.Release(); _r3Buf = null; }
+                ReuseSubDrawnLastFrame = passData.reuseSub;
                 {
                     // A history written by the other mode holds the other record kind: drop it for one frame.
                     int tsMode = passData.sunLow != 0 ? passData.sunLow : (passData.temporalShadows != 0 ? (SunCacheOn && passData.primaryFarShade ? 10 : 0) : -1);   // task 256: leg records
+                    if ((passData.reuseSub & 1) != 0) tsMode = 20;   // task 262: task 56's records in the face form
                     if (tsMode != _tsMode) passData.tsValid = 0;
                     _tsMode = tsMode;
                 }
@@ -1984,6 +2023,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.SetComputeVectorParam(data.compute, "_SkyLowParams", data.sfLowParams);
                         cmd.SetComputeIntParam(data.compute, "_SunLow", data.sunLow);                 // task 232
                         cmd.SetComputeVectorParam(data.compute, "_SunLowParams", data.sunLowParams);
+                        cmd.SetComputeIntParam(data.compute, "_ReuseSub", data.reuseSub);             // task 262
                         cmd.SetComputeFloatParam(data.compute, "_UndergroundAmbientFloor",
                             data.undergroundAmbientFloor);
 
@@ -2247,6 +2287,45 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.DispatchCompute(data.compute, data.kSunDefer, (data.dispatchWidth + 7) / 8, (data.dispatchHeight + 7) / 8, 1);
                         cmd.EndSample("VE.Raymarch.SunDefer");
                     }
+                    if (data.reuseSub != 0 && data.kR3Trace >= 0)
+                    {
+                        // Task 262 (R3): the queued faces -- clear the counts, compact the flagged records, trace them (one lane
+                        // per face). Before CSSkyFillTrace, so a sky record is folded in the inline path's order.
+                        cmd.BeginSample("VE.Raymarch.ReuseSub");
+                        cmd.SetComputeBufferParam(data.compute, data.kR3Clear, "R3Buf", data.r3Buf);
+                        cmd.DispatchCompute(data.compute, data.kR3Clear, 1, 1, 1);
+                        int kc = data.kR3Compact;
+                        cmd.SetComputeBufferParam(data.compute, kc, "R3Buf", data.r3Buf);
+                        cmd.SetComputeBufferParam(data.compute, kc, "ShadowHistW", data.tsWrite);
+                        cmd.SetComputeBufferParam(data.compute, kc, "SkyHistW", data.sfWrite);
+                        cmd.DispatchCompute(data.compute, kc, (data.dispatchWidth + 7) / 8, (data.dispatchHeight + 7) / 8, 1);
+                        int kt = data.kR3Trace;
+                        cmd.SetComputeBufferParam(data.compute, kt, "ClipmapBuffer", data.clipmapBuffer);
+                        cmd.SetComputeBufferParam(data.compute, kt, "BrickDataBuffer", data.brickDataBuffer);
+                        cmd.SetComputeBufferParam(data.compute, kt, "AirMip1", data.airMip1);
+                        cmd.SetComputeBufferParam(data.compute, kt, "AirMip2", data.airMip2);
+                        cmd.SetComputeBufferParam(data.compute, kt, "AirMip3", data.airMip3);
+                        cmd.SetComputeBufferParam(data.compute, kt, "AirMip4", data.airMip4);
+                        if (data.airMipPacked != null) cmd.SetComputeBufferParam(data.compute, kt, "AirMipPacked", data.airMipPacked);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ClipmapBufferTier1", data.clipmapTier1);
+                        cmd.SetComputeBufferParam(data.compute, kt, "BrickDataBufferTier1", data.brickDataTier1);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ClipmapBufferTier2", data.clipmapTier2);
+                        cmd.SetComputeBufferParam(data.compute, kt, "BrickDataBufferTier2", data.brickDataTier2);
+                        if (data.heightMip != null) cmd.SetComputeBufferParam(data.compute, kt, "HeightMipRO", data.heightMip);
+                        if (data.debugBuffer != null) cmd.SetComputeBufferParam(data.compute, kt, "DebugOut", data.debugBuffer);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ShellDir", data.shellDir);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ShellPages", data.shellPages);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ShellBricks", data.shellBricks);
+                        cmd.SetComputeBufferParam(data.compute, kt, "FoliageDens", data.foliage);
+                        cmd.SetComputeBufferParam(data.compute, kt, "FarResident", data.farResident);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ShadowStats", data.shadowStats ?? _farDummy);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ShadowHistW", data.tsWrite);
+                        cmd.SetComputeBufferParam(data.compute, kt, "SkyHistW", data.sfWrite);
+                        cmd.SetComputeBufferParam(data.compute, kt, "R3Buf", data.r3Buf);
+                        SunCacheBindRead(cmd, data, kt);
+                        cmd.DispatchCompute(data.compute, kt, 2 * R3_CAP / 64, 1, 1);
+                        cmd.EndSample("VE.Raymarch.ReuseSub");
+                    }
                     if (data.kSkyTrace >= 0)
                     {
                         // Task 227: LOW-RES SKY FILL -- one sky-fill ray per 2x2 / 4x4 block, folded into this frame's records
@@ -2445,6 +2524,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
         _sunContactRT?.Release(); _sunContactRT = null;   // task 252b
         if (_sunContactTex != null) { CoreUtils.Destroy(_sunContactTex); _sunContactTex = null; }
         SunCacheRelease();   // task 256
+        _r3Buf?.Release(); _r3Buf = null;   // task 262
         _sfA?.Release(); _sfB?.Release(); _sfDummyR?.Release(); _sfDummyW?.Release();   // task 193
         _sfA = _sfB = _sfDummyR = _sfDummyW = null;
         _farDummy = null;
