@@ -1,6 +1,5 @@
 # 262-jitter-proof-reuse-r3
 Model: opus
-Requires: 260-jitter-proof-reuse-r1
 Approval: OWNER 2026-11-22, Q-260 answer (a): build R3 behind its own switch, OFF by default (look change: owner compares first).
 Spec: `PLAN_JITTER_PROOF_REUSE.md` R3 row + `done/*_260-jitter-proof-reuse-r1.HANDOFF.md` (R1 is in; hits 68.6 % sun / 77.4 % sky key at forest_eye 16 deg;
 the misses are sub-pixel faces, foliage, ground > 10 m). Costs ONE small compact pass per history (sun, sky fill) ~256 KB each (64 k x 4 B).
