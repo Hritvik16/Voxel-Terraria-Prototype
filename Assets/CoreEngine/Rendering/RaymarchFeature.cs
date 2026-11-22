@@ -739,6 +739,13 @@ public partial class RaymarchFeature : ScriptableRendererFeature
     private static int _tsMode = -1;            // task 232: what last frame's history holds: -1 none, 0 task 56's keys, 1 / 2 low-res sun
     private static uint _tsFrame;
     private static Matrix4x4 _tsPrevVP;
+    /// TASK 260 (R1 of PLAN_JITTER_PROOF_REUSE.md, bug fix, default ON): the sun-reuse and sky-fill history probes
+    /// subtract the jitter of the frame that wrote the history (Raymarch.compute `_HistPrevJitter`), so under FSR 3 / TAA
+    /// they search the 2x2 of previous SAMPLES around the reprojected point, not of pixel centres. Exact-key only, as
+    /// before: no look change. `-reusejit 0` = the old lookup (capture arm `reusejit_off`). 0 bytes, no pass.
+    public static bool ReuseJit = ReadIntArg("-reusejit", 1) != 0;
+    /// The ray jitter of the last frame this feature dispatched (zero when TAA / the upscaler was off that frame).
+    private static Vector2 _histJitLast;
 
     /// TEMPORAL ANTI-ALIASING (Raymarch.compute's TAA block; overnight task 06).
     /// OFF unless `-taa 1` (last match wins) or Playground's F4. Beauty view
@@ -915,6 +922,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
             public Matrix4x4 sfPrevVP;
             public int taa, taaHistValid, taaDirtyCount, taaChecker, taaCheckerParity;
             public Vector2 taaJitter;
+            public Vector2 histPrevJit;   // task 260
             public Matrix4x4 taaPrevVP;
             public Vector4 taaPrevCamVox, taaParams;
             public Vector4[] taaDirty;
@@ -1185,6 +1193,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     _tsDummyW = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, SHADOW_REC_STRIDE);
                 }
                 passData.temporalShadows = TemporalShadows ? 1 : 0;
+                passData.histPrevJit = (Vector2)SunLowReference.HistPrevJitter(ReuseJit, _histJitLast);   // task 260: before this frame's jitter is chosen
                 // Task 232: the low-res sun keeps its records in the same history (12 B each).
                 if (TemporalShadows || ValidSunRes(SunRes) > 1)
                 {
@@ -1263,6 +1272,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     _taaDummy2 = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, 8);
                 }
                 TerrainClipmap.RecordUploadedChunks = taaOn;
+                _histJitLast = Vector2.zero;   // task 260: a frame without TAA / upscaler shoots through pixel centres
                 passData.taa = taaOn ? 1 : 0;
                 passData.taaResolve = taaResolve ? 1 : 0;
                 passData.ups = null;
@@ -1324,6 +1334,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                                           : new Vector2(Halton(hi, 2) - 0.5f, Halton(hi, 3) - 0.5f);
                     _taaFrame++;
                     passData.taaJitter = LastTaaJitter;
+                    _histJitLast = LastTaaJitter;   // task 260: what next frame's history probes subtract
                     passData.taaParams = new Vector4(TaaAlphaStill, TaaAlphaMoving, TaaMotionPx, TaaSharpenAmount);
                     passData.taaCur = _taaCur;
                     passData.taaMetaR = _taaMetaA; passData.taaMetaW = _taaMetaB;
@@ -1945,6 +1956,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.SetComputeIntParam(data.compute, "_ShadowFrame", (int)data.tsFrame);
                         cmd.SetComputeIntParam(data.compute, "_ShadowReuseMask", data.tsReuseMask);
                         cmd.SetComputeMatrixParam(data.compute, "_PrevViewProj", data.tsPrevVP);
+                        cmd.SetComputeVectorParam(data.compute, "_HistPrevJitter", data.histPrevJit);   // task 260
                         cmd.SetComputeBufferParam(data.compute, data.kPrimary, "ShadowHistR", data.tsRead);
                         cmd.SetComputeBufferParam(data.compute, data.kPrimary, "ShadowHistW", data.tsWrite);
                         cmd.SetComputeIntParam(data.compute, "_MaxShadowSteps", data.maxShadowSteps);

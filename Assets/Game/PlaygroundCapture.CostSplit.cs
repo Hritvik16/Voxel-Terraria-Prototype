@@ -30,6 +30,8 @@
 //             fsr3_j0    (task 254, capture-only, -costarms) FSR 3 with zero jitter (RaymarchFeature.Fsr3ZeroJitter)
 //             j0_sunoff / j0_skyfill0 (task 257, capture-only, STACKED) fsr3_j0 + sun_off / fsr3_j0 + skyfill0: does the
 //                        jitter's cost live in the sun or in sky fill? With -raystats 1 the j0 arms also get a counter window.
+//             reusejit_off (task 260, capture-only) the history probes ignore last frame's jitter (RaymarchFeature.ReuseJit
+//                        false = the pre-260 lookup); FULL keeps the launch's -reusejit. -raystats 1 gives it a counter window.
 //           plus tiny_gate, a DIAGNOSTIC: no upscaler, 256x144 march -- the
 //           CPU + fixed-cost floor (cpuMainThreadFrameTime tracks wall time on
 //           Metal and its present wait reads 0, so it cannot say CPU vs GPU).
@@ -416,6 +418,7 @@ public partial class PlaygroundCapture
         // Task 254: fsr3_j0 = FSR 3 with NO sub-pixel jitter (FSR told 0 too; task 166's capture-only switch). Every other arm
         // (FULL too) sets it back to false = play's jittered FSR 3, so nothing leaks past the arm.
         RaymarchFeature.Fsr3ZeroJitter = arm == "fsr3_j0" || arm == "j0_sunoff" || arm == "j0_skyfill0";   // task 257: stacked j0 arms
+        RaymarchFeature.ReuseJit = arm != "reusejit_off" && _costBaseReuseJit;   // task 260
         RaymarchFeature.ShadowQualityLevel = (arm == "sun_off" || arm == "j0_sunoff" || arm == "skysun_off" || arm == "sunshells_off" || arm == "ceiling") ? 3 : arm == "halfres" ? 1 : _costBaseShadow;
         RaymarchFeature.Rung1DistanceOverrideM = arm == "halfres" ? 0.001f : _costBaseRung1;
         RaymarchFeature.TorchShadowsOverride = arm == "torch_off" ? 0 : _costBaseTorch;
@@ -615,6 +618,7 @@ public partial class PlaygroundCapture
     private static bool _costBaseRoof;
     private static bool _costBaseRing, _costBaseRingSet;   // task 168e
     private static bool _costBaseSunDefer;   // task 168c
+    private static bool _costBaseReuseJit = RaymarchFeature.ReuseJit;   // task 260: the launch's -reusejit
     private static bool _costBaseRoofInc = true;   // task 168: the launch's -roofinc
     private static float _costBaseRung1;
     private static bool _costBaseHalf, _costBaseSee, _costBaseFarShade, _costBaseSkyExit, _costBaseColLeap, _costBasePrepass, _costBaseNearSh, _costBaseDiet, _costBaseHoleLeap, _costBaseHeightBound, _costBaseDiet2, _costBaseSkyProbe;
@@ -959,7 +963,7 @@ public partial class PlaygroundCapture
             yield return CostFarCounters(r.arm);
             // Task 244: -raystats 1 -- the ray-work counters at this pose, FULL's first pass, play's upscaler and rows.
             // Task 257: + the jitter arms' first pass (history hit rates with and without the jitter).
-            if (CostRayStats && (r.arm == "full" || r.arm.StartsWith("foliage_") || ((r.arm.StartsWith("suncontact") || r.arm == "fsr3_j0" || r.arm.StartsWith("j0_")) && r.pass == 0))) yield return CostRayStatsWindow(path.name + (r.arm == "full" ? "" : " [" + r.arm + "]"));   // task 245: + foliage arms
+            if (CostRayStats && (r.arm == "full" || r.arm.StartsWith("foliage_") || ((r.arm.StartsWith("suncontact") || r.arm == "fsr3_j0" || r.arm.StartsWith("j0_") || r.arm == "reusejit_off") && r.pass == 0))) yield return CostRayStatsWindow(path.name + (r.arm == "full" ? "" : " [" + r.arm + "]"));   // task 245: + foliage arms
             acd.resetHistory = true;
             yield return Frames(10);
         }

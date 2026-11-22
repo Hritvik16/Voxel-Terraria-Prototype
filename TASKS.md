@@ -2351,3 +2351,15 @@ rows, warm, `Logs/overnight/257/costsplit_A.txt`): sun key hits 66.6 % with jitt
 inline 9.7 % / 100 % j0. Jitter adds ~33.3 ms to the sun and ~23.7 ms to sky fill (FULL 164.6, j0 101.4, sun_off 96.7, j0_sunoff
 68.5, skyfill0 141.1, j0_skyfill0 106.9). Cause: the probe window ignores last frame's jitter (and sub-pixel faces). Test
 `RayStatsReportTests.HistoryCounters_TwinTheShader_AndReportRates`. Driver `Screenshots/257/drive.sh`.
+
+**Task 260 (bug fix, supervisor G-257; R1 of `PLAN_JITTER_PROOF_REUSE.md`): the history probes subtract last frame's jitter.**
+`Raymarch.compute` `float2 _HistPrevJitter` (render px; the jitter of the frame that WROTE ShadowHistR / SkyHistR) is subtracted from
+`ppf` in all three history probes (SunHistFetch, SkyHistFetch, task 56's reuse block), so under FSR 3 / TAA they search the 2x2 of
+previous SAMPLES around the reprojected point. `RaymarchFeature.ReuseJit` (`-reusejit 0|1`, default 1; 0 = the old lookup);
+`_histJitLast` = this frame's `LastTaaJitter`, zero on a frame without TAA/upscaler. Exact-key only as before: no look change, 0 bytes,
+no pass. Capture arm `reusejit_off` (gets a `-raystats` window). CPU twin `SunLowReference.HistPpf` / `HistPrevJitter`; tests
+`HistJitterReuseTests` (zero jitter = identical probes; the plan's worked case; a sweep: the nearest previous sample on X's face is always
+found and never fewer hits than the old window; wiring pins). Result (forest_eye 16 deg, warm, `Logs/overnight/260/costsplit_A.txt`):
+sun key hits 66.9 -> 68.6 %, sky key 75.5 -> 77.4 %, inline 9.5 -> 8.3 % (j0 100 %); walk_near 99.8 -> 100 %. ms unchanged (FULL
+148.6 vs reusejit_off 150.6, noise 15.9; j0 97.5). The remaining misses are sub-pixel / foliage faces (10 m+): R1 fixed 63 % of the
+0-10 m jitter misses, 13 % at 10-40 m, ~0 beyond. Driver `Screenshots/260/drive.sh`.

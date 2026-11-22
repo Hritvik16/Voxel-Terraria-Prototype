@@ -425,6 +425,11 @@ float4 _SunLowParams;   // task 232: x, y = dispatch width, height; z = render p
 #define SUN_LOW_ON false
 #endif
 float4x4 _PrevViewProj;
+// TASK 260 (R1, PLAN_JITTER_PROOF_REUSE.md): the sub-pixel jitter (render pixels, _TaaJitter's units) of the frame that
+// WROTE ShadowHistR / SkyHistR; (0, 0) with TAA/FSR off or `-reusejit 0`. Last frame's ray of pixel p ran through
+// p + 0.5 + _HistPrevJitter, so the reprojected point's nearest previous samples are found from ppf - _HistPrevJitter
+// (the three history probes subtract it; with 0 every lookup is exactly the old one). One float2, no new pass, 0 bytes.
+float2 _HistPrevJitter;
 int _TemporalShadows;
 int _ShadowHistValid;
 uint _ShadowFrame;
@@ -4648,7 +4653,7 @@ uint SunHistFetch(uint key, int3 fv, int3 fn, float shareT, float3 hpVox, uint w
     if (_ShadowHistValid == 0) return 0u;
     float4 pc = mul(_PrevViewProj, float4(hpVox * 0.1, 1.0));
     if (pc.w <= 1e-4) return 0u;
-    float2 ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height);
+    float2 ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height) - _HistPrevJitter;   // task 260
     int2 p0 = int2(floor(ppf));
     int2 dn = int2(ppf.x - p0.x >= 0.5 ? 1 : -1, ppf.y - p0.y >= 0.5 ? 1 : -1);
     int2 probes[4] = { p0, int2(p0.x + dn.x, p0.y), int2(p0.x, p0.y + dn.y), p0 + dn };
@@ -4793,7 +4798,7 @@ uint SkyHistFetch(uint key, int3 fv, int3 fn, float shareT, float3 hpVox, uint w
     if (_SkyHistValid == 0) return 0u;
     float4 pc = mul(_SkyPrevViewProj, float4(hpVox * 0.1, 1.0));
     if (pc.w <= 1e-4) return 0u;
-    float2 ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height);
+    float2 ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height) - _HistPrevJitter;   // task 260
     int2 p0 = int2(floor(ppf));
     int2 dn = int2(ppf.x - p0.x >= 0.5 ? 1 : -1, ppf.y - p0.y >= 0.5 ? 1 : -1);
     int2 probes[4] = { p0, int2(p0.x + dn.x, p0.y), int2(p0.x, p0.y + dn.y), p0 + dn };
@@ -5974,7 +5979,7 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
                 float4 pc = mul(_PrevViewProj, float4(hp * 0.1, 1.0));
                 if (pc.w > 1e-4)
                 {
-                    float2 ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height);
+                    float2 ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height) - _HistPrevJitter;   // task 260
                     int2 p0 = int2(floor(ppf));
                     int2 dn = int2(ppf.x - p0.x >= 0.5 ? 1 : -1, ppf.y - p0.y >= 0.5 ? 1 : -1);
                     int2 probes[4] = { p0, int2(p0.x + dn.x, p0.y), int2(p0.x, p0.y + dn.y), p0 + dn };
