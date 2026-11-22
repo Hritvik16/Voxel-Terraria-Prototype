@@ -1,55 +1,54 @@
-# Session handoff -- 2026-11-21 ~16:35 (supervisor; queue 257 (timed, running) -> 258 (timed) -> 256; 1 owner question open: Q-259)
+# Session handoff -- 2026-11-22 ~11:15 (supervisor; queue 263 running -> 262 (timed, idle gate) -> 264 (timed, parked); no open owner questions)
 
 ## For the owner
-Why: this supervisor chat handled 4 finished tasks (254, 255, 40, 259), the hand-off point in our rules, so a fresh, cheaper session takes over.
-Covered in this chat (21 Nov, 11:09 to 16:35):
-- Your answers were acted on: **Q-252b (b) go** -> task 256 (cached sunlight, real build, off in play) queued. **Q-250 "not yet, plan foliage"** ->
-  grass stubs stay off; "7. Foliage in general" added to the Talks to have tab (brief with pictures before that talk).
-- **254**: FSR 3's per-frame camera shake (jitter) is the forest's 59 ms mystery: shake off = 58.5 ms faster (155.6 -> 97.6). Likely the sun-shadow
-  reuse never matches. -> I queued **257** (which reuse breaks + a fix design for your approval) and made **256 wait for it** (G-254, "going ahead
-  unless you object"; say "256 first" to swap).
-- **255** budget check after the merge: NOT CLEAN (Mac in use during the forest runs). Torch changes cleared (night 7.6 ms faster, memory -62.6 MB).
-  Jungle noon +5.5 (tol 5; may be spread) and night sky fill +4.8 read over. -> **258** re-runs the whole check when the Mac is idle.
-- **40**: the old "black crescent" is the test rigs' old sky lighting (sky fill 0), not a game bug; the game's lighting shows rock. No code.
-- **259**: resumed 184c's test-suite speed-up: full run 43 -> 38 min, still over your 15 -> **Q-259** for you (recommended (A): the 23 checks
-  >= 25 s move to a nightly run).
-- You closed the old supervisor (`voxel-sup`) at my request.
-Running now: 257 (timed, started 16:27: please leave the Mac alone). Next: 258 (timed, ~3 h), then 256 (big build, not timed).
-Open for you: **Q-259** (Questions for you tab). Close THIS window once the new one is up: tmux session `voxel-sup-1109`
--> `! tmux kill-session -t voxel-sup-1109` (check `tmux ls` first; never kill `overnight`).
+Why: this supervisor chat passed 8 MB (the size hint), so a fresh, cheaper session takes over.
+Covered in this chat (21 Nov 16:28 to 22 Nov 11:15):
+- **257** (camera shake vs reuse): FSR 3's shake breaks BOTH the sun and the sky-fill histories (~57 of the 65 ms the shake costs at the forest view).
+- **260** (fix R1): built, exact, default ON, but it barely helps (hits 66.9 -> 68.6 %): most misses are sub-pixel faces. You said **R3 yes (Q-260 a)**.
+- **258** (budget re-check): FAIL on a clean Mac, but launches disagree by 19-27 ms. **261** re-baselined on the median of 3 clean launches: all four
+  worst views are FASTER than on 18 Nov (walk 32, forest 16 deg 124, jungle noon 60, night 46 ms). You said **keep main (Q-258 c)**.
+- **256** (sun cache): built, 0 leaks, OFF in play; near shadow edges are sharper. You said **accept (Q-256 a)**.
+- Your other answers: **Q-259 (a)** nightly test tier -> task 263 (running); **Q-30fps (a)**: written target = 30 fps in typical views, the dense forest at
+  dawn/dusk may drop to 20 fps (50 ms); we stop chasing 33 ms in the worst view (PERF_SLICE_BUDGETS.md D1/D3; PREAMBLE already carries the give-up order).
+- You asked for a status/sessions summary, a pause (07:21-08:08, since resumed), and closed the old supervisor window.
+Running now: 263 (test run in tiers, started 10:56, not timed). Next: 262 (R3, timed: starts by itself after 20 min without input), then 264
+(sun cache timed ABBA, after 262; release it with the idle gate when 262 is done). Sessions: this supervisor and the queue worker; the new supervisor
+window replaces this one: close it with `! tmux kill-session -t <old name>` (check `tmux ls` first; never kill `overnight`).
+Open for you: nothing. You said yes to the **gameplay-planning question batch** (towns and routes first): the new session drafts it.
 
 ## Next supervisor
-- First: `tmux ls`, `tail -5 Logs/overnight/runner.log`, `ls tools/overnight/queue tools/overnight/later`. Arm the watcher with Bash
-  `run_in_background`: `tools/overnight/wait-task-end.sh` (exits on the next done / BLOCKED / runner end; re-arm after every event).
-- Watcher tab: `ps -axo tty,command | grep -c '^ttys.*[w]atch-task.sh; sleep'` (1 at 16:30).
-- Runner: tmux `overnight:0`. Restart if ended: `tmux send-keys -t overnight:0 "IDLE_MIN=0 caffeinate -ims nice -n 10 tools/overnight/run-queue.sh" Enter`.
-  Idle gates: `tools/overnight/release-when-idle.sh later/<task>.md <MIN>` in a new `overnight` window (both 257 and 258 already released).
-- **257 ends with STOP_FOR_OWNER (design approval) by design.** Then: turn its plan (`PLAN_JITTER_PROOF_REUSE.md`) into a plain-words question with
-  its hit-rate table; 256 `Requires: 257-plan-jitter-proof-reuse` -- a BLOCKED 257 makes 256 unrunnable ("skip ... blocked"), so on the owner's
-  answer move 257 to done (or edit 256's Requires) and, if the answer changes the sun-cache case, rewrite 256 first.
-- **258** outcomes are in its file: PASS -> nothing; FAIL on the same rows -> owner (fix forward vs roll main back to 412e04e); NOT CLEAN again ->
-  ask the owner for a fixed idle window. BUDGET_COUNT is 2 (250, 253); 256 is HEAVY -> a budget check follows it.
-- Q-259: if (A): queue a task that moves the 23 tests >= 25 s (list in `tools/overnight/blocked/259-test-suite-184c-resume.HANDOFF.md`) to
-  `[Category("Nightly")]` + schedule a `SUITE=nightly` queue task after the night's timing tasks; (D) = parallelize the top oracles (184c rules).
-  Then move 259 to done.
-- Owner-independent work is THIN: later/ has only owner-gated or old items (79 LATER-until-owner, 106/107/37c old, 239 fable timing needs 238 rerun).
-  If the queue would run dry, ask in the doc rather than inventing work.
+- First: `tmux ls`, `tail -5 Logs/overnight/runner.log`, `ls tools/overnight/queue tools/overnight/later`. Arm the watcher (Bash `run_in_background`):
+  `tools/overnight/wait-task-end.sh` (exits on the next done / BLOCKED / runner end; re-arm after every event). Watcher tab check:
+  `ps -axo tty,command | grep -c '^ttys.*[w]atch-task.sh; sleep'`.
+- **Do the gameplay-planning batch first (owner said yes, 2026-11-22):** read `tools/overnight/OWNER_TOPICS.md` (Talks to have: trees, towns + routes, foliage, pre-character),
+  the game-design brief (CLAUDE.md link), `DESIGN_LARGE_WORLD_AND_TERRAIN_OVERHAUL.md` sec. 12-15, and the done tasks 187/190 (site planner, towns on sites),
+  36 (routes). Write ONE batch of specific questions (towns and routes first) into the "Questions for you" tab: each with its own picture (look at it first;
+  if no picture shows the point, queue a capture-only QA pose first), a small numbers table, options with costs, recommendation first, a "Your answer:" line.
+  Owner prefers questions in batches, plain words, no long explanations.
+- Runner: tmux `overnight:0`. If it ended: `tmux send-keys -t overnight:0 "IDLE_MIN=0 caffeinate -ims nice -n 10 tools/overnight/run-queue.sh" Enter`.
+  `release-when-idle.sh` windows: `gate262` is waiting (262 is in `later/`). The older windows `idlegate`, `gate257`, `gate258` are finished/stale (not Claude sessions).
+  The runner picks done tasks by `done/<timestamp>_<name>.md` -- a done file WITHOUT the timestamp prefix does not satisfy a `Requires:` (bit me with 257).
+- 262 = R3 behind `-reusesub 0|1` (off by default), then owner looks at off | on | diff stills; 264 = timed cache on/off ABBA + widen memory tolerances in
+  PERF_BUDGET.json. 263 outcome: `SUITE=all` <= 15 min; it queues `later/NIGHTLY-suite-nightly.md` (release after the timing tasks, a night run of `SUITE=nightly`).
+- Owner-independent work is THIN after these: later/ has only old/owner-gated items (79, 106, 107, 37c, 170, 239). If the queue would run dry, ask in the doc
+  rather than invent work. BUDGET_COUNT is 0 (261).
 - Doc (Queue decisions, https://claude.ai/artifact/DrfR6aQJHYmhnQ2Syu33Hq, container {kind:"project",id:"DrfR6aQJHYmhnQ2Syu33Hq"}):
-  Now node 5b31b670-4acc (rev 19: table `mk2vq5dkmp6.14562`, waiting paragraph `mk2vq5dkmp6.619`); Questions node e733c3c0-08fd (rev 39: Q-259
-  heading `mk2vq5dkmp6.14506`, its "Your answer:" `mk2vq5dkmp6.16492`; Going-ahead heading `mk2vq5dkmp6.8727`, newest G-254 `mk2vq5dkmp6.13921`);
-  Task reports node bf8cb8f4-1d14 (rev 17: newest heading 259 `mk2vq5dkmp6.21119`, insert before); Answered node 4e4a30eb-dbfc (rev 10, newest
-  `mk2vq5dkmp6.5905`); Talks to have node db8b8000-1a95. Edits: `update(ref {object:"node",id}, engine "prose", container, payload {ops:[...]})`;
-  guards = the PARAGRAPH's h (not the cell's). Read changes with `{kind:"view",sinceRev:N}`. Images: Artifact publish {url: doc, asset:true,
-  file_path} -> docs `create` object "blob", engine "blob", payload {asset:id} -> `![alt](blob/<id>)`.
-- Archive vol 2 (https://claude.ai/artifact/WJup96K4oCyyktm2VhDqsf): recipe in `tools/archive/README.md`; after make_page.py re-apply the title/h1
-  "Screenshot Archive 2" and the lead prefix `Volume 2 (task 197 onward); earlier folders are in <a href="https://claude.ai/artifact/9y7VxxX8FmsDMtVbSyFd2d"
-  target="_blank" rel="noopener">Screenshot Archive</a>. ` (sed). Added this chat: 254, 255, 40. Folders 210-249 except 238 never archived (backfill when idle).
-- NOT committed by me: `Assets/Scenes/Playground.unity`, `Logs/TerrainGen/*`. (The untracked `ParallelEquivalenceTests.cs` / `TestPar.cs` were 184c's;
-  259 committed them.)
+  Now node 5b31b670-4acc (table `mk2vq5dkmp6.14562`: label paragraphs .14595/.14800/.14901 hold "Running / Next / After"; their cells .14618/.14677, .14806/.14830/.14884,
+  .14912/.14963/.15057; Done row .15214; waiting paragraph .619; perf table cells .987/.1028/.1069/.1161; updated-line .4);
+  Questions node e733c3c0-08fd (empty of open questions: new ones go right after the intro paragraph `mk2vq5dkmp6.18`; "Going ahead unless you object" heading `.8727`);
+  Task reports node bf8cb8f4-1d14 (newest heading 261 `mk2vq5dkmp6.27358`, insert before it); Answered node 4e4a30eb-dbfc (newest heading `mk2vq5dkmp6.7412`).
+  Edits: `update(ref {object:"node",id}, engine "prose", container, payload {ops:[...]})`. A whole-block `replace`/`delete` needs `ifHash`+`ifRev` or `"force": true`
+  (fine for blocks I wrote). A table cell's id is a cell; replace its PARAGRAPH. Images: Artifact publish {url: doc, asset:true, file_path} -> docs
+  `create` object "blob", engine "blob", payload {asset:id} -> `![alt](blob/<id>)`.
+- Archive vol 2 (https://claude.ai/artifact/WJup96K4oCyyktm2VhDqsf; recipe `tools/archive/README.md`): 254, 255, 40 were added; 256-261 and folders 210-249
+  (except 238) are NOT archived yet (backfill when idle).
+- NOT committed by me: `Assets/Scenes/Playground.unity`, `Logs/TerrainGen/*`, `Screenshots/*` (git-ignored).
+- Tool gotcha: auto mode blocks `tmux kill-session` for me (give the owner a one-line `!` command) and blocks a whole shell command that contains it.
 
 ## Ready-to-paste prompt
 > Read tools/overnight/SUPERVISOR.md and SESSION_HANDOFF.md, then supervise the overnight queue. You do no engineering yourself.
 > Arm tools/overnight/wait-task-end.sh in the background so each finished task wakes you. After every finished task, update the
 > "Queue decisions" doc right away (short report with pictures you looked at, rewrite the Now tab), keep one owner-independent task
-> queued, and put any question for me in the "Questions for you" tab in plain words. Start by telling me why this new session started
-> and what the previous chat covered (SESSION_HANDOFF.md, "For the owner").
+> queued, and put any question for me in the "Questions for you" tab in plain words. The owner said yes to a gameplay-planning
+> question batch (towns and routes first): draft it into the Questions tab after the first event is handled. Start by telling me why
+> this new session started and what the previous chat covered (SESSION_HANDOFF.md, "For the owner").
