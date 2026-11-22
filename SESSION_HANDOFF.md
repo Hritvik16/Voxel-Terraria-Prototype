@@ -1,44 +1,51 @@
-# Session handoff -- 2026-11-21 ~11:20 (supervisor; queue 254 (timing, running) -> 255 (timing); 2 owner questions open)
+# Session handoff -- 2026-11-21 ~16:35 (supervisor; queue 257 (timed, running) -> 258 (timed) -> 256; 1 owner question open: Q-259)
 
 ## For the owner
-Why: this supervisor chat handled 6 task events (rules say hand off after ~3-4), so a fresh, cheaper session takes over.
-Covered in this chat (20 Nov evening to 21 Nov morning):
-- Finished and reported in the doc (Task reports tab, newest first, each with a picture I looked at):
-  238 (forest cost split: dense trees ~54 ms of the 140 ms frame; FSR 3 off saves a surprising 59 ms),
-  250 (voxel grass stubs: ~0 MB, slightly cheaper to draw), 251 (leaf sun dapples near you sharp again: 100 %, was 37 %),
-  252 (engine-phase merged into main `3a4ca0a` and pushed; rollback `412e04e`; whole suite 1,224 pass),
-  252b (cached sunlight timing landed on its stop line: 16.4 ms vs 15 -> your question Q-252b),
-  253 (boulders and logs: cheap to draw, memory limit = density 2).
-- I added two tasks: 254 (does FSR 3's camera shake break sun reuse? timed) and 255 (frame-budget check after the merge; it should have
-  run BEFORE the merge per our rule, I missed that and said so in the doc as G-252).
-- You asked to pause builds for an hour at 09:03; it resumed at 10:03 by itself. The worker was told by message.
-- Timing tasks now wait until you have left the Mac alone (30 min for 254, 45 min for 255) via `release-when-idle.sh` windows.
-Running now: 254 (started 11:08, timed: please leave the Mac alone). Next: 255 (also timed, ~1 h 45 min). After that the queue is EMPTY.
-Open for you (Questions for you tab, both with pictures): **Q-252b** keep going with cached sunlight (recommended (b) go) or drop it;
-**Q-250** do you want voxel grass stubs (recommended (a) yes, tune first). A one-line "recommended for both" gives the queue its next work.
-Close THIS window once the new one is up: it is tmux session `voxel-sup` -> `! tmux kill-session -t voxel-sup` (check `tmux ls` first; never kill `overnight`).
+Why: this supervisor chat handled 4 finished tasks (254, 255, 40, 259), the hand-off point in our rules, so a fresh, cheaper session takes over.
+Covered in this chat (21 Nov, 11:09 to 16:35):
+- Your answers were acted on: **Q-252b (b) go** -> task 256 (cached sunlight, real build, off in play) queued. **Q-250 "not yet, plan foliage"** ->
+  grass stubs stay off; "7. Foliage in general" added to the Talks to have tab (brief with pictures before that talk).
+- **254**: FSR 3's per-frame camera shake (jitter) is the forest's 59 ms mystery: shake off = 58.5 ms faster (155.6 -> 97.6). Likely the sun-shadow
+  reuse never matches. -> I queued **257** (which reuse breaks + a fix design for your approval) and made **256 wait for it** (G-254, "going ahead
+  unless you object"; say "256 first" to swap).
+- **255** budget check after the merge: NOT CLEAN (Mac in use during the forest runs). Torch changes cleared (night 7.6 ms faster, memory -62.6 MB).
+  Jungle noon +5.5 (tol 5; may be spread) and night sky fill +4.8 read over. -> **258** re-runs the whole check when the Mac is idle.
+- **40**: the old "black crescent" is the test rigs' old sky lighting (sky fill 0), not a game bug; the game's lighting shows rock. No code.
+- **259**: resumed 184c's test-suite speed-up: full run 43 -> 38 min, still over your 15 -> **Q-259** for you (recommended (A): the 23 checks
+  >= 25 s move to a nightly run).
+- You closed the old supervisor (`voxel-sup`) at my request.
+Running now: 257 (timed, started 16:27: please leave the Mac alone). Next: 258 (timed, ~3 h), then 256 (big build, not timed).
+Open for you: **Q-259** (Questions for you tab). Close THIS window once the new one is up: tmux session `voxel-sup-1109`
+-> `! tmux kill-session -t voxel-sup-1109` (check `tmux ls` first; never kill `overnight`).
 
 ## Next supervisor
 - First: `tmux ls`, `tail -5 Logs/overnight/runner.log`, `ls tools/overnight/queue tools/overnight/later`. Arm the watcher with Bash
   `run_in_background`: `tools/overnight/wait-task-end.sh` (exits on the next done / BLOCKED / runner end; re-arm after every event).
-- Watcher tab: check `ps -axo tty,command | grep -c '^ttys.*[w]atch-task.sh; sleep'` (one was opened 20 Nov 17:30).
-- Runner: tmux `overnight:0` (window name "bash"). Restart if ended: `tmux send-keys -t overnight:0 "IDLE_MIN=0 caffeinate -ims nice -n 10 tools/overnight/run-queue.sh" Enter`.
-- **Queue runs dry after 255.** Owner-independent candidates are thin: later/40 (old bug, check it still applies), later/184c (blocked; its
-  HANDOFF is mislabelled with 170's text -- read `blocked/184c*.HANDOFF.md` and the patch before requeueing). Better: get Q-252b/Q-250 answered.
-  If Q-252b = (b): queue 247c (`-suncache 1`, OFF by default, near legs reused 1 in 4, proof includes the build cost; amendment 8.18 sec. 6).
-  If Q-250 = (a): queue a fringe look pass (sparser/shorter on savanna close-up, colour variation, fill the bare top-layer patches = small memory, shells 1-3 + dig floating fix).
-- 254 result decides: fsr3_j0 saves >= ~40 of the 59 ms -> propose a jitter-proof sun reuse (owner approves design); < ~15 -> split `ups_none` further.
-- 255: PASS -> nothing; WARN -> queue a split for that step; FAIL -> owner (fix forward or roll main back to 412e04e). It sets BUDGET_COUNT (now 2: 250, 253).
+- Watcher tab: `ps -axo tty,command | grep -c '^ttys.*[w]atch-task.sh; sleep'` (1 at 16:30).
+- Runner: tmux `overnight:0`. Restart if ended: `tmux send-keys -t overnight:0 "IDLE_MIN=0 caffeinate -ims nice -n 10 tools/overnight/run-queue.sh" Enter`.
+  Idle gates: `tools/overnight/release-when-idle.sh later/<task>.md <MIN>` in a new `overnight` window (both 257 and 258 already released).
+- **257 ends with STOP_FOR_OWNER (design approval) by design.** Then: turn its plan (`PLAN_JITTER_PROOF_REUSE.md`) into a plain-words question with
+  its hit-rate table; 256 `Requires: 257-plan-jitter-proof-reuse` -- a BLOCKED 257 makes 256 unrunnable ("skip ... blocked"), so on the owner's
+  answer move 257 to done (or edit 256's Requires) and, if the answer changes the sun-cache case, rewrite 256 first.
+- **258** outcomes are in its file: PASS -> nothing; FAIL on the same rows -> owner (fix forward vs roll main back to 412e04e); NOT CLEAN again ->
+  ask the owner for a fixed idle window. BUDGET_COUNT is 2 (250, 253); 256 is HEAVY -> a budget check follows it.
+- Q-259: if (A): queue a task that moves the 23 tests >= 25 s (list in `tools/overnight/blocked/259-test-suite-184c-resume.HANDOFF.md`) to
+  `[Category("Nightly")]` + schedule a `SUITE=nightly` queue task after the night's timing tasks; (D) = parallelize the top oracles (184c rules).
+  Then move 259 to done.
+- Owner-independent work is THIN: later/ has only owner-gated or old items (79 LATER-until-owner, 106/107/37c old, 239 fable timing needs 238 rerun).
+  If the queue would run dry, ask in the doc rather than inventing work.
 - Doc (Queue decisions, https://claude.ai/artifact/DrfR6aQJHYmhnQ2Syu33Hq, container {kind:"project",id:"DrfR6aQJHYmhnQ2Syu33Hq"}):
-  Now node 5b31b670-4acc (rev 14: intro `mk2vq5dkmp6.4`, table `mk2vq5dkmp6.12174`, waiting `mk2vq5dkmp6.619`); Questions node e733c3c0-08fd
-  (rev 15: newest Q-252b heading `mk2vq5dkmp6.11604`, Q-250 `mk2vq5dkmp6.9280`, Going-ahead heading `mk2vq5dkmp6.8727`); Task reports node
-  bf8cb8f4-1d14 (rev 13: newest heading 253 `mk2vq5dkmp6.15893`, insert before); Answered node 4e4a30eb-dbfc.
-  Edits: `update(ref {object:"node",id}, engine "prose", container, payload {ops:[...]})` (NOT `batch` with op). Read changes with
-  `read(... payload {kind:"view",sinceRev:N})`. Images: Artifact publish {url: doc, asset:true, file_path} -> docs `create` object "blob",
-  engine "blob", payload {asset:id} -> `![alt](blob/<id>)`.
-- Archive vol 2 (https://claude.ai/artifact/WJup96K4oCyyktm2VhDqsf): recipe in `tools/archive/README.md`; after make_page.py re-apply the
-  "Screenshot Archive 2" title/h1 and the lead's volume-1 link (sed). Folders 210-249 except 238 were never archived (backfill when idle).
-- NOT committed by me: `Assets/Scenes/Playground.unity`, `Logs/TerrainGen/*`, untracked `ParallelEquivalenceTests.cs` / `TestPar.cs` (origin unknown; ask before touching).
+  Now node 5b31b670-4acc (rev 19: table `mk2vq5dkmp6.14562`, waiting paragraph `mk2vq5dkmp6.619`); Questions node e733c3c0-08fd (rev 39: Q-259
+  heading `mk2vq5dkmp6.14506`, its "Your answer:" `mk2vq5dkmp6.16492`; Going-ahead heading `mk2vq5dkmp6.8727`, newest G-254 `mk2vq5dkmp6.13921`);
+  Task reports node bf8cb8f4-1d14 (rev 17: newest heading 259 `mk2vq5dkmp6.21119`, insert before); Answered node 4e4a30eb-dbfc (rev 10, newest
+  `mk2vq5dkmp6.5905`); Talks to have node db8b8000-1a95. Edits: `update(ref {object:"node",id}, engine "prose", container, payload {ops:[...]})`;
+  guards = the PARAGRAPH's h (not the cell's). Read changes with `{kind:"view",sinceRev:N}`. Images: Artifact publish {url: doc, asset:true,
+  file_path} -> docs `create` object "blob", engine "blob", payload {asset:id} -> `![alt](blob/<id>)`.
+- Archive vol 2 (https://claude.ai/artifact/WJup96K4oCyyktm2VhDqsf): recipe in `tools/archive/README.md`; after make_page.py re-apply the title/h1
+  "Screenshot Archive 2" and the lead prefix `Volume 2 (task 197 onward); earlier folders are in <a href="https://claude.ai/artifact/9y7VxxX8FmsDMtVbSyFd2d"
+  target="_blank" rel="noopener">Screenshot Archive</a>. ` (sed). Added this chat: 254, 255, 40. Folders 210-249 except 238 never archived (backfill when idle).
+- NOT committed by me: `Assets/Scenes/Playground.unity`, `Logs/TerrainGen/*`. (The untracked `ParallelEquivalenceTests.cs` / `TestPar.cs` were 184c's;
+  259 committed them.)
 
 ## Ready-to-paste prompt
 > Read tools/overnight/SUPERVISOR.md and SESSION_HANDOFF.md, then supervise the overnight queue. You do no engineering yourself.
