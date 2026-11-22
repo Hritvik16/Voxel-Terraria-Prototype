@@ -1,46 +1,40 @@
-# 261-perf-rebaseline-median: DONE -- PERF_BUDGET.json rebaselined on the MEDIAN of 3 warm checks; BUDGET_COUNT 0. Commit `d3ba315`.
-(256 is still STOP_FOR_OWNER: its question is unchanged, see 256's TASKS.md paragraph. The sun cache is OFF in play and in this baseline.)
+# 263-test-suite-nightly-tier: DONE -- `SUITE=all` 37m55s -> 14m33s (green); `SUITE=nightly` green except 2 PRE-EXISTING reds -> follow-up task 265. Commit `8930a73`.
 
-## What changed
-- `tools/overnight/budget_median.py` (new): reads N `run-budget-check.sh` folders and takes per pose x number the median and the spread (max - min).
-  It prints the PROPOSAL table. `--rebaseline` writes the median as `baseline` (old one kept in `previous_baselines[0]`) and adds `tolerance_by_pose`.
-- `tools/overnight/budget_compare.py`: `compare()` uses max(global tolerance, `tolerance_by_pose` floor) per pose row. Nothing else changed.
-- PERF_BUDGET.json: median baseline (2026-11-22), floors where spread > the old tolerance (worst-case rows only): walk_near_16 shells 3.6,
-  jungle_eye_noon FULL p50 5.3 + sky fill 5.3, torch_camp_night sky fill 4.3 ms. Memory and refusal tolerances are unchanged (global).
-- TASKS.md paragraph. No Unity code changed, so no EditMode run (same tip as 256's fast suite: PASS 1131 FAIL 0 SKIP 24).
+## What changed (commit `8930a73`; test attributes, the runner and docs only; no play/shader/terrain code)
+- The 23 cases >= 25 s in 259's `SUITE=all` (`Logs/overnight/259/TestResults_all.xml`; 22 at >= 25.2 s, plus CoarseColumns at 24.6 s, the 23rd in 259's count)
+  now carry `[Category("Nightly")]`, with a "task 263" comment. They are still Slow. For the 4 per-seed tests (FluidAtRest.RiverSeaLava, LakeShore, LakeLevel,
+  OreRule.FourSeeds) the last seed, 31337, went Nightly too, so all four seeds of each now run only at night. Nothing deleted, no assert changed.
+- `run-editmode-tests.sh`: `all` = !Nightly, `nightly` = ONLY Nightly (`-testCategory Nightly`), `everything` = no filter (copies the results to `TestResults_everything.xml`).
+  Every tier except `everything` prints "left out N of M cases", counted against the newest `TestResults_everything.xml`, else all + nightly unioned (FILTER runs skip it).
+- CLAUDE.md Commands: `everything` before a merge, `all` on a generator change, plus one line each for the nightly and everything commands. PREAMBLE rule 3: one added clause.
+- `tools/overnight/later/NIGHTLY-suite-nightly.md`: a reusable task (Sonnet) that runs `SUITE=nightly`, reports, and changes no code. It treats the 2 known reds as "known (265)".
+  The supervisor releases it once a night, after that night's timing tasks.
+- `tools/overnight/queue/265-nightly-reds-shell-checks.md` (Requires 263): bug-fix follow-up for the 2 reds (bisect, fix, re-pin only with a named cause).
+- TASKS.md paragraph "Task 263".
 
-## Evidence (WARM STEADY STATE; warm-up `Logs/tg2world_20261122_024509.txt`, discarded)
-Run 1 `Logs/budget/2026-11-22_024304` (build + warm-up), run 2 `_042342`, run 3 `_055748`. Runs 2 and 3 used SKIP_BUILD=1 SKIPWARM=1 straight
-after run 1. Every launch was clean except run 3's jungle: owner input during jungle_eye (18 moments) and an owner pause. It reran once and was CLEAN.
-That rerun started after the owner's 47-min pause (07:21-08:08), so the chip had cooled. Its FULL 58.7 ms is the lowest of the three, but the median (60.1) does not use it.
-Report: `Logs/overnight/261/median_proposal.txt` (the table plus budget_compare's rows on the median vs the old baseline).
+## Evidence
+- `SUITE=all`: PASS 1220 FAIL 0 SKIP 38, wall **14m33s** (target <= 15 min met; `Logs/overnight/263/all.out`, XML beside it). Unity root 838 s.
+  Case diff vs 259's run: exactly the 23 tagged cases gone, plus 16 new cases (HistJitterReuse, SunCacheGpu, RayStats from 256/262, all < 2 s) -> 1227 - 23 + 16 = 1220. Same total.
+  Slowest left in `all`: StampFit.CaveMouth 22.4 s, Route.V4_FourSeeds 22.2, Town.FourSeeds 20.0, SolidProps.BodiesPerProp 19.7, StampFit.GeyserBasin 19.2.
+- `SUITE=nightly`: PASS 110 FAIL 2 SKIP 10, wall **90m24s** (`Logs/overnight/263/nightly.out`, XML beside it). 1380 cases across both tiers (1258 all + 122 nightly).
+  That is far longer than the "~25 min" I first guessed: the 23 moved tests (~23 min) were added to 184b's Nightly set (51m16s on Nov 7), and that set has slowed since.
+  So `SUITE=everything` (the merge gate) is now ~105 min.
+- **The 2 reds are NOT caused by the tiering.** Run alone with FILTER they fail the same way in 29 s (`Logs/overnight/263/alone.out`). Both were already Nightly (184b),
+  and Nightly was last green on 2026-11-07 (`Logs/overnight/184b/nightly_only.out`). Since then nothing ran them, while several world changes went default-ON.
+  - `ShellChunkTests.ShellVoxels_AreTheGeneratorsVoxelAtTheirCentre_Shells1to7`: shell 1 chunk (97,22,97), 21 coarse voxels differ from D; first (66,9,30) D 145 vs shell 150.
+    This is a correctness check (far shell == generator), so it may be a real far/near mismatch.
+  - `ShellFillTests.Fill_BytesAsGolden_FastAndReference`: "chunk 1 161 34 150 not in GOLDEN" (last re-pinned by 179). It is expected to move when the world changes on purpose.
+  I fixed neither: this task is test tiering only, and re-pinning without a named cause would loosen the check. That is task 265's job.
 
-| pose (worst) | number | old base | runs | median | spread | old tol | new tol |
-|---|---|---|---|---|---|---|---|
-| walk_near_16 | FULL p50 | 35.4 | 32.1/32.0/32.5 | 32.1 | 0.5 | 5.0 | - |
-| walk_near_16 | shells | 7.0 | 10.5/9.5/6.9 | 9.5 | 3.6 | 3.0 | 3.6 |
-| forest_eye_16 | FULL p50 | 135.4 | 123.5/124.0/125.3 | 124.0 | 1.8 | 6.8 | - |
-| forest_eye_16 | sun / sky fill | 54.7 / 25.5 | 57.8,57.8,57.2 / 16.6,18.6,19.9 | 57.8 / 18.6 | 0.6 / 3.3 | 8.2 / 3.8 | - |
-| jungle_eye_noon | FULL p50 | 70.0 | 60.1/64.0/58.7 | 60.1 | 5.3 | 5.0 | 5.3 |
-| jungle_eye_noon | sky fill | -0.8 | 3.1/-2.2/0.7 | 0.7 | 5.3 | 3.0 | 5.3 |
-| torch_camp_night | FULL p50 (tf_on) | 52.7 | 45.6/43.3/46.5 | 45.6 | 3.2 | 5.0 | - |
-| torch_camp_night | sky fill | 0.9 | 7.0/2.7/4.6 | 4.6 | 4.3 | 3.0 | 4.3 |
-| torch_camp_night | flood | 8.4 | 8.4/7.1/7.4 | 7.4 | 1.3 | 3.0 | - |
-Median verdict vs the old baseline: WARN, nothing over a hard limit. Real cost (rule: list, no rollback): **torch_camp_night sky fill +3.7 ms**
-(over tol 3.0, but within its own 4.3 ms spread, so borderline). Everything else is within tolerance or better: all four worst FULL p50s are lower than on 2026-11-18.
-The 2026-11-21 checks (255/258) were 6-35 ms higher with the same play code. They ran in the daytime; these ran at 03:00-08:50 (cause not isolated).
-
-## Open (supervisor / owner)
-- **Memory rows are noisier than their tolerances**: GPU refusals (jungle) 4,073/4,498/3,830 = spread 668 vs tol ~407; process peak
-  2,653.7/2,512.9/2,553.9 MB = spread 141 vs tol 50 (night alone 2,383-2,654). Run 2's own logs FAIL against the new median on refusals only.
-  The task scoped the spread rule to poses, so these tolerances are unchanged. Widening the 50 MB (rule 11's default) needs the owner's call.
-- HEAVY: none (no drawing change).
+## Unfinished / next
+- Task 265 (queued): find which commit broke each test, then fix, or re-pin the golden with a named cause. Until it is done, NIGHTLY reports those two as known.
+- Supervisor: release `later/NIGHTLY-suite-nightly.md` after each night's timing tasks. It holds the Unity lock for ~90 min.
+- If ~90 min a night or ~105 min for the merge gate is too long, the owner can choose 259's option (D) (parallelize the top oracles) later. Not needed for `all`.
+- Efficiency rules 11/12/14: not applicable (no content, data or drawing changed).
 
 ## For the doc
-- FULL p50, worst-case poses, old baseline -> median of 3 (ms): walk_near_16 35.4 -> 32.1; forest_eye_16 135.4 -> 124.0;
-  jungle_eye_noon 70.0 -> 60.1 (spread 5.3); torch_camp_night 52.7 -> 45.6. Source: `Logs/overnight/261/median_proposal.txt`.
-- Real cost listed: torch_camp_night sky fill 0.9 -> 4.6 ms (+3.7, its spread 4.3).
-- Memory (rule 11), medians: process peak 2,621.1 -> 2,553.9 MB (spread 141); GPU body pool peak 254,400 (cap, jungle);
-  refusals max 4,472 -> 4,073 (spread 668), 0 at walk_near; CPU pool peak 496,310, valve 484,500 (no change).
-- Still: `Screenshots/261/jungle_eye_full_clean.png`. jungle_eye at noon, FULL play arm, run 1. Tall trunks under a dense canopy, sun dapples
-  on the grass floor, sky through the gaps. No holes or floating pieces.
+- `SUITE=all` (the owner-waiting tier): 37m55s -> **14m33s**, PASS 1227 -> 1220 (-23 moved, +16 new fast cases), FAIL 0 (`Logs/overnight/263/all.out`).
+- `SUITE=nightly` (only Nightly, 122 cases): **90m24s**, PASS 110 FAIL 2 SKIP 10 (`Logs/overnight/263/nightly.out`). The 2 reds were already there before this task (red alone, last green Nov 7) -> task 265.
+- Case counts per tier: all 1258 (1220 pass + 38 skip), nightly 122, everything 1380.
+- New commands: `SUITE=all` on a generator change, `SUITE=nightly` once a night in the queue (after the timing tasks), `SUITE=everything` before a merge to `main` (~105 min).
+- No images: a test-suite task, nothing visible changed.
