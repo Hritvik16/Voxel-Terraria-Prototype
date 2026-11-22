@@ -1,54 +1,58 @@
-STOP_FOR_OWNER: the FSR 3 jitter breaks BOTH temporal histories, the sun reuse and sky fill. They cost +33 ms and +24 ms at forest_eye
-16 deg (the whole jitter cost is ~65 ms of a 165 ms frame). Approve a fix? Plan: `PLAN_JITTER_PROOF_REUSE.md`.
-- **R1 (RECOMMENDED first): a bug fix.** When a pixel looks up last frame's value, it searches the 4 pixels around where its surface
-  point was. That search assumes last frame's rays went through pixel centres, but they went through the jittered positions, so it
-  often picks the wrong neighbours and misses. Fix: subtract last frame's jitter first (one value per frame; 0 MB, no new pass, same
-  exact values as today, so no look change). It also helps while walking, because camera motion shifts the samples the same way.
-- **R3 (only if R1 leaves forest_eye below ~98 % hits):** the remaining misses take an agreeing same-plane neighbour's value for one
-  frame. Their rays go to a small separate pass (the pattern tasks 227/232 already use). +1 small pass, ~256 KB. Look risk: a newly
-  seen tiny face shows its neighbour's shade for one frame.
-- (R2, fallback) a per-face hash cache, ~12 MB per history. (R4/R5 rejected: fewer jitter phases = jagged edges and still-camera only;
-  shading from the un-jittered pixel = leaking edges.)
+STOP_FOR_OWNER: the budget re-check is CLEAN (0 owner input in all 4 launches) and reads **BUDGET FAIL** again. jungle_eye noon FULL
+fails a second time (75.5 -> 79.9 ms, baseline 70.0, tol 5). Per 258's pre-written outcome, it counts as real. `main` stays as merged.
+**You decide:** (A) fix forward, or (B) roll `main` back to `412e04e`. Before you choose, please read "Is it code?" below. Since the
+baseline (2026-11-18), nothing that is ON by default in day play has changed. The same code also moved forest_eye by +27 ms between
+255 and 258. My recommendation is (C): accept that one launch is not enough for these poses. Re-baseline from 2-3 clean launches, or
+widen tolerance to the measured spread. Then go after the real cost, which is already known: the FSR 3 jitter breaking the sun and
+sky histories (257, R1).
 
-# 257-plan-jitter-proof-reuse: DONE (cause named by counters + 5-arm cost split; design written, not built). Commit `2d5fae3`
-
-## What changed (capture-only; play kernels untouched)
-- `Raymarch.compute`: a `[hist]` counter word per pixel (RS_HIST_* bits) into RayStats header [2..7] (spare until now), *Diag kernels only
-  (inside `#ifdef VE_SHELL_DIAG`), 0 new bytes. Sun: temporal lookups / key hits. Sky fill: lookups / key / prior / traced inline. `hk` hoisted.
-- `RayStatsReport.HistLine` prints them. `PlaygroundCapture.CostSplit.cs`: stacked arms `j0_sunoff`, `j0_skyfill0`. The raystats window now also
-  runs on the first pass of `fsr3_j0` / `j0_*`. Test `RayStatsReportTests.HistoryCounters_TwinTheShader_AndReportRates`. TASKS.md paragraph.
-- `PLAN_JITTER_PROOF_REUSE.md` (repo root), `Screenshots/257/drive.sh`, `Screenshots/257/costsplit.txt`.
-
-## Evidence (WARM STEADY STATE; warm-up `Logs/tg2world_20261121_170642.txt` discarded; launch 17:12-18:18 `Logs/overnight/257/costsplit_A.txt`)
-- Build: ALL kernels (`DEV_KERNELS=1`: the counters live only in *Diag). 254 used a play build, so compare FULL only within one launch.
-- Owner input 0 in all 16 runs (`python3 -I Screenshots/238/perrun.py Logs/overnight/257/idlewatch.txt 2026-11-21_171220`).
-- Arms, forest_eye p50 (FULL 164.6, 6 runs, range 11.6): fsr3_j0 101.4 (+64.8), sun_off 96.7 (+66.2), skyfill0 141.1 (+18.2),
-  j0_sunoff 68.5 (+93.2), j0_skyfill0 106.9 (+57.5). Sun cost: 66.2 with jitter vs 32.9 without (+33.3). Sky fill 2 vs the vertical probe:
-  +18.2 with jitter vs -5.5 without (+23.7). Together that is 57.0 of 64.8; the rest is inside the stacked arms' noise (9.7).
-- Hit counters (32-frame window, static pose): sun key 66.6 % FULL / 100.0 % j0. Sky key/prior/inline 75.1/15.2/9.7 % (26.5 k orphan
-  rays/frame) vs 100/0/0. walk_near FULL 99.8 % on both (a big near wall: the faces are many pixels wide).
-- Rays/frame FULL -> j0: sun 154.9 k -> 103.8 k, sky 44.4 k -> 17.9 k. Steps differ by only 4.6 M of ~34 M: the ms come from the SIMD lockstep
-  wait (a group traces if any lane misses), not from the ray count. By band, jitter's extra rays: 0-10 m +9 % sun / +12 % sky; 40-82 m x3 / x4.
-- Decision table: neither history alone explains >= 40 ms (row 3). The counters are the per-kernel split row 3 asks for, and they name
-  BOTH. One fix site pattern covers both, because they share the probe code.
-- Stills: `Screenshots/257/stills/forest_eye_full_clean.png`: the forest_eye pose (trunks 5-40 m, canopy beyond). Nothing broken, not in rock.
-- Fast suite PASS 1116 FAIL 0 SKIP 24 (`Logs/overnight/257/fast.out`); filter run 8/8 (`filter.out`).
-- Memory (rule 11, capture-only change): process peak 2,639.8 MB (all-kernels build; 254's play build was 2,521.1, not comparable).
-  GPU body pool peak 245,704 / 254,400, refused 0. CPU pool peak 495,391 (valve 484,500), 0 `[valve]` lines. Play builds are unchanged.
-- Slice (rule 14): no drawing changed. R1 would take nothing; R3 adds one small dispatch to the sun / sky steps' own share.
-
-## For task 256 (sun cache) and 252b
-- The near zone (<= 12.8 m; a voxel >= ~3 render px) is not the broken part: +9 % misses in 0-10 m, walk_near 99.8 %. 256 need not wait for R1.
-  It should print `[hist]` for its near zone.
-- 252b assumed working reuse. At forest_eye 16 deg the sun costs 66.2 ms today but 32.9 with working reuse. The cache's guess (~9-18 ms)
-  saves ~48-57 ms vs today, but only ~15-24 ms after R1/R3. Sky fill's 23.7 ms is not touched by the cache.
-
-## Next
-Owner approves R1 -> a build task: `-reusejit 0|1` + capture arm `reusejit_off`, `[hist]` FULL vs j0 vs R1, one cost split. R3 only if hits < ~98 %.
+# 258-perf-budget-recheck-idle: BUDGET FAIL (clean). Table `Logs/budget/2026-11-21_182743/check.txt` (101 min, 18:27-20:09)
+## What ran
+- `tools/overnight/run-budget-check.sh` (full, no rebaseline). Play build, warm-up `Logs/tg2world_20261121_182901.txt` (discarded), then
+  walk / forest / jungle / night back to back. WARM STEADY STATE. `input_*.txt` were all empty (0 events), with no rerun and no pause.
+- Play code since 255 (`git log fb02a4f..HEAD -- Assets/`): only 2d5fae3 (257). Its counters sit in `VE_SHELL_DIAG` *Diag kernels.
+  In play kernels `rsHist` is always 0, so the 6 `InterlockedAdd` ifs fold away; `hk` was only hoisted. 56f0be9 changed tests only.
+## Table, p50 ms (255 clean -> 258 clean; baseline PERF_BUDGET.json 2026-11-18), worst first
+| row | 255 | 258 | base | 258 status |
+|---|---|---|---|---|
+| forest_eye_16 FULL p50 | 132.1 | 159.3 | 135.4 | WARN +23.9 (noisy, noise 9.5) |
+| forest_eye_16 sun | 62.1 | 65.6 | 54.7 | **FAIL +10.9** (tol 8.2) |
+| forest_eye_16 FULL p95 | 217.2 | 201.5 | 198.2 | PASS (255: FAIL) |
+| forest_eye_16 sky fill | 17.2 | 26.9 | 25.5 | PASS |
+| jungle_eye_noon FULL p50 | 75.5 | 79.9 | 70.0 | **FAIL +9.9** (255 dirty: 61.2) |
+| jungle_eye_noon FULL p95 | 119.4 | 108.8 | 99.9 | WARN +8.9 |
+| jungle_eye_noon sun | 19.9 | 17.4 | 15.5 | WARN +1.9 (255: FAIL) |
+| torch_camp_night FULL p50 | 45.1 | 57.7 | 52.7 | WARN +5.0 |
+| torch_camp_night FULL p95 | 78.3 | 89.4 | 76.5 | **FAIL +12.9** (new) |
+| torch_camp_night sky fill | 5.7 | 4.7 | 0.9 | WARN +3.8 (noisy 17.3; 255: FAIL) |
+| torch_camp_night flood | 7.8 | 9.5 | 8.4 | PASS |
+| walk_near_16 FULL p50 | 41.3 | 38.3 | 35.4 | WARN (noisy 17.0); shells 11.5 -> 7.8 PASS |
+| forest_eye_noon (control) | 94.8 | 113.6 | 99.2 | info |
+| walk_near_noon (control) | 44.1 | 33.5 | 34.1 | info |
+- Streaming deficit: forest 576, jungle 938 (255: 929), walk 0, night 0. jungle and forest time under an unfinished load by design.
+## Is it code? (no bisect, names only, per the task)
+- Between 255 and 258, no play code changed, yet forest FULL moved +27.2, forest noon control +18.8, night p50 +12.6 and jungle +4.4.
+  Across three launches (61.2 / 75.5 / 79.9) jungle spreads 19 ms. Launch-to-launch spread is larger than every tolerance (5-8 ms).
+- jungle FULL p50 (all steps). Since 412e04e^ the rendering/streaming changes in play are 193/194a (sky fill 2), 197, 201/201a, 205/215
+  (dashfix), 207, 208, 209b, 216/218b (view eviction), 218, 225, 226, 227, 229. **Since the 2026-11-18 baseline (92bacb1), none are
+  default-ON for day play.** 243/245/250/253 are DEFAULT OFF, 244/248/257 are capture-only, 249/251 are a CPU twin only.
+- forest sun step: 227/232 (sky fill/sun records), 228 (`-sunfar`, off), 251 (twin only). Nothing ON since the baseline.
+- night FULL p95 / sky fill: 170 + 242 (torch flood trim + scatter upload, ON since 11-19). These are the only play changes since the baseline.
+## Memory (rule 11, same launches)
+- Process peak 2,579.1 MB (walk 2,554.8 / forest 2,562.8 / jungle 2,542.6 / night 2,579.1), down from 2,621.1 at baseline. Under 3,000.
+- GPU body pool peak 254,400/254,400. Refusals: jungle 4,059 (baseline 4,472), 0 elsewhere, 0 at walk_near. CPU pool peak 495,468 (valve 484,500).
+## Unfinished / next
+- BUDGET_COUNT left at 2 (FAIL does not reset it). PERF_BUDGET.json is untouched. I added no follow-up task: what comes next is your call.
+- If (C): a rebaseline task that takes the median of 2-3 clean launches per pose, then 257's R1 (approve it in its own HANDOFF).
 
 ## For the doc
-- Sun reuse key hits at forest_eye: 66.6 % with FSR 3 jitter vs 100 % without. Sky fill: 75.1 % key + 9.7 % traced inline (26.5 k rays/frame) vs 100 %.
-- forest_eye 16 deg p50: FULL 164.6 ms -> no jitter 101.4 (+64.8); sun 66.2 ms with jitter vs 32.9 without (+33.3); sky fill +23.7 ms from jitter.
-- Cause: the history search assumes last frame's rays went through pixel centres. Subtracting last frame's jitter (R1) is a 0-byte fix.
-- Chosen design row: R1 first, R3 if needed (owner to approve). (`PLAN_JITTER_PROOF_REUSE.md`, `Logs/overnight/257/costsplit_A.txt`)
-- No image: nothing visible changed. `Screenshots/257/stills/forest_eye_full_clean.png` = the measured pose (trunks 5-40 m, canopy beyond).
+**Verdict: BUDGET FAIL, clean** (0 owner input in all 4 launches). The same rows went red as in 255, but no code ON in play changed since the baseline.
+- jungle_eye noon FULL p50: 255 75.5 -> 258 **79.9 ms** (baseline 70.0, tol 5) FAIL. 255's dirty launch read 61.2.
+- forest_eye 16 deg FULL p50: 132.1 -> **159.3 ms** (baseline 135.4). The code was the same, so this is a 27 ms launch spread. Its sun step reads 62.1 -> 65.6 (FAIL +10.9).
+- torch_camp night FULL p95: 78.3 -> **89.4 ms** (baseline 76.5) FAIL. Sky fill 5.7 -> 4.7 (WARN, noisy).
+- walk_near 16 deg FULL p50: 41.3 -> 38.3 ms (WARN, noisy). Shells 11.5 -> 7.8 PASS.
+- Memory peak: 2,579 MB (baseline 2,621). Jungle GPU refusals 4,059 (baseline 4,472).
+- Table: `Logs/budget/2026-11-21_182743/check.txt` (committed). 255's table: `Logs/budget/2026-11-21_120922/check.txt`.
+- Image: `Screenshots/235/jungle_jungle_eye_full_clean.png`. This is the jungle_eye noon pose (eye 5772.8, 530.4, 5001.2), from the 235 baseline,
+  because the budget check takes no stills. Look at the dozens of tall trunks with canopies 20-40 m up across the whole frame: that depth of
+  trees is why this pose costs 70-80 ms. Nothing is broken or in rock.
