@@ -2427,3 +2427,15 @@ exactly its own ray, history then = inline's; shadow edge inline; block rule; ov
 warm, `Logs/overnight/262/costsplit_A.txt`): sun served (key + prior) 68.8 -> 83.6 % (still inline: edge 3.6 %, none 12.9 %), sky inline 8.3 -> 1.5 %;
 in-kernel sun rays 150 k -> 116 k (j0 104 k); p50 FULL 124.7/134.9/137.6, reusesub_on 130.9/135.4, fsr3_j0 90.3/93.9 ms: no saving. Stills R3 on vs off
 differ less than FSR's own off-vs-off noise (`Screenshots/262/sheets/`). Driver `Screenshots/262/drive.sh`, sheets `Screenshots/262/sheets.py`.
+
+**Task 265 -- the two Nightly reds since 186 (test-only fix, no product code).** Both turned red with task 186 (`063fe27`, 2026-11-07 16:52:
+material rules ON), 3 h after the last green Nightly (184b, 14:01); Nightly tests were outside the fast/all suites, so nobody saw it. Proven by
+OFF flags: all of 186-214's default-ON switches off -> both green (`Logs/overnight/265/alloff.out`); rules alone on -> both red (`rules_on.out`).
+(1) `ShellChunkTests.ShellVoxels_AreTheGeneratorsVoxelAtTheirCentre_Shells1to7`: the test's reference `ShellRefJob` had not followed the shell's
+definition. It now carries task 182's SHELL EXPOSURE (`mrExpose` = max(2^k, h - lowest coarse neighbour), sampled as `ShellColumnJob.Expose`: the
+8 rules-only diffs, D Gravel = snow subsoil vs shell PackedIce = bared skin), the map planes `ShellColumnJob` reads (shore, pockets + streams,
+landsig, town; ore cell plane: 195's rule ores were the next 13, D SilverSchist vs shell Copper), and runs with trees + buildings OFF (overlays
+drawn over D, tasks 180/190, owned by their own tests; `SetTowns(false)` keeps the town plane, so the pads' flatten is still checked in D).
+0 differ at all 9 cases, default world. (2) `ShellFillTests.Fill_BytesAsGolden_FastAndReference`: GOLDEN re-pinned after replaying every
+default-ON change by its OFF flag (`Logs/overnight/265/steps.sh`, `golden_steps.txt`): all off == 179's GOLDEN (0 of 85); 186 71 lines,
+187a 19, 190a 45, 190b 40 (chunk set moved), 195 37, 195a 23, 201 9, 203 6, 209 2, 209b 6, 214 15; fast == reference (0 differ x 2 paths).

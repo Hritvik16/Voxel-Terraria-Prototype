@@ -116,6 +116,12 @@ public class ShellChunkTests
         [ReadOnly] public NativeArray<byte> cls, toEngine, ore;
             [ReadOnly] public NativeArray<ushort> flow;   // task 76
             [ReadOnly] public NativeArray<byte> routeMask;   // task 178b
+        // Task 265: the rest of the planes ShellColumnJob's MapView reads (length 1 = none), so D is the
+        // generator's voxel under today's defaults (186 rules, 189/190b landsig, 195 ores, 195a towns, 201 pockets).
+        [ReadOnly] public NativeArray<ushort> shoreField;
+        [ReadOnly] public NativeArray<int> pocketPlane, townPlane;
+        [ReadOnly] public NativeArray<byte> landSigPlane;
+        [ReadOnly] public NativeArray<uint> oreCellPlane;   // task 181 / 195: the rule ores' cell plane
         public TerrainGen.TerrainSpec spec; public TerrainGen.Offsets o;
         public int3 origin; public int shift, half;
         public NativeArray<byte> mats;      // coarse voxels 0, 3, 6, ... 126 per axis (43^3), unculled D -> engine
@@ -131,6 +137,12 @@ public class ShellChunkTests
                 water = (float*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(w),
                 waterClass = (byte*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(cls), flowDir = flow.Length > 1 ? (ushort*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(flow) : null,
                 route = routeMask.Length > 1 ? (byte*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(routeMask) : null,
+                shore = shoreField.Length > 1 ? (ushort*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(shoreField) : null,
+                pocket = pocketPlane.Length > 1 ? (int*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(pocketPlane) : null,
+                stream = pocketPlane.Length > 1 ? TerrainGen.PocketStreams.Section((int*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(pocketPlane), pocketPlane.Length, spec.mapCells, spec.mapCellVoxels) : null,
+                landSig = landSigPlane.Length > 1 ? (byte*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(landSigPlane) : null,
+                town = townPlane.Length > 1 ? (int*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(townPlane) : null,
+                oreCell = oreCellPlane.Length > 1 ? (uint*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(oreCellPlane) : null,
                 cells = spec.mapCells, cellVoxels = spec.mapCellVoxels,
             };
             int k = 0, t = 0;
@@ -140,9 +152,21 @@ public class ShellChunkTests
                 int wx = origin.x + (x << shift) + half, wz = origin.z + (z << shift) + half;
                 // Task 177: the cover is drawn at the shell's footprint (Cover's band limit), as the shell does.
                 var col = TerrainGen.ShapeField.Sample(in spec, in map, in o, wx + 0.5f, wz + 0.5f, 1, true, 1 << shift);
+                // Task 265: task 182's SHELL EXPOSURE (GroundRules header; ShellColumnJob.Expose), part of the
+                // shell's definition since 186 put the rules ON: a coarse voxel above max(2^k, h - the lowest
+                // 4-neighbour coarse column) is bared and wears the skin. Neighbours sampled as Expose does
+                // (inside the chunk: the column's own cover sample; outside: height only).
+                if (spec.MatRules && shift > 0)
+                {
+                    int tt = 1 << shift;
+                    int lo = math.min(math.min(NH(in map, x - 1, z, wx - tt, wz), NH(in map, x + 1, z, wx + tt, wz)),
+                                      math.min(NH(in map, x, z - 1, wx, wz - tt), NH(in map, x, z + 1, wx, wz + tt)));
+                    col.mrExpose = (ushort)math.clamp(math.max(tt, col.height - lo), 0, 65535);
+                }
                 float st = TerrainGen.ShapeField.MaxStep(in spec, in map, in o, wx + 0.5f, wz + 0.5f, 1, col.height);
                 var cd = TerrainGen.DetailField.PrepareColumn(in spec, in o, wx, wz);
                 if (cd.oreMul != 0) cd.oreMul = ore[TerrainGen.Ores.CellIndex(wx, wz, spec.mapCells, spec.mapCellVoxels)];
+                if (map.oreCell != null) cd.oreCell = map.oreCell[TerrainGen.Ores.CellIndex(wx, wz, spec.mapCells, spec.mapCellVoxels)];   // task 265 (as ShellColumnJob)
                 // Task 74 Q1 (a): the highest sample <= h, if solid, is D at h.
                 int ly = (col.height - origin.y - half) >> shift;
                 byte topG = 0;
@@ -159,6 +183,11 @@ public class ShellChunkTests
                         : toEngine[TerrainGen.DetailField.Material(in spec, in o, in col, in cd, st, wx, origin.y + (y << shift) + half, wz)];
             }
         }
+
+        private int NH(in TerrainGen.MapView map, int i, int k, int x, int z)
+            => i >= 0 && k >= 0 && i < 128 && k < 128
+             ? TerrainGen.ShapeField.Sample(in spec, in map, in o, x + 0.5f, z + 0.5f, 1, true, 1 << shift).height
+             : TerrainGen.ShapeField.Sample(in spec, in map, in o, x + 0.5f, z + 0.5f, 1, false).height;
     }
 
     [Test]
@@ -173,11 +202,21 @@ public class ShellChunkTests
         var fA = new NativeArray<ushort>(_src.Map.FlowDir ?? new ushort[1], Allocator.TempJob);
         var rtA = new NativeArray<byte>(_src.Map.RouteMask ?? new byte[1], Allocator.TempJob);   // task 178b
         var oA = new NativeArray<byte>(TerrainGen.OreTable.DensityPlane(_src.Map.Record, _src.Spec.mapCells), Allocator.TempJob);
+        // task 265: the source's own planes (as its constructor copies them; pocket / ore cell planes are the source's, not disposed here)
+        var shA = new NativeArray<ushort>(_src.Map.ShoreField ?? new ushort[1], Allocator.TempJob);
+        var lsA = new NativeArray<byte>(_src.Spec.LandSig && _src.Map.LandSigPlane != null ? _src.Map.LandSigPlane : new byte[1], Allocator.TempJob);
+        var tnA = new NativeArray<int>(_src.Spec.Towns && _src.Map.TownPlane != null ? _src.Map.TownPlane : new int[1], Allocator.TempJob);
         var te = new NativeArray<byte>(256, Allocator.TempJob);
         var refM = new NativeArray<byte>(43 * 43 * 43, Allocator.TempJob);
         var refTY = new NativeArray<int>(43 * 43, Allocator.TempJob);
         var refTM = new NativeArray<byte>(43 * 43, Allocator.TempJob);
         var sc = new TerrainGenChunkSource.ShellChunk();
+        // Task 265: trees and buildings (both ON since 195a) are overlays drawn over D (ShellVoxelJob's OverlayTrees,
+        // task 180; OverlayBuildings, task 190), not the generator's voxel; this test is about D, so it runs with both
+        // off (TreeTests / Trees2Tests / the town tests own them). SetTowns(false) keeps the town plane, so the site
+        // pads' flatten (ShapeField's map.town, terrain) stays in the shell AND in D (tnA above).
+        byte trees0 = _src.Spec.treesOn, towns0 = _src.Spec.townsOn;
+        _src.SetTrees(false); _src.SetTowns(false);
         try
         {
             for (int i = 0; i < 256; i++) te[i] = VoxelEngine.Rendering.FarField.GenToEngine((byte)i);
@@ -195,6 +234,7 @@ public class ShellChunkTests
                 new ShellRefJob
                 {
                     h = hA, r = rA, w = wA, cls = cA, flow = fA, routeMask = rtA, toEngine = te, ore = oA, spec = _src.Spec, o = _src.O,
+                    shoreField = shA, pocketPlane = _src.PocketPlaneCopy, landSigPlane = lsA, townPlane = tnA, oreCellPlane = _src.OreCellPlane,
                     origin = coord << (7 + k), shift = k, half = half, mats = refM, topY = refTY, topM = refTM,
                 }.Run();
                 int bad = 0, n = 0, solid = 0, tops = 0, t = 0;
@@ -246,7 +286,8 @@ public class ShellChunkTests
         finally
         {
             _src.ShellFill = true;
-            sc.Dispose(); hA.Dispose(); rA.Dispose(); wA.Dispose(); cA.Dispose(); fA.Dispose(); rtA.Dispose(); oA.Dispose(); te.Dispose(); refM.Dispose(); refTY.Dispose(); refTM.Dispose();
+            _src.SetTreesMode(trees0); if (towns0 != 0) _src.SetTowns(true);
+            sc.Dispose(); hA.Dispose(); rA.Dispose(); wA.Dispose(); cA.Dispose(); fA.Dispose(); rtA.Dispose(); oA.Dispose(); shA.Dispose(); lsA.Dispose(); tnA.Dispose(); te.Dispose(); refM.Dispose(); refTY.Dispose(); refTM.Dispose();
         }
     }
 
