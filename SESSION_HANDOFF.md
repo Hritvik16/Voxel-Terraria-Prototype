@@ -38,6 +38,5 @@ Open for you: Q-264 and Q-T1..Q-T4. Old supervisor windows: close `voxel-sup-162
 > Read tools/overnight/SUPERVISOR.md and SESSION_HANDOFF.md, then supervise the overnight queue. You do no engineering yourself.
 > Arm tools/overnight/wait-task-end.sh in the background so each finished task wakes you. After every finished task, update the
 > "Queue decisions" doc right away (short report with pictures you looked at, rewrite the Now tab), keep one owner-independent task
-> queued, and put any question for me in the "Questions for you" tab in plain words. The owner said yes to a gameplay-planning
-> question batch (towns and routes first): draft it into the Questions tab after the first event is handled. Start by telling me why
-> this new session started and what the previous chat covered (SESSION_HANDOFF.md, "For the owner").
+> queued, and put any question for me in the "Questions for you" tab in plain words. Q-264 and Q-T1..Q-T4 are open; handle any
+> answers I gave first. Start by telling me why this new session started and what the previous chat covered (SESSION_HANDOFF.md, "For the owner").
