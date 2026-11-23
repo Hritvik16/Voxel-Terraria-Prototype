@@ -1,30 +1,19 @@
-# Session handoff -- 2026-11-22 ~11:15 (supervisor; queue 263 running -> 262 (timed, idle gate) -> 264 (timed, parked); no open owner questions)
+# Session handoff -- 2026-11-22 ~23:05 (supervisor; queue 266 nightly suite running, then empty; two owner questions open)
 
 ## For the owner
-Why: this supervisor chat passed 8 MB (the size hint), so a fresh, cheaper session takes over.
-Covered in this chat (21 Nov 16:28 to 22 Nov 11:15):
-- **257** (camera shake vs reuse): FSR 3's shake breaks BOTH the sun and the sky-fill histories (~57 of the 65 ms the shake costs at the forest view).
-- **260** (fix R1): built, exact, default ON, but it barely helps (hits 66.9 -> 68.6 %): most misses are sub-pixel faces. You said **R3 yes (Q-260 a)**.
-- **258** (budget re-check): FAIL on a clean Mac, but launches disagree by 19-27 ms. **261** re-baselined on the median of 3 clean launches: all four
-  worst views are FASTER than on 18 Nov (walk 32, forest 16 deg 124, jungle noon 60, night 46 ms). You said **keep main (Q-258 c)**.
-- **256** (sun cache): built, 0 leaks, OFF in play; near shadow edges are sharper. You said **accept (Q-256 a)**.
-- Your other answers: **Q-259 (a)** nightly test tier -> task 263 (running); **Q-30fps (a)**: written target = 30 fps in typical views, the dense forest at
-  dawn/dusk may drop to 20 fps (50 ms); we stop chasing 33 ms in the worst view (PERF_SLICE_BUDGETS.md D1/D3; PREAMBLE already carries the give-up order).
-- You asked for a status/sessions summary, a pause (07:21-08:08, since resumed), and closed the old supervisor window.
-Running now: 263 (test run in tiers, started 10:56, not timed). Next: 262 (R3, timed: starts by itself after 20 min without input), then 264
-(sun cache timed ABBA, after 262; release it with the idle gate when 262 is done). Sessions: this supervisor and the queue worker; the new supervisor
-window replaces this one: close it with `! tmux kill-session -t <old name>` (check `tmux ls` first; never kill `overnight`).
-Open for you: nothing. You said yes to the **gameplay-planning question batch** (towns and routes first): the new session drafts it.
+Why: this supervisor handled 4 finished tasks (the size rule: hand off after 3-4), so a fresh session takes over.
+Covered (22 Nov 11:05 to 23:05):
+- You said yes to the towns-and-routes question batch: **Q-T1..Q-T4** are in "Questions for you" (visible roads, town size/streets, building order, waymarks), each with seed-42 pictures.
+- **263** done: full test run 38 -> 14.5 min. **262** (R3) stopped for you: sun hits 70 -> 84 %, no frame-time gain; recorded as "G-262 going ahead: keep R3 OFF".
+- **265** done: the 2 red nightly checks were stale tests (since task 186), now green. **264** done: cached sunlight cuts the worst forest view 128-143 -> 95 ms; asks **Q-264: turn it ON by default?** (pictures in the doc).
+Running now: 266 (nightly suite, ~90 min, Sonnet, no code). Queue behind it is EMPTY: everything left needs your answers (Q-264, Q-T1..T4).
+Open for you: Q-264 and Q-T1..Q-T4. Old supervisor windows: close `voxel-sup-1628` and `voxel-sup-1105` (this one) with `! tmux kill-session -t <name>` once the new window is up (never `overnight`).
 
 ## Next supervisor
-- First: `tmux ls`, `tail -5 Logs/overnight/runner.log`, `ls tools/overnight/queue tools/overnight/later`. Arm the watcher (Bash `run_in_background`):
-  `tools/overnight/wait-task-end.sh` (exits on the next done / BLOCKED / runner end; re-arm after every event). Watcher tab check:
-  `ps -axo tty,command | grep -c '^ttys.*[w]atch-task.sh; sleep'`.
-- **Do the gameplay-planning batch first (owner said yes, 2026-11-22):** read `tools/overnight/OWNER_TOPICS.md` (Talks to have: trees, towns + routes, foliage, pre-character),
-  the game-design brief (CLAUDE.md link), `DESIGN_LARGE_WORLD_AND_TERRAIN_OVERHAUL.md` sec. 12-15, and the done tasks 187/190 (site planner, towns on sites),
-  36 (routes). Write ONE batch of specific questions (towns and routes first) into the "Questions for you" tab: each with its own picture (look at it first;
-  if no picture shows the point, queue a capture-only QA pose first), a small numbers table, options with costs, recommendation first, a "Your answer:" line.
-  Owner prefers questions in batches, plain words, no long explanations.
+- First: `tmux ls`, `tail -5 Logs/overnight/runner.log`, `ls tools/overnight/queue tools/overnight/later`. Arm `tools/overnight/wait-task-end.sh` (Bash run_in_background; re-arm after every event).
+- If the owner answered Q-264 (a): queue a task = flip `-suncache` default ON (one line) + `run-budget-check.sh --rebaseline` (timed, idle Mac; release with `release-when-idle.sh`, 264 pattern). Move Q-264 to Answered.
+- If the owner answered Q-T1..T4: write a placement planning task (streets/square, building variety) per the answers; terrain carving (Q-T1 a) needs the owner's OK already given by answering.
+- Blocked files: 262 (answered by G-262: leave blocked or move to done by hand), 264 handoff is in blocked/ too (its result is in the doc).
 - Runner: tmux `overnight:0`. If it ended: `tmux send-keys -t overnight:0 "IDLE_MIN=0 caffeinate -ims nice -n 10 tools/overnight/run-queue.sh" Enter`.
   `release-when-idle.sh` windows: `gate262` is waiting (262 is in `later/`). The older windows `idlegate`, `gate257`, `gate258` are finished/stale (not Claude sessions).
   The runner picks done tasks by `done/<timestamp>_<name>.md` -- a done file WITHOUT the timestamp prefix does not satisfy a `Requires:` (bit me with 257).
