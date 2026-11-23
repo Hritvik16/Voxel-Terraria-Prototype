@@ -14,7 +14,7 @@ Prints the proposal table (old baseline, each run, median, spread, old tol, new 
 budget_compare verdict of the median against the OLD baseline. A run is unusable if its check.txt says "not clean" for
 anything but SKIPWARM (runs 2..N reuse run 1's warm-up: the chip is warm, they follow it with no idle gap).
 """
-import argparse, datetime, json, os, re, statistics, sys
+import argparse, datetime, json, math, os, re, statistics, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import budget_compare as bc   # noqa: E402
@@ -48,6 +48,9 @@ def main():
     ap.add_argument('--budget', default='PERF_BUDGET.json')
     ap.add_argument('--rebaseline', default=None)
     ap.add_argument('--count-file', default=None)
+    ap.add_argument('--widen-memory', default=None, metavar='WHO',
+                    help='task 264: write the process-peak / refusal spreads of these runs into the GLOBAL memory tolerances '
+                         'where they exceed them (baseline, ms floors and BUDGET_COUNT untouched)')
     a = ap.parse_args()
     bud = json.load(open(a.budget))
     arms = bc.all_arms(bud)
@@ -140,6 +143,8 @@ def main():
     if dirty:
         print('not clean: %s' % '; '.join(dirty))
     print('MEDIAN BUDGET %s' % verdict)
+    if a.widen_memory:
+        return widen_memory(a, bud, memrows, n)
     if not a.rebaseline:
         return 0
     hard_fail = any(r[6] == 'FAIL' and '(hard)' in r[0] for r in rows)
@@ -161,6 +166,37 @@ def main():
     json.dump(bud, open(a.budget, 'w'), indent=2); open(a.budget, 'a').write('\n')
     print('REBASELINED %s (%s)' % (a.budget, a.rebaseline))
     bc.set_count(a.count_file, 0, 'task 261 median rebaseline (%s)' % a.rebaseline)
+    return 0
+
+
+def widen_memory(a, bud, memrows, n):
+    """Task 264: the memory rows' tolerances = the launch-to-launch spread of the given warm checks where the spread is
+    larger (261: process peak spread 141 MB vs tol 50; refusals spread 668 vs ~407). Data-derived; the spread is rounded UP
+    to a whole MB / refusal. Only the two ratchet rows that compare() judges: process_peak_mb and gpu_refusals (max)."""
+    tol, base = bud['tolerance'], bud.get('baseline', {})
+    sp = {k: s for (k, b, runs, v, s) in memrows}
+    changed = []
+    pk = sp.get('process_peak_mb')
+    old_pk = bc.tol_of(tol['process_peak_mb'], bc.get(base, 'memory', 'process_peak_mb'))
+    if pk is not None and pk > old_pk:
+        tol['process_peak_mb'] = int(math.ceil(pk))
+        changed.append('process_peak_mb %g -> %d MB (spread %.1f)' % (old_pk, tol['process_peak_mb'], pk))
+    rf = sp.get('gpu_refusals_max')
+    old_rf = bc.tol_of(tol['gpu_refusals'], bc.get(base, 'memory', 'gpu_refusals_max'))
+    if rf is not None and rf > old_rf:
+        m = re.match(r'max\(\s*[0-9.]+\s*,\s*([0-9.]+)\s*%\s*\)', str(tol['gpu_refusals']))
+        pct = m.group(1) if m else '10'
+        tol['gpu_refusals'] = 'max(%d, %s %%)' % (int(math.ceil(rf)), pct)
+        changed.append('gpu_refusals %g -> %s (spread %g)' % (old_rf, tol['gpu_refusals'], rf))
+    if not changed:
+        print('WIDEN MEMORY: no spread exceeds its tolerance; nothing written'); return 0
+    srcs = ', '.join(a.run)
+    tol['_basis'] = tol.get('_basis', '') + (' Task 264 (%s): memory tolerances = the launch-to-launch spread of %d warm checks '
+                                            '(%s): %s.' % (a.widen_memory, n, srcs, '; '.join(changed)))
+    bud.setdefault('history', []).append({'date': datetime.date.today().isoformat(), 'by': a.widen_memory,
+                                          'what': 'task 264: memory tolerances widened to the measured spread: ' + '; '.join(changed)})
+    json.dump(bud, open(a.budget, 'w'), indent=2); open(a.budget, 'a').write('\n')
+    print('WIDENED %s: %s' % (a.budget, '; '.join(changed)))
     return 0
 
 

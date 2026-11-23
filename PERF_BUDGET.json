@@ -25,12 +25,12 @@
     "gpu_body_refusals_at_walk_near": 0
   },
   "tolerance": {
-    "_basis": "212's two launches (Logs/costsplit_2026-11-15_143504.txt, _160531.txt): FULL p50 at walk_near 104.3-108.2 ms across 12 F passes (spread ~4 ms, ~4 %); lighting deltas F - X repeat within ~2-3 ms. 224: process peak launch-to-launch spread ~+-50 MB.",
+    "_basis": "212's two launches (Logs/costsplit_2026-11-15_143504.txt, _160531.txt): FULL p50 at walk_near 104.3-108.2 ms across 12 F passes (spread ~4 ms, ~4 %); lighting deltas F - X repeat within ~2-3 ms. 224: process peak launch-to-launch spread ~+-50 MB. Task 264 (supervisor 2026-11-22, owner did not object): memory tolerances = the launch-to-launch spread of 3 warm checks (Logs/budget/2026-11-22_024304, Logs/budget/2026-11-22_042342, Logs/budget/2026-11-22_055748): process_peak_mb 50 -> 141 MB (spread 140.8); gpu_refusals 407.3 -> max(668, 10 %) (spread 668).",
     "full_p50_ms": "max(5 ms, 5 %)",
     "full_p95_ms": "max(10 ms, 8 %)",
     "step_delta_ms": "max(3 ms, 15 %)",
-    "process_peak_mb": 50,
-    "gpu_refusals": "max(20, 10 %)",
+    "process_peak_mb": 141,
+    "gpu_refusals": "max(668, 10 %)",
     "warn_at": "half of each tolerance"
   },
   "paths": {
@@ -558,6 +558,11 @@
       "date": "2026-11-22",
       "by": "supervisor 2026-11-21, G-258 (C)",
       "what": "task 261 median rebaseline of 3 checks; median vs the previous baseline: WARN"
+    },
+    {
+      "date": "2026-11-22",
+      "by": "supervisor 2026-11-22, owner did not object",
+      "what": "task 264: memory tolerances widened to the measured spread: process_peak_mb 50 -> 141 MB (spread 140.8); gpu_refusals 407.3 -> max(668, 10 %) (spread 668)"
     }
   ],
   "tolerance_by_pose": {

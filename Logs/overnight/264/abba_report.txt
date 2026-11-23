@@ -1,0 +1,50 @@
+TASK 264 -- the timed ABBA for the cached sun shadow (AMENDMENT_8_18 sec. 6, "the one timed check"), 2026-11-22
+WARM STEADY STATE: warm-up Logs/tg2world_20261122_173122.txt (discarded), then 4 launches back to back + a walk rerun.
+Build: dev kernels (the [raystats]/[hist] counters), Builds/Playground.app 17:30. Flags: play flags -quality high
+-renderrows 432 -shellwait 60 -suncache 1 -raystats 1 -rsnoident 1. FULL = cache ON. OFF arms in the SAME launch:
+suncache_off (FULL with the cache off; first and last arm = A ... A), <arm>_sc0 (that arm with the cache off).
+Each arm X X bracketed by FULL runs. "saved" = mean(bracketing FULL p50) - X p50. No input during any timed path
+(input_*.txt empty), no owner pause. clock / clock_sc0 (new, capture only): FULL with the sun clock running at play's
+20-minute day through the run (a paused clock never rotates the cache's slots), centred on the pose's sun.
+
+Steps: sun step ON = FULL - sun_off_sc0 (= saved(sun_off_sc0): build + lookups + near legs, everything the cache adds);
+sun step OFF = saved(sun_off_sc0) - saved(suncache_off). Sky fill likewise with skyfill0 / skyfill0_sc0.
+
+pose (log)                       ON p50   OFF p50        ON p95   OFF p95        ON - OFF p50     sun step ON / OFF   sky-fill step ON / OFF
+forest_eye 16 deg (forest)        95.3    128.2 / 143.1  123.5    172.8 / 187.6   -42.6 / -44.3    11.0 / 54.5          5.0 / 19.8
+forest_eye 16 deg, clock running  98.7 / 100.9  135.7 / 141.4  109.6 / 107.4  189.2 / 192.9  -38.7 (mean)   ~12.2 / -        -
+forest_eye noon (startsun_off)    86.6 / 88.6  101.8 / 102.8  116.8 / 97.2  136.7 / 136.8  -14.7 (mean)    -                -
+walk_near 16 deg (walk1)          31.9    32.0 / 32.7    64.0     76.2 / 76.4     -0.6 / -2.9      noisy (FULL 39.5 x2)  noisy
+walk_near 16 deg (walk rerun)     31.4    32.3 / 33.4    61.3     72.1 / 73.0     -1.9 / -3.1      8.1-9.4 / ~11.9      noisy (noise 3-11 ms)
+walk_near 16 deg, clock running   28.0-29.1  32.4-33.3  52.3-53.0  73.1-74.4     ~ -4.5           -                -
+jungle_eye noon (jungle)          66.0    73.3 / 71.4    87.2     100.0 / 99.1    -7.0 / -5.6      9.4 / 15.7          -3.7 / -2.8 (skyfill0 is slower than FULL here)
+jungle_eye noon, clock running    66.7    68.4           69.4     98.6            -1.6             -                -
+torch_camp night (tf_on)          47.8 / 42.9  44.8 / 42.9  75.7 / 69.5  68.4 / 71.5  pair 2: 0.0 (pair 1 noisy, FULL 66.9 -> 55.0)  - (night)  ON 1.2 / OFF 0.5
+
+Budget baseline (OFF, 261 median) for comparison: forest_eye_16 sun 54.7-57.2, sky fill 19.9-25.5; jungle sun 16.2; walk sun 10.7-12.9.
+The OFF steps measured here (54.5, 19.8, 15.7, ~11.9) match them, so the OFF arm is the play frame of the baseline.
+
+Cache build cost (rule: "the cache's build cost"):
+- Paused clock (the cost split's normal state): the build runs only F's 64-frame refresh (forest [suncache] full: 560 lines/frame
+  mean, 17,920 max) -- inside FULL, not separable.
+- Clock running at play's rate: ON's clock arm costs +0.6 / +1.7 ms over the paused FULL at forest (saved(clock) -1.7 / -0.6),
+  +0.9 at jungle, -1.5 / -1.7 at walk (faster: noise). OFF's clock arm is not slower than OFF paused at forest. So rotation
+  costs ~1-2 ms at the forest (256's diag: ~20-24 k lines/frame, 1.2 M steps/frame with the clock running).
+- Sun step ON with the clock running ~= 11.0 + 1.2 = 12.2 ms at forest_eye 16 deg.
+
+[hist] (raystats, first pass): sun reuse key hit forest ON 6.4 % vs OFF 68.7 %; jungle 37.6 % vs 90.5 %; walk 0.7 % vs 100 %.
+The cache looks up every pixel every frame (no temporal reuse under it, 8.18), and it is still faster. Sky fill identical ON / OFF
+(forest key 77.2 %, prior 14.4 %, inline 8.3 %; jungle 91.1 / 6.4 / 2.5).
+
+Memory (rule 11), ON launches vs the OFF baseline (261 median of 3 warm checks; spread in brackets):
+- process peak MB: walk 2532.4 / 2541.1 vs 2469.2; forest 2480.5 vs 2422.3 (32.5); jungle 2543.6 vs 2535.1 (41.0);
+  night 2583.4 vs 2552.0 (271.1); max 2583.4 vs 2553.9 (+29.5; tol 141 after this task, 50 before). Confounders: a DEV-kernel
+  build (the budget check builds play's player) with -raystats readbacks, launches 2-5x longer (forest 163 min vs 42).
+  256 measured the cache's process cost at ~+0 (2,556.8 / 2,564.1 vs 2,564.2). Cache GPU bytes 15.12 MiB (every launch).
+- GPU body pool peak: walk 137,730 / forest 245,704 / jungle 254,399 / night 103,611 = the baseline's own values (cap 254,400).
+- GPU refusals: walk 0, forest 0, night 0; jungle 14,701 vs 4,073. Per timed run at jungle the same: 14,701 / 25 runs = 588
+  vs 4,073 / 7 runs = 582 (261) -- refusals count up per run's settle, and this launch had 3.6x the runs. Not a cache effect.
+- CPU brick pool peak: 280,111 / 495,419 / 495,700 / 225,775 (baseline 280,111 / 496,310 / 493,971 / 225,775); 0 [valve].
+
+VERDICT (outcomes written before running): forest_eye 16 deg sun step 11.0 ms (12.2 with the clock running) <= 16 ms, and
+walk_near is NOT slower than OFF (1-3 ms faster paused, ~4.5 ms faster with the clock running) -> propose default ON to the owner.

@@ -11,6 +11,8 @@ cache does not call fully lit continues its contact ray EXACTLY through the shad
 (100 % in the twin), and further out the cache softens them. Sections touched: 0, 1.3, 1.3a (new), 2.4, 3.1-3.3, 4, 5, 6, 7, 8.
 Still DRAFT, NOT ADOPTED until the timed kill test (now `tools/overnight/later/252b-suncache-kill-timing.md`) answers.
 
+**Timed (task 264, 2026-11-22, warm, 432 rows, play flags; `Logs/overnight/264/abba_report.txt`):** forest_eye 16 deg sun step 54.5 -> **11.0 ms** with the cache (12.2 with the sun clock running at play's rate), sky fill 19.8 -> 5.0, frame p50 128-143 -> 95 ms; walk_near 1-3 ms faster; jungle noon 72 -> 66; night equal. Sec. 6's go line is met: default ON proposed to the owner. Status stays DRAFT until the owner adopts it.
+
 Labels: **est.** = arithmetic on a measured number (source named). **guess** = judgement, no measurement. Nothing here was timed.
 
 Main sources: `ARCHITECTURE_v8.6.md` §6.1-6.5 and C.10; 8.2's camera-distance LOD rule (inside §6.5); `AMENDMENT_8_12_PHASE7_GATE.md`;

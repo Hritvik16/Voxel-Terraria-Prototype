@@ -185,6 +185,10 @@
 //            cap at 8 + 128 cells: the near zone's leg on EVERY near face, an UPPER bound). Both run every face every frame
 //            (temporal sun reuse 1 in 1, -sunres 1), as the cache's lookup would; task 80's shell-hit ray is unchanged.
 //            With -raystats 1 their first pass also prints a [raystats] window (as FULL's).
+//   TASK 264 (performance, capture only): arm clock (and clock_sc0 = cache off) = FULL with the SUN CLOCK RUNNING at play's
+//            20-minute day (0.02 h per real second) through the run's settle + timed window, so the cached sun shadow's slots
+//            rotate as in play (a paused clock never rotates them). The run starts half its length before the path's hours
+//            (still there for the 30 settle frames), so its middle is the pose's sun; the hours go back afterwards.
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -831,6 +835,11 @@ public partial class PlaygroundCapture
         Playground.DebugSuspendFluidSim = true;
         yield return NearSettle(far, sm);
         CostApply(r.arm);
+        // Task 264: arm clock / clock_sc0 -- the sun clock runs at play's 20-minute day during the run (see the header).
+        bool clockRun = r.arm == "clock" || r.arm == "clock_sc0";
+        const float ClockHoursPerSecond = 24f / 1200f;
+        float clockH0 = SunCycle.Hours;
+        if (clockRun) SunCycle.SetHours(clockH0 - 0.5f * (CostSettle + timed) * ClockHoursPerSecond);
         acd.resetHistory = true;
         yield return Frames(30);
         if (still != null)
@@ -985,6 +994,7 @@ public partial class PlaygroundCapture
             yield return null;
             float dt = Time.unscaledDeltaTime;
             t += dt;
+            if (clockRun) SunCycle.SetHours(SunCycle.Hours + dt * ClockHoursPerSecond);   // task 264
             FrameTimingManager.CaptureFrameTimings();
             if (t <= CostSettle) continue;
             r.ms.Add(dt * 1000f);
@@ -998,6 +1008,7 @@ public partial class PlaygroundCapture
             if (sm.LoadDeficit() > 0) r.deficitFrames++;
             if (far.Busy) r.farBusyFrames++;
         }
+        if (clockRun) SunCycle.SetHours(clockH0);   // task 264: the pose's sun again
         Playground.DebugSuspendFluidSim = true;
     }
 }

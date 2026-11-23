@@ -2439,3 +2439,14 @@ drawn over D, tasks 180/190, owned by their own tests; `SetTowns(false)` keeps t
 0 differ at all 9 cases, default world. (2) `ShellFillTests.Fill_BytesAsGolden_FastAndReference`: GOLDEN re-pinned after replaying every
 default-ON change by its OFF flag (`Logs/overnight/265/steps.sh`, `golden_steps.txt`): all off == 179's GOLDEN (0 of 85); 186 71 lines,
 187a 19, 190a 45, 190b 40 (chunk set moved), 195 37, 195a 23, 201 9, 203 6, 209 2, 209b 6, 214 15; fast == reference (0 differ x 2 paths).
+
+**Task 264 (performance, owner Q-256 (a) 2026-11-22; AMENDMENT_8_18 sec. 6's one timed check): cached sun shadow ON vs OFF, timed.**
+Driver `Logs/overnight/264/drive.sh` (build with dev kernels, one warm-up, then the budget check's 4 poses with `-suncache 1`;
+the OFF arms `suncache_off` / `<arm>_sc0` sit in the SAME launch between FULL runs; `ONLY=`, `SKIP_BUILD`, `SKIPWARM`; it does not
+touch BUDGET_COUNT). New capture-only arms `clock` / `clock_sc0` (`PlaygroundCapture.CostSplit.cs` `CostTime`): FULL with the sun
+clock running at play's 20-minute day (0.02 h/s) through the run, centred on the pose's sun, so the cache's slots rotate as in play.
+Result (`Logs/overnight/264/abba_report.txt`): forest_eye 16 deg p50 95.3 ON vs 128.2-143.1 OFF; sun step 54.5 -> 11.0 ms (12.2 with
+the clock running), sky fill 19.8 -> 5.0; noon 102.3 -> 87.6; jungle noon 72.4 -> 66.0 (sun 15.7 -> 9.4); walk_near 1-3 ms faster
+(4.5 with the clock); torch_camp night equal. Verdict: the default-ON proposal (8.18's go line). Also `budget_median.py --widen-memory WHO`
+(the 3 warm checks' process-peak / refusal spreads into PERF_BUDGET.json's global memory tolerances): 50 -> 141 MB, refusals
+max(20, 10 %) -> max(668, 10 %).
