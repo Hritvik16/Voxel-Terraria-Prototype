@@ -44,10 +44,12 @@ public class PlaytestYardTests
         for (int x = lo.x; x <= hi.x; x++)
         {
             var v = new int3(x, y, z);
-            int e = PlaytestYard.Expected(plan, v);
+            int e = PlaytestYard.Expected(plan, v, out bool fillOnly);
             if (e < 0) continue;
             byte m = _store.GetVoxel(v);
-            if (m != e) { if (bad++ == 0) first = $"{v}: {m} expected {e}"; }
+            // a fill-only box (the slab under the floor): its material, or the solid ground that was there
+            bool ok = fillOnly ? (m == e || !PlaytestYard.Fillable(m)) : m == e;
+            if (!ok) { if (bad++ == 0) first = $"{v}: {m} expected {e}{(fillOnly ? " (or solid ground)" : "")}"; }
         }
         return bad;
     }
@@ -67,6 +69,9 @@ public class PlaytestYardTests
         Assert.AreEqual(Materials.Torch, _store.GetVoxel(new int3(Origin.x + 108, g + 22, Origin.z + 18)), "torch on the wall");
         Assert.AreEqual(PlaytestYard.Wall, _store.GetVoxel(new int3(Origin.x + 150, g + 119, Origin.z + 12)), "pillar top");
         Assert.AreEqual(Materials.Air, _store.GetVoxel(new int3(151, 100, 151)), "the tree in the footprint is cleared");
+        // under the floor: the hollow is filled with the slab, the solid ground is left as it was (fill-only)
+        Assert.AreEqual(PlaytestYard.Slab, _store.GetVoxel(new int3(100, 55, 100)), "the hollow under the pad is filled");
+        Assert.AreEqual(Materials.FromTg2(TerrainGen.GenMat.Loam), _store.GetVoxel(new int3(Origin.x + 2, Origin.y - 5, Origin.z + 2)), "solid ground under the floor is not rewritten");
         for (int t = 0; t < PlaytestYard.DigTiers.Length; t++)
             Assert.AreEqual(Materials.FromTg2(PlaytestYard.DigTiers[t].genMat), _store.GetVoxel(new int3(Origin.x + 63 + 12 * t, g + 4, Origin.z + 73)), PlaytestYard.DigTiers[t].name);
     }
@@ -81,6 +86,8 @@ public class PlaytestYardTests
         _edits.SetBox(Origin + new int3(10, 1, 10), Origin + new int3(45, 10, 45), Materials.Air);
         _edits.SetBox(Origin + new int3(60, 1, 20), Origin + new int3(62, 4, 22), Materials.Stone);
         _edits.SetBox(Origin + new int3(5, 1, 110), Origin + new int3(9, 5, 115), Materials.Stone);
+        // and a hole dug through the floor into the slab under it
+        _edits.SetBox(Origin + new int3(130, -10, 100), Origin + new int3(135, 0, 105), Materials.Air);
         Assert.Greater(Mismatches(out _), 0);
         Assert.Greater(PlaytestYard.Build(_edits, _store, Origin), 0);
         Assert.AreEqual(0, Mismatches(out string first), "first: " + first);

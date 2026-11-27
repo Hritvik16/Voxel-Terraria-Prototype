@@ -13,7 +13,9 @@
 // THE PLAN IS DATA: Plan() lists axis-aligned boxes; later boxes overwrite
 // earlier ones, and Build() writes them in order. The whole footprint is first
 // set to the slab and to air above it, so a rebuild restores the exact same
-// voxels whatever happened since (idempotent: a second Build on an untouched
+// voxels whatever happened since (the slab's body under its 0.2 m floor is
+// FILL-ONLY: it fills air and fluid, ground that is already solid is left as it
+// is -- writing 0.77 M voxels of stone over stone was 90 % of the first build) (idempotent: a second Build on an untouched
 // yard writes nothing). PlaytestYardTests checks every voxel against Expected().
 //
 // THE SITE: FindSite() takes the nearest flat dry footprint to the start from
@@ -21,8 +23,8 @@
 // same "data, not coordinates" rule as the stations.
 //
 // Cost: ~3.1 M voxel reads once per Build (the 160 x 120 x 160 clear, mostly air
-// already: no write), ~1,700 dense bricks (~3.5 MB of the CPU pool at most, the
-// slab and the pieces). Nothing per frame.
+// already: no write). Writes: the 0.2 m floor, the pieces and what fills a hollow
+// under the floor (fill-only), ~0.1-0.2 M voxels on open ground. Nothing per frame.
 
 using System.Collections.Generic;
 using TerrainGen;
@@ -36,7 +38,7 @@ public static class PlaytestYard
     public const int SLAB_DEPTH = 40;
     public const int OPEN_MAX_R = 4000;            // voxels: how far the yard looks for open ground (400 m)              // the slab reaches 4 m under the floor (fills a hollow)
 
-    public struct Box { public int3 lo, hi; public byte mat; public string tag; }   // inclusive corners
+    public struct Box { public int3 lo, hi; public byte mat; public string tag; public bool fillOnly; }   // inclusive corners; fillOnly: writes only over air / fluid
 
     public static byte Marble => Materials.FromTg2(GenMat.Marble);
     public static byte Slab => Materials.FromTg2(GenMat.Limestone);
@@ -69,11 +71,12 @@ public static class PlaytestYard
     {
         var b = new List<Box>();
         int x0 = origin.x, z0 = origin.z, f = origin.y, g = f + 1;   // g: the first row above the floor
-        void Add(string tag, int ax, int ay, int az, int bx, int by, int bz, byte m) =>
-            b.Add(new Box { tag = tag, lo = new int3(x0 + ax, ay, z0 + az), hi = new int3(x0 + bx, by, z0 + bz), mat = m });
+        void Add(string tag, int ax, int ay, int az, int bx, int by, int bz, byte m, bool fillOnly = false) =>
+            b.Add(new Box { tag = tag, lo = new int3(x0 + ax, ay, z0 + az), hi = new int3(x0 + bx, by, z0 + bz), mat = m, fillOnly = fillOnly });
 
-        // the pad: slab down to SLAB_DEPTH, air above
-        Add("slab", 0, f - SLAB_DEPTH, 0, SIZE_X - 1, f, SIZE_Z - 1, Slab);
+        // the pad: a 0.2 m floor, the slab under it down to SLAB_DEPTH filling only air / fluid, air above
+        Add("slab fill", 0, f - SLAB_DEPTH, 0, SIZE_X - 1, f - 2, SIZE_Z - 1, Slab, fillOnly: true);
+        Add("floor", 0, f - 1, 0, SIZE_X - 1, f, SIZE_Z - 1, Slab);
         Add("clear", 0, g, 0, SIZE_X - 1, g + CLEAR_H - 1, SIZE_Z - 1, Materials.Air);
 
         // 1. water pool: a marble tray 4 x 4 m outside, 1 m of water
@@ -110,15 +113,20 @@ public static class PlaytestYard
     }
 
     /// What Plan(origin) leaves at v (the last box holding it), or -1 outside every box.
-    public static int Expected(List<Box> plan, int3 v)
+    /// fillOnly: that box only fills air / fluid (a solid voxel there stays as it was).
+    public static int Expected(List<Box> plan, int3 v, out bool fillOnly)
     {
+        fillOnly = false;
         for (int i = plan.Count - 1; i >= 0; i--)
         {
             var p = plan[i];
-            if (math.all(v >= p.lo) && math.all(v <= p.hi)) return p.mat;
+            if (math.all(v >= p.lo) && math.all(v <= p.hi)) { fillOnly = p.fillOnly; return p.mat; }
         }
         return -1;
     }
+
+    /// A fill-only box writes over this (air or a fluid), not over solid ground.
+    public static bool Fillable(byte m) => m == Materials.Air || MaterialRules.IsFluidMaterial(m);
 
     /// The whole yard's box (inclusive), for tests and the game's residency wait.
     public static void Bounds(int3 origin, out int3 lo, out int3 hi)
@@ -163,6 +171,7 @@ public static class PlaytestYard
                     var v = new int3(x, y, z);
                     byte prev = world.GetVoxel(v);
                     if (prev == p.mat) continue;
+                    if (p.fillOnly && !Fillable(prev)) continue;   // solid ground under the floor stays
                     bool w = emissive || MaterialRules.IsEmissiveMaterial(prev) ? edits.TrySetVoxel(v, p.mat) : edits.WriteVoxelDeferred(v, p.mat);
                     if (w) n++;
                 }

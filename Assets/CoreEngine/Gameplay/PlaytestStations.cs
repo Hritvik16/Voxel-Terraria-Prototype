@@ -269,7 +269,12 @@ public static class PlaytestStations
         if (best < 0) { st.what = $"no {name} in this world (sites/towns {(c.spec.Towns ? "on" : "off")})"; return; }
         var s = list[best];
         st.subject = new int3(s.centre.x, s.padLevelY + 30, s.centre.y);
-        if (!StandAround(c, s.centre, s.padLevelY, s.radius / 3, s.radius, 40, 40, out st.stand))
+        // Just OUTSIDE the site's edge, looking in: the houses are stamped inside the
+        // radius and ShapeField does not see them, so a stand inside can face a wall
+        // at arm's length (the first seed-42 town still was all wall). Inside only if
+        // no outside column fits.
+        if (!StandAround(c, s.centre, s.padLevelY, s.radius + 60, s.radius + 400, 80, 80, out st.stand) &&
+            !StandAround(c, s.centre, s.padLevelY, s.radius / 3, s.radius, 40, 40, out st.stand))
             st.stand = new int3(s.centre.x, s.padLevelY, s.centre.y);
         st.found = true;
         st.what = $"{name} #{best}: centre {s.centre}, radius {M(s.radius)}, pad y {s.padLevelY}";

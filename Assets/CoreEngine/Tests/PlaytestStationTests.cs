@@ -69,6 +69,13 @@ public class PlaytestStationTests
             Assert.AreEqual(c.height, st.stand.y, $"{kind}: stand y is the column top");
             Assert.Greater(c.height, src.Spec.seaLevelY, $"{kind}: stand above the sea");
             Assert.IsTrue(c.water == TerrainGen.ColumnSample.NO_WATER_Y || c.water <= c.height, $"{kind}: no water over the stand");
+            if (kind == PlaytestStations.Kind.Town || kind == PlaytestStations.Kind.Village)
+            {
+                // outside the site, looking in (a stand among the houses can face a wall at arm's length)
+                foreach (var site in src.Map.Record.SiteList)
+                    if (math.lengthsq((float2)(site.centre - st.stand.xz)) < (float)site.radius * site.radius)
+                        Assert.Fail($"{kind}: stand {st.stand} is inside a site (centre {site.centre}, radius {site.radius}) -- {st.what}");
+            }
             // the landing, on the generated voxels round the stand
             int3 lo = new int3(st.stand.x - 40, st.stand.y - 40, st.stand.z - 40), hi = new int3(st.stand.x + 40, st.stand.y + 70, st.stand.z + 40);
             using (var patch = new Patch(src, lo, hi))
