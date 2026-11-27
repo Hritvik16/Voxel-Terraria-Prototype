@@ -94,6 +94,11 @@ public sealed class PlaySettings
     /// (RaymarchFeature.SkyFill, `-skyfill 0|1|2`): 0 off (the vertical sky probe), 1 sky,
     /// 2 sky + ground bounce. Applies live. A file saved before task 194a gets 2.
     public int skyFill = 2;
+    /// Task 269 (owner Q-264 (a), 2026-11-26): the cached sun shadow of task 256
+    /// (RaymarchFeature.SunCacheOn, `-suncache 0|1`). On: cheaper sun and sky-fill
+    /// shadow rays, slightly harder near shadow edges, +15 MiB GPU. Applies live.
+    /// A file saved before task 269 gets on.
+    public bool sunCache = true;
 
     /// Runtime only: -renderpreset / -taa / -checker without -upscaler or
     /// -renderrows asked for the old preset frame path, so no upscaler is applied.
@@ -151,6 +156,7 @@ public sealed class PlaySettings
         string sl = Last(args, "-shells");
         string tf = Last(args, "-torchflood");
         string sf = Last(args, "-skyfill");
+        string sc = Last(args, "-suncache");
         if (u != null)
         {
             string v = u.ToLowerInvariant();
@@ -219,6 +225,11 @@ public sealed class PlaySettings
         {
             if (sf == "0" || sf == "1" || sf == "2") { s.skyFill = sf[0] - '0'; overridden?.Add("skyFill"); }
             else overridden?.Add($"-skyfill: bad value '{sf}'");
+        }
+        if (sc != null)
+        {
+            if (sc == "0" || sc == "1") { s.sunCache = sc == "1"; overridden?.Add("sunCache"); }
+            else overridden?.Add($"-suncache: bad value '{sc}'");
         }
         // Task 52's rule, kept: asking for the preset path without naming an
         // upscaler keeps the preset path.

@@ -2450,3 +2450,12 @@ the clock running), sky fill 19.8 -> 5.0; noon 102.3 -> 87.6; jungle noon 72.4 -
 (4.5 with the clock); torch_camp night equal. Verdict: the default-ON proposal (8.18's go line). Also `budget_median.py --widen-memory WHO`
 (the 3 warm checks' process-peak / refusal spreads into PERF_BUDGET.json's global memory tolerances): 50 -> 141 MB, refusals
 max(20, 10 %) -> max(668, 10 %).
+
+**Task 269 (owner Q-264 (a), 2026-11-26): the cached sun shadow (task 256) is ON by default in play.** New saved field
+`PlaySettings.sunCache` (default true; `-suncache 0|1` overrides one run; a file without the field gets on), F6 row "Sun shadow cache"
+(live), `-suncache 1` in `tools/play-flags.sh` (so `MODE=playwalk` and the budget check see play's setting; an OFF arm must append
+`-suncache 0`, last match wins). The engine's bare default `RaymarchFeature.SunCacheOn` stays OFF for rigs and identity gates. Toggle live
+ONLY through `RaymarchFeature.SetSunCacheLive(on)`: edits made while off never reach the cache, so turning it on rebuilds every map.
+Test: `PlaySettingsTests.PlayFlagsFileMatchesPlaySettingsDefaults`; fast suite 1139 / 0 / 24 before and after. Shot: `Logs/overnight/269/drive.sh`
+(play flags only, no extra `-suncache`; log `[suncache] allocated ... 15.12 MiB`), `Screenshots/269/forest_16deg_off_vs_playflags.png`.
+The timed budget re-baseline is `later/269b`.

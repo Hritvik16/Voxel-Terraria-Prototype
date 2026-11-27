@@ -21,6 +21,8 @@
 # run (so -renderrows 720 alone keeps the saved upscaler). Rigs never read the file.
 # LOD shells (task 93c, owner Q63 (a)): play STARTS WITH THE SHELLS ON (3 shell workers), F6 "LOD shells"
 # (applies at the next start); EXTRA="-shells 0" turns them off for one run, -shellworkers N sets the workers.
+# Sun shadow cache (task 269, owner Q-264 (a)): play starts with the sun cache ON (task 256); F6 "Sun shadow
+# cache" switches it live; EXTRA="-suncache 0" = old (a shadow ray per pixel) for one run.
 # Start pose (task 32d): the fluid arena's basin can be a lake bed (v4) or the pose can
 # sit inside a hill (v3), so a tg2 session stands on the nearest dry column instead;
 # the Player.log "[Playground] start pose" lines say where, and what the eye is in.

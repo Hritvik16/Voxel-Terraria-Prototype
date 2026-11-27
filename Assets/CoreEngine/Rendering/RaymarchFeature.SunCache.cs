@@ -5,7 +5,7 @@
 // machine is VoxelEngine.Rendering.SunCache; the kernels are Raymarch.compute CSSunCacheBuild / CSSunCacheClear and the
 // lookup SunCacheShadow (far-shading primaries) / SunCacheBounce (the sky fill's bounce leg).
 //
-//   -suncache 0|1            the cache path (default 0 = OFF: play draws exactly as before; uniform branch, the old path is
+//   -suncache 0|1            the cache path (default 0 = OFF here; play turns it ON, task 269; uniform branch, the old path is
 //                            the OFF twin). Needs a far-shading primary and the build kernel; forces the inline sun path
 //                            (-sunres 1) and no sun defer while it draws.
 //   -suncachenear 0|1        the near zone (8.18 sec. 1.3a; default 1 under -suncache 1)
@@ -31,6 +31,12 @@ public partial class RaymarchFeature
     public static bool SunCacheHistoryNeeded => SunCacheOn && SunCacheNear && SunCacheNearReuse == 4;
     public static bool SunCacheDrawnLastFrame { get; private set; }
     public static SunCacheState SunCacheCpu => _sc;
+    /// Task 269: the live switch (settings menu). Edits made while the cache is off never reach it, so turning it back on rebuilds every map.
+    public static void SetSunCacheLive(bool on)
+    {
+        if (on && !SunCacheOn && _sc != null) _sc.forceReset = true;
+        SunCacheOn = on;
+    }
     public static long SunCacheGpuBytes => _scTexRT != null ? (512L * 512 * SunCacheState.SLICES + 32L * 32 * SunCacheState.SLICES) * 4
                                                              + (long)SunCacheState.MAX_JOBS * 16 + 20 * 4 : 0;
 

@@ -19,6 +19,7 @@
 //                    at boot (Phase4Bootstrapper): it applies at the next start.
 //   Torch light      TorchFloodPool.SetEnabled, as -torchflood (task 175: Flood, dir 2,
 //                    I 1.6 k 0.35 via TorchFloodPool.ApplyPlayDefaults; Point lights = before)
+//   Sun shadow cache RaymarchFeature.SunCacheOn, as -suncache (task 269, owner Q-264 (a): On)
 //   Shade light      RaymarchFeature.SkyFill, as -skyfill (task 194a, owner Q-Z (a): Sky + bounce;
 //                    task 193's sky fill: Off = the vertical sky probe, Sky = mode 1)
 //
@@ -88,6 +89,7 @@ public class SettingsMenu : MonoBehaviour
         RaymarchFeature.FarShade = run.farShade;
         VoxelEngine.Rendering.TorchFloodPool.ApplyPlayDefaults(run.torchFlood);   // task 175
         RaymarchFeature.SkyFill = RaymarchFeature.ValidSkyFill(run.skyFill);       // task 194a
+        RaymarchFeature.SetSunCacheLive(run.sunCache);                             // task 269
         Playground.SetGameMode(run.gameMode == "survival");
         // -settingsopen: start with the menu open (task 58's -playshot still).
         if (Array.IndexOf(Environment.GetCommandLineArgs(), "-settingsopen") >= 0) IsOpen = true;
@@ -98,6 +100,7 @@ public class SettingsMenu : MonoBehaviour
                   $" {(run.softShadows ? "soft" : "hard")}, shadow res {run.shadowRes}, roof skip {(run.roofSkip ? "on" : "off")}, overlay {run.perfOverlay}, minimap {(run.minimap ? "on" : "off")}, game mode {run.gameMode}, underwater {(run.underwaterFog ? "on" : "off")}, see-through liquids {(run.seeThroughLiquids ? "on" : "off")}, far shading {(run.farShade ? "on" : "off")}, LOD shells {(run.shells ? "on" : "off")}" +
                   $", torch light {(run.torchFlood ? $"flood (dir {VoxelEngine.Rendering.TorchFloodPool.DirMode}, I {VoxelEngine.Rendering.TorchFloodPool.Intensity:F2}, k {VoxelEngine.Rendering.TorchFloodPool.FalloffK:F2})" : "point lights")}" +
                   $", shade light (skyfill) {RaymarchFeature.SkyFill}" +
+                  $", sun shadow cache {(RaymarchFeature.SunCacheOn ? "on" : "off")}" +
                   (_overridden.Count > 0 ? $"; flags override: {string.Join(", ", _overridden)}" : ""));
     }
 
@@ -155,13 +158,13 @@ public class SettingsMenu : MonoBehaviour
     {
         if (!IsOpen || Playground.DebugHideUi || DevMap.IsOpen) return;
         GUI.depth = -10;   // over Playground's help panel and the HUD
-        float ui = Mathf.Max(1f, Screen.height / 1232f);   // task 85b: 1010 (was 900), task 93c: 1084, task 175: 1158, task 194a: 1232 so all rows fit
+        float ui = Mathf.Max(1f, Screen.height / 1306f);   // task 85b: 1010 (was 900), task 93c: 1084, task 175: 1158, task 194a: 1232, task 269: 1306 so all rows fit
         Matrix4x4 prev = GUI.matrix;
         GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, Vector3.one * ui);
         float vw = Screen.width / ui, vh = Screen.height / ui;
         Styles();
 
-        const float w = 780f, h = 1226f;   // + task 64's Game mode row, task 66b's Underwater view row, task 75's See-through liquids row, task 85b's Far shading row, task 93c's LOD shells row, task 175's Torch light row, task 194a's Shade light row
+        const float w = 780f, h = 1300f;   // + task 64's Game mode row, task 66b's Underwater view row, task 75's See-through liquids row, task 85b's Far shading row, task 93c's LOD shells row, task 175's Torch light row, task 194a's Shade light row, task 269's Sun shadow cache row
         var r = new Rect((vw - w) * 0.5f, (vh - h) * 0.5f, w, h);
         Fill(r, new Color(0.03f, 0.05f, 0.08f, 0.96f));
         Fill(new Rect(r.x, r.y, w, 1f), new Color(1f, 1f, 1f, 0.25f));
@@ -339,6 +342,18 @@ public class SettingsMenu : MonoBehaviour
             Save("skyFill", s => s.skyFill = mode);
         }
 
+        // 9c. Sun shadow cache (task 269; task 256's cache). Live; turning it on rebuilds the cache.
+        int sca = RaymarchFeature.SunCacheOn ? 0 : 1;
+        pick = Row(x, ref y, "Sun shadow cache", "sunCache",
+            "On: sun shadows are looked up from a cache, much cheaper at a low sun; near shadow edges a bit harder. +15 MB GPU. " +
+            "Off: a shadow ray per pixel.",
+            new[] { "On", "Off" }, sca);
+        if (pick >= 0 && pick != sca)
+        {
+            RaymarchFeature.SetSunCacheLive(pick == 0);
+            Save("sunCache", s => s.sunCache = pick == 0);
+        }
+
         // 10. LOD shells (task 93c). Read at boot, so the saved choice is shown and
         // used at the next start; the hint says what this run has.
         int shl = _saved.shells ? 0 : 1;
@@ -353,7 +368,7 @@ public class SettingsMenu : MonoBehaviour
         y += 4f;
         GUI.Label(new Rect(x, y, w - 40f, 60f),
             "<color=#9fb6c9>Choices made here are saved and used at the next start. Command-line flags " +
-            "(-upscaler, -renderrows, -shadowlevel, -shadowres, -roofskip, -gamemode, -underwater, -seethrough, -farshade, -shells, -torchflood, -skyfill) override them for one run. The keys J, K, F1, F4 change " +
+            "(-upscaler, -renderrows, -shadowlevel, -shadowres, -roofskip, -gamemode, -underwater, -seethrough, -farshade, -shells, -torchflood, -skyfill, -suncache) override them for one run. The keys J, K, F1, F4 change " +
             "things for this session only.\n" + (_note ?? $"file: {_path}") + "</color>", _small);
 
         GUI.matrix = prev;
