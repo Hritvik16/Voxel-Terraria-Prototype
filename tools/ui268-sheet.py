@@ -29,12 +29,12 @@ html = """<!doctype html><meta charset="utf-8"><title>268 UI before / after</tit
 <style>body{margin:0;background:#111;color:#eee;font:14px sans-serif}#bar{padding:8px}img{display:block;max-width:100%}
 img.z{max-width:none}button{margin:2px;padding:4px 8px}button.on{background:#ffc247}</style>
 <div id="bar"><b id="t"></b> &nbsp; left/right: state &nbsp; space or click: before/after &nbsp; Z: full size<div id="s"></div></div><img id="i">
-<script>const S=%s;let k=0,after=true;const i=document.getElementById('i'),t=document.getElementById('t'),s=document.getElementById('s');
+<script>const S=__STATES__;let k=0,after=true;const i=document.getElementById('i'),t=document.getElementById('t'),s=document.getElementById('s');
 S.forEach((e,n)=>{const b=document.createElement('button');b.textContent=e[1];b.onclick=()=>{k=n;show()};s.appendChild(b)});
 function show(){const a=after?'after':'before';i.src=a+'/'+S[k][0]+'.png';t.textContent=S[k][1]+' -- '+a.toUpperCase();
 [...s.children].forEach((b,n)=>b.className=n==k?'on':'')}
-i.onclick=()=>{after=!after;show()};onkeydown=e=>{if(e.key=='ArrowRight')k=(k+1)%%S.length;else if(e.key=='ArrowLeft')k=(k+S.length-1)%%S.length;
+i.onclick=()=>{after=!after;show()};onkeydown=e=>{if(e.key=='ArrowRight')k=(k+1)%S.length;else if(e.key=='ArrowLeft')k=(k+S.length-1)%S.length;
 else if(e.key==' '){after=!after;e.preventDefault()}else if(e.key=='z'||e.key=='Z')i.classList.toggle('z');else return;show()};show();</script>
-""" % json.dumps(STATES)
+""".replace("__STATES__", json.dumps(STATES))
 open(f"{root}/viewer.html", "w").write(html)
 print(f"{root}/ui268_before_after.png {sheet.size}; {root}/viewer.html")
