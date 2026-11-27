@@ -2459,3 +2459,21 @@ ONLY through `RaymarchFeature.SetSunCacheLive(on)`: edits made while off never r
 Test: `PlaySettingsTests.PlayFlagsFileMatchesPlaySettingsDefaults`; fast suite 1139 / 0 / 24 before and after. Shot: `Logs/overnight/269/drive.sh`
 (play flags only, no extra `-suncache`; log `[suncache] allocated ... 15.12 MiB`), `Screenshots/269/forest_16deg_off_vs_playflags.png`.
 The timed budget re-baseline is `later/269b`.
+
+**Task 267 (owner 2026-11-26: "make playground easy for dev playtesting ... test all features in an easy seamless way"): the Playtest
+menu.** F7 in any play-settings run (and a button on the F6 menu) opens one panel (`Assets/Game/PlaytestMenu.cs`; actions in
+`Playground.Playtest.cs`): GO TO 14 stations (town, village, forest, river ford, waterfall/drop, lake shore, sea shore, summit, cliff,
+cave mouth, ore seam, lava pond, oil/honey/acid pond, quicksand), each the NEAREST real one from the world's own data
+(`Assets/CoreEngine/Gameplay/PlaytestStations.cs`: 8 m map, record sites/bands, tree plane, stamp grid, fluid pockets, ore cells; no
+coordinates; a kind with none says why), landed on a dry column (task 32d's rule + within 2 m of the map ground; towns/villages from
+just outside the edge), facing it with the sun behind, noon if the sun is down, an 8 s hint card; TEST YARD (`PlaytestYard.cs`): a
+16 x 12 m pad beside the start (nearest flat dry ground, from map data) with a water pool, a lava | water tray (sand, snow), a 6 m
+climbing wall with two torches, a 12 m grapple pillar, a sand pile and 8 dig cubes loam -> bedrock (one per pick tier), built through
+EditService (rebuild = writes only what differs; the slab under the 0.2 m floor only fills air/fluid); views front / above / torches at
+midnight; PLAYER Survival/Creative, give all (emberstone pick + every block), god mode (`Playground.GodMode`: no vitals, full climb
+stamina), fly, start; CLOCK pause/noon/golden/midnight; FEATURES far band, torch flood, sun cache (`SetSunCacheLive`), LOD shells (shown).
+`PLAYTEST=1 ./run-play.sh` (`-playtest`) starts at the yard with the menu open once; rigs and capture runs never build or show it.
+Tests: `PlaytestStationTests` (Slow: seeds 42 and 7, every kind found or reported, stand = column top, dry, lands with body room; town
+stands outside the site; ore seam has ore) + landing cases, `PlaytestYardTests` (exact voxels through the edit path, idempotent rebuild).
+Shots: `./run-play.sh EXTRA="-playtestdemo"` (menu, yard x3, arrival card, every station; `persistentDataPath/PlaytestDemo/`),
+memory OFF arm `EXTRA="-playtestdemo -playtestmemoff"`; sheet + viewer `python3 tools/playtest267-sheet.py Screenshots/267`.
