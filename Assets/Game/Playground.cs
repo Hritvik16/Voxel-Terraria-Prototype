@@ -383,6 +383,10 @@ public partial class Playground : MonoBehaviour
             else if (!IsCaptureRun() && !HasArg("-renderpreset") && !HasArg("-taa") && !HasArg("-checker"))
                 UpscalerSelect.Apply(UpscalerSelect.Kind.Fsr3, UpscalerSelect.MinRows, true);
         }
+        // Task 268: play gets the decluttered UI; -hudlegacy 1 keeps the old one (rigs and captures always do).
+        UiTheme.Legacy = !playSettings || (TryArgFloat("-hudlegacy", out float hudLegacy) && hudLegacy >= 1f);
+        UiToast.Clear();
+        if (!UiTheme.Legacy) _showHelp = false;
         // The minimap (owner, 2026-09-26: "always in the corner"). F4 hides it.
         if (GetComponent<Minimap>() == null) gameObject.AddComponent<Minimap>();
         // The graphics settings menu (task 58, F6): upscaler, rows, shadows, overlay, minimap.
@@ -554,6 +558,8 @@ public partial class Playground : MonoBehaviour
         // start also go to noon with a level camera (the arena's 18 deg
         // look-down under the start-up light was dim). The F key does not.
         if (Phase4Bootstrapper.IsTg2World && !IsCaptureRun()) StartCoroutine(SettleStartPose(HasArg("-startview")));
+        // -uidemo (task 268): every UI state's screenshot, then quit; the same states with -hudlegacy 1 = before.
+        if (Phase4Bootstrapper.IsTg2World && IsPlaySettingsRun() && HasArg("-uidemo")) StartCoroutine(UiDemo());
         // -playtest (task 267, PLAYTEST=1 ./run-play.sh): start at the test yard with the Playtest menu open once.
         // -playtestdemo: the task's screenshots (menu, every station, the yard), then quit.
         if (Phase4Bootstrapper.IsTg2World && IsPlaySettingsRun() && HasArg("-playtestdemo")) StartCoroutine(PlaytestDemo());
@@ -2432,6 +2438,7 @@ public partial class Playground : MonoBehaviour
             DrawTextPanel(new Rect(12, 8, 900, 40), ui, _status);
             return;
         }
+        if (!UiTheme.Legacy) { DrawPlayHud(); return; }   // task 268
 
         Matrix4x4 prev = GUI.matrix;
         GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, Vector3.one * ui);
@@ -2464,6 +2471,13 @@ public partial class Playground : MonoBehaviour
 
     private void DrawTextPanel(Rect r, float ui, string text)
     {
+        if (!UiTheme.Legacy)   // task 268: loading status and drag-stroke counts as a chip under the crosshair
+        {
+            Matrix4x4 p = UiTheme.Begin(out float tw, out float th);
+            UiTheme.Chip(tw * 0.5f, th * 0.5f + 40f, text, 1f, UiTheme.Small);
+            GUI.matrix = p;
+            return;
+        }
         Matrix4x4 prev = GUI.matrix;
         GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, Vector3.one * ui);
         GUI.Label(r, text, Label(14));
@@ -2687,6 +2701,15 @@ public partial class Playground : MonoBehaviour
 
     private void DrawStatePanel(float vh)
     {
+        string text = DevStateText();
+        // SIZED FOR THE WORST CASE (16 lines at 13pt); 0.55 alpha was unreadable over snow.
+        Box(new Rect(8, vh - 474, 792, 302), new Color(0.04f, 0.06f, 0.09f, 0.88f));
+        GUI.Label(new Rect(16, vh - 470, 778, 296), text, Label(13));
+    }
+
+    /// The readout's text: the legacy bottom-left panel and task 268's dev overlay.
+    private string DevStateText()
+    {
         var sb = new StringBuilder();
 
         if (_mode == MoveMode.Walk && _player != null && _player.Motor != null)
@@ -2786,27 +2809,7 @@ public partial class Playground : MonoBehaviour
             : "<color=#ffc64a>outside — sleeps as static terrain</color>"));
         _ = dist2;
 
-        // SITS ABOVE THE HOTBAR ROW. The hotbar's LMB panel starts at
-        // (vw - 354)/2 - 250 and spans vh-104..vh-64, so a panel anchored at
-        // vh-180 runs underneath it -- the first build had the arena line
-        // disappearing behind the DIG box.
-        // TALL ENOUGH FOR THE WORST CASE, which is walk mode with every optional
-        // line present: player, non-resident block, buoyancy, speed clamp, dug,
-        // last blast, last shot, edits, arena, §7.4 radius. At 13pt that is ~10
-        // lines; 128px held 8 and silently clipped the last two, which are the
-        // ones this session added.
-        // SIZED FOR THE WORST CASE, COUNTED NOT GUESSED. Grouping the panel
-        // added two section headers and a spacer, and the rows are longer.
-        // Worst case is walk mode with every optional row present: player,
-        // non-resident block, buoyancy, speed clamp, spacer, EDITS header,
-        // dug/s, written, chaos burst, last blast, last shot, FLUID header,
-        // tiles, live, radius, basin = 16 lines. At 13pt that is ~272 px; the
-        // old 184 px box would have silently clipped the fluid rows, which is
-        // the same way this panel lost two lines once before.
-        // 0.55 alpha was unreadable over bright snow in the capture; the text
-        // needs its own ground, not a tint.
-        Box(new Rect(8, vh - 474, 792, 302), new Color(0.04f, 0.06f, 0.09f, 0.88f));
-        GUI.Label(new Rect(16, vh - 470, 778, 296), sb.ToString(), Label(13));
+        return sb.ToString();
     }
 
     private void DrawHelp(float vw, float vh)

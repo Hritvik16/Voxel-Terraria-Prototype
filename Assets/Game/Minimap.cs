@@ -31,6 +31,7 @@ public class Minimap : MonoBehaviour
 {
     public const float VIEW_M = 600f;
     public const int PANEL_PX = 240;
+    public const int PLAY_PX = 184;                // task 268: reference pixels at 1080 rows
     public const float UNDERGROUND_DEPTH_M = 12f;
     public const int SLICE_N = 96;                 // 1 m per sample: 96 m across underground
     public const float SLICE_REFRESH_S = 0.5f;
@@ -252,11 +253,20 @@ public class Minimap : MonoBehaviour
         var cam = Camera.main;
         if (cam == null) return;
 
-        float pad = 12f, size = PANEL_PX;
-        var rect = new Rect(Screen.width - size - pad, pad, size, size);
-        GUI.color = new Color(0f, 0f, 0f, 0.55f);
-        GUI.DrawTexture(new Rect(rect.x - 3, rect.y - 3, size + 6, size + 6 + 18), _px);
-        GUI.color = Color.white;
+        // Task 268: play draws a smaller map in the shared frame, with no coordinate line.
+        bool legacy = UiTheme.Legacy;
+        float pad = 12f, size = legacy ? PANEL_PX : PLAY_PX;
+        Matrix4x4 outer = GUI.matrix;
+        float viewW = Screen.width;
+        if (!legacy) UiTheme.Begin(out viewW, out _);
+        var rect = new Rect(viewW - size - pad - (legacy ? 0f : 4f), pad + (legacy ? 0f : 4f), size, size);
+        if (legacy)
+        {
+            GUI.color = new Color(0f, 0f, 0f, 0.55f);
+            GUI.DrawTexture(new Rect(rect.x - 3, rect.y - 3, size + 6, size + 6 + 18), _px);
+            GUI.color = Color.white;
+        }
+        else UiTheme.Box(new Rect(rect.x - 4f, rect.y - 4f, size + 8f, size + 8f));
 
         Vector3 p = cam.transform.position;
         string label;
@@ -279,13 +289,43 @@ public class Minimap : MonoBehaviour
         float heading = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
         var c = rect.center;
         var saved = GUI.matrix;
-        GUIUtility.RotateAroundPivot(heading, c);
+        GUIUtility.RotateAroundPivot(heading, legacy ? c : c * UiTheme.Scale);
         GUI.color = new Color(1f, 0.85f, 0.3f, 1f);
         GUI.DrawTexture(new Rect(c.x - 2f, c.y - 9f, 4f, 12f), _px);
         GUI.DrawTexture(new Rect(c.x - 5f, c.y - 1f, 10f, 4f), _px);
         GUI.matrix = saved;
         GUI.color = Color.white;
-        GUI.Label(new Rect(rect.x, rect.yMax + 1, size, 18), "N^   " + label + "   [F4]");
+        if (legacy) GUI.Label(new Rect(rect.x, rect.yMax + 1, size, 18), "N^   " + label + "   [F4]");
+        else
+        {
+            UiTheme.Label(new Rect(rect.x, rect.y + 2f, size, 18f), "<b>N</b>", UiTheme.Small, TextAnchor.MiddleCenter);
+            if (_underground)
+                UiTheme.Chip(rect.center.x, rect.yMax - 30f, $"underground  {_depthM:F0} m", 1f, UiTheme.Small);
+        }
+        GUI.matrix = outer;
+    }
+
+    private static TerrainGen.WorldMap _biomeMap;
+
+    /// Task 268: the biome under a world position (tg2 only; "" elsewhere), for the dev line.
+    public static string BiomeAt(float xM, float zM)
+    {
+        var far = VoxelEngine.Rendering.FarField.Active;
+        if (far == null || !far.UsesTg2) return "";
+        var m = far.Tg2Map;
+        var spec = far.Tg2Spec;
+        var o = TerrainGen.Offsets.For(spec);
+        // Our own pinned view over FarField's arrays (as DevMap's), made once per world.
+        if (_biomeMap == null || _biomeMap.Height != m.Height)
+        {
+            _biomeMap?.Dispose();
+            _biomeMap = new TerrainGen.WorldMap(m.Spec, m.Height, m.Rough, m.PeakPosition, m.Water, m.Flow, m.Hydro, m.WaterClass);
+        }
+        var view = _biomeMap.View;
+        var off = far.Tg2OffsetVoxels;
+        var cs = TerrainGen.ShapeField.Sample(in spec, in view, in o, xM * 10f + off.x, zM * 10f + off.y, 8);
+        string[] names = { "forest", "desert", "snow", "jungle", "savanna", "badlands" };
+        return cs.biome < names.Length ? names[cs.biome] : "";
     }
 
     private static bool HasArg(string flag)

@@ -32,6 +32,8 @@
 # the camera (yaw kept); the clock runs on from there. Only this script passes it.
 # Day length (task 33b, owner Q28 (b)): -daylength 1200, a 20-minute day; rigs and
 # capture runs keep LightingConfig's 120 s (the player ignores the flag in them).
+# UI (task 268): the play screen shows only crosshair, hotbar, minimap, bars while not full and one message
+# area; everything else is behind F1. EXTRA="-hudlegacy 1" = the old UI (kept for one release).
 # Interactive: no capture flags, so Playground applies the interactive render
 # preset (RenderPreset.Default) and then FSR 3 dyn, exactly as a player session would. Holds the
 # shared Unity lock while the player is open (like run-demo.sh).
@@ -78,7 +80,7 @@ fi
 
 cat <<KEYS
 world: -world tg2 -mapversion $MAPV (far band always on in tg2), far shadows on
-keys (Playground.cs RegisterDefaultToys, PlaygroundFlyCamera, PlaygroundHud, Minimap, DevMap):
+keys (F2 in play shows the same list, from Assets/CoreEngine/Gameplay/KeyTable.cs):
   click         capture the mouse (first click only captures)   Esc  release it
   Tab           walk <-> fly      R back to the start (best easy area; task 93c1)    F go to the fluid arena (fly)
   WASD          move; walk: Space jump; fly: E up, Q down, Left Shift fast (E/Q: Survival keys in walk)
@@ -98,7 +100,7 @@ keys (Playground.cs RegisterDefaultToys, PlaygroundFlyCamera, PlaygroundHud, Min
   CREATIVE: mouse L / R dig / place the held brush (held), wheel or 1-9 pick brush
   Z / X         dig tool smaller / larger
   V vent here (pours the held fluid or sand)   0 stop vents   B bomb   G chaos burst   T shoot
-  F1 HUD   F2 help   F3 render preset quality/balanced/performance (leaves the FSR 3 default)
+  F1 dev overlay: off (default) -> one line (fps, ms, position, biome) -> full   F2 controls   F3 render preset quality/balanced/performance (leaves the FSR 3 default)
   F4 TAA on/off, preset path only (also hides/shows the minimap -- both listen to F4)
   F5 voxel detail radius at speed on/off
   F6 SETTINGS menu: game mode + graphics (saved; Esc or F6 closes)

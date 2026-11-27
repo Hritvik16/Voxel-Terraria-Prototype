@@ -46,6 +46,9 @@ public sealed class PlaySettings
     public bool softShadows = true;
     /// PlaygroundHud: 0 off, 1 the top strip (default), 2 strip + the F1 detail panel.
     public int perfOverlay = 1;
+    /// Task 268: the new UI's dev overlay: 0 off (default), 1 the compact line,
+    /// 2 full. perfOverlay above is only the legacy HUD's (-hudlegacy 1).
+    public int devOverlay = 0;
     /// The corner minimap (F4 also flips it).
     public bool minimap = true;
     /// Task 59 (owner Q42 (a)): the shadow roof skip (RaymarchFeature.ShadowRoofSkip,
@@ -118,6 +121,7 @@ public sealed class PlaySettings
         if (Array.IndexOf(GameModes, gameMode) < 0) { notes.Add($"gameMode '{gameMode}' -> survival"); gameMode = "survival"; }
         if (shadowLevel < 0 || shadowLevel > 3) { notes.Add($"shadowLevel {shadowLevel} -> 0"); shadowLevel = 0; }
         if (perfOverlay < 0 || perfOverlay > 2) { notes.Add($"perfOverlay {perfOverlay} -> 1"); perfOverlay = 1; }
+        if (devOverlay < 0 || devOverlay > 2) { notes.Add($"devOverlay {devOverlay} -> 0"); devOverlay = 0; }
         if (skyFill < 0 || skyFill > 2) { notes.Add($"skyFill {skyFill} -> 2"); skyFill = 2; }
         return notes.Count == 0 ? null : string.Join(", ", notes);
     }

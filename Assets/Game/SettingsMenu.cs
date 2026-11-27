@@ -81,7 +81,8 @@ public class SettingsMenu : MonoBehaviour
         RaymarchFeature.ShadowRoofSkip = run.roofSkip;
         RaymarchFeature.ShadowHalfRes = run.shadowRes == "half";
         if (!run.softShadows) Playground.SetSoftShadows(false);
-        ApplyOverlay(run.perfOverlay);
+        if (UiTheme.Legacy) ApplyOverlay(run.perfOverlay);
+        else PlaygroundHud.DevLevel = run.devOverlay;   // task 268: off unless saved on
         Minimap.Visible = run.minimap;
         RaymarchFeature.UnderwaterView = run.underwaterFog;
         RaymarchFeature.SeeThroughLiquids = run.seeThroughLiquids;
@@ -150,6 +151,9 @@ public class SettingsMenu : MonoBehaviour
 
     void OnDisable() => IsOpen = false;
 
+    /// -settingsopen and the UI demo's shots.
+    public static void Open() => IsOpen = true;
+
     /// The Playtest menu (task 267) closes this one when it opens.
     public static void Close() => IsOpen = false;
 
@@ -161,6 +165,7 @@ public class SettingsMenu : MonoBehaviour
     {
         if (!IsOpen || Playground.DebugHideUi || DevMap.IsOpen) return;
         GUI.depth = -10;   // over Playground's help panel and the HUD
+        if (!UiTheme.Legacy) { DrawThemed(); return; }
         float ui = Mathf.Max(1f, Screen.height / 1306f);   // task 85b: 1010 (was 900), task 93c: 1084, task 175: 1158, task 194a: 1232, task 269: 1306 so all rows fit
         Matrix4x4 prev = GUI.matrix;
         GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, Vector3.one * ui);
@@ -378,6 +383,134 @@ public class SettingsMenu : MonoBehaviour
             "things for this session only.\n" + (_note ?? $"file: {_path}") + "</color>", _small);
 
         GUI.matrix = prev;
+    }
+
+    // =====================================================================
+    // Task 268: the themed panel -- grouped rows, short labels, the value
+    // right-aligned, the hovered row's explanation at the foot.
+    // =====================================================================
+
+    private string _hover, _hoverTitle;
+
+    private void DrawThemed()
+    {
+        Matrix4x4 prev = UiTheme.Begin(out float vw, out float vh);
+        const float w = 800f, h = 828f;
+        var r = new Rect((vw - w) * 0.5f, (vh - h) * 0.5f, w, h);
+        UiTheme.Box(r, true);
+        float x = r.x + 22f, cw = w - 44f, y = r.y + 12f;
+        UiTheme.Label(new Rect(x, y, cw, 30f), "<b>Settings</b>", UiTheme.Title);
+        if (GetComponent<PlaytestMenu>() != null && UiTheme.Button(new Rect(r.xMax - 22f - 160f, y + 2f, 160f, 26f), "Playtest menu  F7"))
+        { IsOpen = false; PlaytestMenu.Open(); }
+        UiTheme.Label(new Rect(x, y, cw - 180f, 30f), "F6 or Esc closes", UiTheme.Small, TextAnchor.MiddleRight, UiTheme.Dim);
+        y += 38f;
+        if (Event.current.type == EventType.Repaint) _hover = null;
+
+        UiTheme.Header(x, ref y, cw, "Game");
+        Opt(x, ref y, cw, "Game mode", "gameMode",
+            "Survival: dig into your inventory, build cubes from the hotbar. Creative: free brushes.",
+            new[] { "Survival", "Creative" }, Playground.SurvivalMode ? 0 : 1,
+            i => { Playground.SetGameMode(i == 0); Save("gameMode", s => s.gameMode = i == 0 ? "survival" : "creative"); });
+
+        UiTheme.Header(x, ref y, cw, "Image");
+        int cur = UpscalerSelect.Active ? (int)UpscalerSelect.Current : -1;
+        Opt(x, ref y, cw, "Upscaler", "upscaler",
+            UpscalerSelect.Active ? "FSR 3's own pass costs ~6 ms over None (plain stretch)."
+                                  : "Now on the old render-preset path (F3 or a flag): pick one to leave it.",
+            new[] { "None", "TAA", "FSR 1", "STP", "FSR 3" }, cur,
+            i =>
+            {
+                string name = PlaySettings.Upscalers[i];
+                string rows = UpscalerSelect.Active ? (UpscalerSelect.Dynamic ? "dyn" : UpscalerSelect.Rows.ToString()) : _saved.rows;
+                ApplyUpscaler(name, rows);
+                Save("upscaler", s => { s.upscaler = name; s.rows = rows; });
+            });
+        int rowsCur = !UpscalerSelect.Active ? -1 : UpscalerSelect.Dynamic ? 2 : UpscalerSelect.Rows >= UpscalerSelect.MaxRows ? 1 : 0;
+        Opt(x, ref y, cw, "Internal rows", "rows",
+            $"Rows the world is traced at before upscaling. Dynamic: {UpscalerSelect.DynRangeLabel}, aiming at {UpscalerSelect.DynTargetMs:F0} ms (now {UpscalerSelect.Rows}).",
+            new[] { "540", "720", "Dynamic" }, rowsCur,
+            i =>
+            {
+                string rows = PlaySettings.RowChoices[i];
+                string name = UpscalerSelect.Active ? UpscalerSelect.Name(UpscalerSelect.Current) : _saved.upscaler;
+                ApplyUpscaler(name, rows);
+                Save("rows", s => { s.rows = rows; s.upscaler = name; });
+            });
+
+        UiTheme.Header(x, ref y, cw, "Shadows");
+        Opt(x, ref y, cw, "Quality", "shadowLevel",
+            "The biggest frame-time cost: Off saved 14 ms facing a wall, 4 ms on an open view.",
+            new[] { "Full soft", "Half far", "Hard", "Off" }, RaymarchFeature.ShadowQualityLevel,
+            i => { RaymarchFeature.ShadowQualityLevel = i; Save("shadowLevel", s => s.shadowLevel = i); });
+        Opt(x, ref y, cw, "Edges", "softShadows", "Soft penumbra or hard edges.",
+            new[] { "Soft", "Hard" }, LightingConfig.Active.kSoft > 0f ? 0 : 1,
+            i => { Playground.SetSoftShadows(i == 0); Save("softShadows", s => s.softShadows = i == 0); });
+        Opt(x, ref y, cw, "Resolution", "shadowRes", RES_HINT,
+            new[] { "Full", "Half" }, RaymarchFeature.ShadowHalfRes ? 1 : 0,
+            i => { RaymarchFeature.ShadowHalfRes = i == 1; Save("shadowRes", s => s.shadowRes = i == 1 ? "half" : "full"); });
+        Opt(x, ref y, cw, "Sun cache", "sunCache",
+            "Sun shadows looked up from a cache: much cheaper at a low sun, near edges a bit harder. +15 MB GPU.",
+            new[] { "On", "Off" }, RaymarchFeature.SunCacheOn ? 0 : 1,
+            i => { RaymarchFeature.SetSunCacheLive(i == 0); Save("sunCache", s => s.sunCache = i == 0); });
+        Opt(x, ref y, cw, "Roof skip", "roofSkip", ROOF_HINT,
+            new[] { "On", "Off" }, RaymarchFeature.ShadowRoofSkip ? 0 : 1,
+            i => { RaymarchFeature.ShadowRoofSkip = i == 0; Save("roofSkip", s => s.roofSkip = i == 0); });
+
+        UiTheme.Header(x, ref y, cw, "Look");
+        Opt(x, ref y, cw, "Shade light", "skyFill",
+            "Shade lit by the open sky a face sees, plus (bounce) sunlit ground nearby. Off: shade under a roof goes near black.",
+            new[] { "Sky + bounce", "Sky", "Off" }, 2 - RaymarchFeature.ValidSkyFill(RaymarchFeature.SkyFill),
+            i => { int mode = 2 - i; RaymarchFeature.SkyFill = mode; Save("skyFill", s => s.skyFill = mode); });
+        Opt(x, ref y, cw, "Torch light", "torchFlood",
+            "Flood: light spreads round corners and fades over ~12 m. Point lights: small pools with hard shadows.",
+            new[] { "Flood", "Point lights" }, VoxelEngine.Rendering.TorchFloodPool.Enabled ? 0 : 1,
+            i => { VoxelEngine.Rendering.TorchFloodPool.SetEnabled(i == 0); Save("torchFlood", s => s.torchFlood = i == 0); });
+        Opt(x, ref y, cw, "Far shading", "farShade", "Sky light, distant slopes lit as slopes, haze with distance.",
+            new[] { "On", "Off" }, RaymarchFeature.FarShade ? 0 : 1,
+            i => { RaymarchFeature.FarShade = i == 0; Save("farShade", s => s.farShade = i == 0); });
+        Opt(x, ref y, cw, "See-through liquids", "seeThroughLiquids", "Water, honey, acid, sludge and oil show what is under them.",
+            new[] { "On", "Off" }, RaymarchFeature.SeeThroughLiquids ? 0 : 1,
+            i => { RaymarchFeature.SeeThroughLiquids = i == 0; Save("seeThroughLiquids", s => s.seeThroughLiquids = i == 0); });
+        Opt(x, ref y, cw, "Underwater view", "underwaterFog", "Eyes under a liquid: tinted fog. Off: black.",
+            new[] { "On", "Off" }, RaymarchFeature.UnderwaterView ? 0 : 1,
+            i => { RaymarchFeature.UnderwaterView = i == 0; Save("underwaterFog", s => s.underwaterFog = i == 0); });
+        Opt(x, ref y, cw, "LOD shells", "shells",
+            $"Detailed terrain past 128 m, far edits drawn. Applies at the next start (this run: {(Phase4Bootstrapper.ShellsOn ? "on" : "off")}).",
+            new[] { "On", "Off" }, _saved.shells ? 0 : 1,
+            i => Save("shells", s => s.shells = i == 0));
+
+        UiTheme.Header(x, ref y, cw, "Interface");
+        Opt(x, ref y, cw, "Dev overlay", "devOverlay", "Frame time, position and biome (Line); engine readouts (Full). F1 cycles it.",
+            new[] { "Off", "Line", "Full" }, PlaygroundHud.DevLevel,
+            i => { PlaygroundHud.DevLevel = i; Save("devOverlay", s => s.devOverlay = i); });
+        Opt(x, ref y, cw, "Minimap", "minimap", "F4 also flips it for this session.",
+            new[] { "On", "Off" }, Minimap.Visible ? 0 : 1,
+            i => { Minimap.Visible = i == 0; Save("minimap", s => s.minimap = i == 0); });
+
+        // The foot: the hovered row's explanation, else how saving works.
+        var foot = new Rect(x, r.yMax - 66f, cw, 56f);
+        UiTheme.Fill(new Rect(x, foot.y - 4f, cw, 1f), UiTheme.Line);
+        UiTheme.Label(foot, _hover != null ? $"<color={UiTheme.AccentTag}><b>{_hoverTitle}</b></color>   {_hover}"
+                          : "Hover a row for what it does. Choices are saved; command-line flags override them for one run.",
+                      UiTheme.Small, TextAnchor.UpperLeft, UiTheme.Dim, true);
+        GUI.matrix = prev;
+    }
+
+    private void Opt(float x, ref float y, float w, string title, string field, string hint, string[] choices, int current, Action<int> set)
+    {
+        var row = new Rect(x - 6f, y, w + 12f, 28f);
+        if (row.Contains(Event.current.mousePosition))
+        {
+            UiTheme.Fill(row, UiTheme.Control, 6f);
+            if (Event.current.type == EventType.Repaint) { _hover = hint; _hoverTitle = title; }
+        }
+        bool flag = _overridden.Contains(field) || (field == "upscaler" && _overridden.Contains("upscaler (preset path)"));
+        UiTheme.Label(new Rect(x, y, 300f, 28f), title + (flag ? $"  <color={UiTheme.AccentTag}>set by a flag</color>" : ""), UiTheme.Small);
+        const float bw = 100f;
+        float bx = x + w - choices.Length * (bw + 4f) + 4f;
+        for (int i = 0; i < choices.Length; i++)
+            if (UiTheme.Button(new Rect(bx + i * (bw + 4f), y + 2f, bw, 24f), choices[i], i == current) && i != current) set(i);
+        y += 29f;
     }
 
     /// One option: title, buttons, hint. Returns the clicked index, or -1.

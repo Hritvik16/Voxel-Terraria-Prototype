@@ -2477,3 +2477,12 @@ Tests: `PlaytestStationTests` (Slow: seeds 42 and 7, every kind found or reporte
 stands outside the site; ore seam has ore) + landing cases, `PlaytestYardTests` (exact voxels through the edit path, idempotent rebuild).
 Shots: `./run-play.sh EXTRA="-playtestdemo"` (menu, yard x3, arrival card, every station; `persistentDataPath/PlaytestDemo/`),
 memory OFF arm `EXTRA="-playtestdemo -playtestmemoff"`; sheet + viewer `python3 tools/playtest267-sheet.py Screenshots/267`.
+
+**Task 268 (owner 2026-11-26: "the UI is way too cluttered and not well presented"): decluttered play UI, first pass.** One style
+(`Assets/Game/UiTheme.cs`: Avenir Next / Helvetica at 13/16/22, one translucent panel, one amber accent, 8 px corners) used by the HUD,
+hotbar, bars, E, F2, F6, F7, minimap and dev map; one toast area (`UiToast.cs`). Default screen: crosshair, hotbar + held item, minimap
+(184 px, top right), bars only while not full / in use. F1 cycles off -> one line (fps, ms, position, biome) -> full (saved:
+`devOverlay` in PlaySettings.json; F6 "Dev overlay"). F2 is drawn from `Assets/CoreEngine/Gameplay/KeyTable.cs`; `KeyTableTests`
+fails when a play script reads a key with no row or a row's key is read nowhere (add the row with any new binding). Old UI:
+`-hudlegacy 1` (kept one release; rigs and capture runs always use it). Shots: `./run-play.sh EXTRA="-uidemo"` and
+`EXTRA="-uidemo -hudlegacy 1"` (16 states), then `python3 -I tools/ui268-sheet.py Screenshots/268` and `tools/ui268-questions.py`.
