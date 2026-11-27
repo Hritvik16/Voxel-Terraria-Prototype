@@ -2486,3 +2486,10 @@ hotbar, bars, E, F2, F6, F7, minimap and dev map; one toast area (`UiToast.cs`).
 fails when a play script reads a key with no row or a row's key is read nowhere (add the row with any new binding). Old UI:
 `-hudlegacy 1` (kept one release; rigs and capture runs always use it). Shots: `./run-play.sh EXTRA="-uidemo"` and
 `EXTRA="-uidemo -hudlegacy 1"` (16 states), then `python3 -I tools/ui268-sheet.py Screenshots/268` and `tools/ui268-questions.py`.
+
+**Task 269b (performance, owner Q-264 a, 2026-11-27): budget rebaseline with play's sun cache ON -- NOT rebaselined, PERF_BUDGET.json unchanged.**
+Three warm checks: two valid (`Logs/budget/2026-11-27_051547`, `_065617`), the third unusable (input in forest / jungle windows; the Mac went to
+battery during it). Two-run median vs baseline: forest_eye_16 p50 124.0 -> 83.9 ms, walk_near_16 32.1 -> 33.7 (within), jungle_eye_noon 60.1 -> 68.3
+(over its 5.3 ms tolerance; runs 61.4 / 75.2), torch 45.6 -> 47.5; refusals at walk_near 0 -> 0. Tables: `Screenshots/269b/median_*.txt`.
+Also fixed: `budget_compare.py` could not read the FULL line's flood state since task 262 appended `reusesub` (every day pose = PROBLEM,
+and `budget_median.py` would abort). `run-budget-check.sh` does not detect battery power: read the `power before/after` lines.

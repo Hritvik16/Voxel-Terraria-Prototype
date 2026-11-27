@@ -46,7 +46,7 @@ def parse_costsplit(path, arms):
             m = re.search(r'streaming pinned at the middle pose .*deficit (\d+)', line)
             if m:
                 cur['deficit'] = int(m.group(1))
-            m = re.match(r'^\s+\d+ full\s+pass \d+ .* flood (\S+)$', line)
+            m = re.match(r'^\s+\d+ full\s+pass \d+ .* flood (\S+)(?:\s+reusesub .*)?$', line)   # 262 appended reusesub
             if m:
                 cur['flood_full'].add(m.group(1))
             if '[mem]' in line:

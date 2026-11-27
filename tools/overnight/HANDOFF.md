@@ -1,67 +1,66 @@
 STOP_FOR_OWNER
-268 first pass is built and committed. Four look questions (pictures in `Screenshots/268/`, git-ignored); answer e.g. "A A A A":
-1. Accent colour: A amber (built), B sky blue, C green. `q1_accent.png` (B and C are mock-up recolours).
-2. Minimap: A small 184 px, top right, no text (built); B old size with the position line; or name another corner. `q2_minimap.png`
-3. Bars: A health/breath/stamina/dash only while not full or in use (built); B health always shown. `q3_bars.png`
-4. Session start: A "Click to look around" + a 3.5 s "F2 / F6 / F7" hint (built); B open the key list as before. `q4_start.png`
+269b: NOT rebaselined. With the sun cache ON, jungle_eye noon p50 is 60.1 -> 68.3 ms, over its tolerance (5.3). Your pre-written rule
+says stop. PERF_BUDGET.json and BUDGET_COUNT are unchanged. **Which one?**
+- **A (recommended):** accept the new baseline from the two valid checks anyway, with jungle noon's floor set to their spread (13.8 ms).
+  The big gains get locked in. Against: it also accepts a jungle number that may be a real +8 ms.
+- **B:** find the jungle cause first: one performance task on that pose, cache ON vs OFF in one launch, repeated. Old baseline stays.
+- **C:** run three fresh checks on an idle, plugged-in Mac (~6 h) and apply the same rule again.
+Note for A: `budget_median.py --rebaseline` writes it (run command below); it accepts a SKIPWARM note but no input or owner pause.
 
-# 268 UI declutter: DONE (first pass), waiting on the look answers above
+# 269b perf budget rebaseline, sun cache ON: measured, not accepted
 
-## Layout rules followed
-- Default play screen = player info only: crosshair, hotbar + held item, minimap in one corner; a bar only while not full / in use; a
-  mode hint only while that mode is on. Perf strip, upscaler line, debug text and coordinates are dev overlay.
-- F1: off (default) -> one line (fps, ms, position, biome) -> full overlay.
-- One font, 3 sizes (13/16/22 at 1080p, floor 0.85x so 720p stays readable), one translucent panel, one accent, 8 px radius,
-  one shared helper (`UiTheme`). Menus: grouped headers, short labels, choices right-aligned, hover + selection highlight.
-- F2 is generated from `KeyTable`. All transient messages go to one toast area (top centre) and fade.
+## Old -> new (median of 2 valid warm checks; newest baseline 2026-11-22 -> 2026-11-27)
+| pose | p50 ms | p95 ms | frames > 33 ms % | p50 runs | verdict |
+|---|---|---|---|---|---|
+| forest_eye 16 deg | 124.0 -> 83.9 | 208.8 -> 119.7 | 100 -> 99.7 | 90.1 / 77.7 | faster |
+| walk_near 16 deg | 32.1 -> 33.7 | 85.2 -> 65.5 | 48.6 -> 52.6 | 36.4 / 31.0 | within (+1.6, tol 5.0) |
+| **jungle_eye noon** | **60.1 -> 68.3** | 98.8 -> 96.9 | 79.1 -> 94.2 | 61.4 / 75.2 | **SLOWER (+8.2, tol 5.3)** |
+| torch_camp night | 45.6 -> 47.5 | 78.1 -> 78.2 | 74.2 -> 81.2 | 47.9 / 47.0 | within (+1.9) |
+| walk_near noon (control) | 31.1 -> 34.7 | 69.4 -> 62.1 | 47.2 -> 56.9 | 34.8 / 34.6 | info (+3.6) |
+| forest_eye noon (control) | 84.2 -> 78.5 | 134.4 -> 112.6 | 100 -> 98.1 | 84.1 / 72.9 | info (-5.7) |
+
+Sun step (ms): forest 57.8 -> 15.4, walk 10.7 -> 7.8, jungle 16.2 -> 14.0. Torch flood at night 7.4 -> 9.1 (WARN, tol 3.0).
+
+| memory | old -> new | runs |
+|---|---|---|
+| process peak MB (hard 3,000) | 2553.9 -> 2601.6 (tol 141) | 2585.8 / 2617.4 |
+| GPU refusals at walk_near (hard 0) | 0 -> 0 | 0 / 0 |
+| GPU refusals, max (jungle) | 4,073 -> 4,135 (tol 668) | 4,853 / 3,417 |
+| GPU body pool peak | 254,400 -> 254,400 (full) | |
+| CPU pool peak / valve | 496,310 -> 493,848 / 484,500 -> 484,500 | |
+
+## Reading of the jungle number
+- The two runs differ by 13.8 ms with the same build, more than the +8.2 shift. Earlier launches of this pose also spread
+  (61.2 / 75.5 / 79.9, tasks 255/258). So +8.2 is not shown to be real, and not shown to be noise.
+- It is not attributed to the sun cache: the check has no cache OFF arm there, its sun step went down 2.2, and the rise is in
+  "rest" (43.2 -> 59.0). Task 264's same-launch A/B had jungle noon faster with the cache (72.4 -> 66.0). Code from 262-268 is also
+  in the new build. Cause unknown.
+- Single-run flags: run 1 BUDGET FAIL on refusals (+780, tol 668); run 2 FAIL on jungle p50/p95 and torch flood.
+
+## Runs (warm steady state; run 1 warm-up in `Logs/budget/2026-11-27_051547/warmup.out`; runs 2, 3 followed back to back)
+- Run 1 `Logs/budget/2026-11-27_051547` (05:15-06:56), run 2 `_065617` (06:56-09:13; forest first launch had input, rerun clean;
+  only note SKIPWARM). Both on AC power.
+- Run 3 `_091348` (09:13-12:13): UNUSABLE, input in forest and jungle even on rerun, and the Mac went to battery. Not in the median.
+- Median tables: `Screenshots/269b/median_2clean_runs.txt` (used), `median_3runs_NOT_CLEAN.txt` (reference only).
+- A command (from repo root): `python3 -I tools/overnight/budget_median.py --run Logs/budget/2026-11-27_051547 --run
+  Logs/budget/2026-11-27_065617 --rebaseline "<owner, date>" --count-file tools/overnight/BUDGET_COUNT`
 
 ## What changed
-`Assets/Game/`: new UiTheme, UiToast, Playground.Hud, Playground.UiDemo; edited Playground, PlaygroundHud, PlaygroundFlyCamera,
-SettingsMenu, PlaytestMenu, Minimap, DevMap. `KeyTable.cs` + `KeyTableTests.cs`; PlaySettings `devOverlay` (+ test). run-play.sh KEYS,
-TASKS.md, `tools/ui268-{sheet,questions}.py`. `-hudlegacy 1` = old UI; rigs/captures always legacy. No engine/generator/format change.
-
-## Element table (element | before | now | who)
-| element | before | now | for |
-|---|---|---|---|
-| crosshair + grapple ring | always | unchanged | player |
-| hotbar + held item | always, with LMB-DIG / RMB-PLACE boxes | slots + one caption line | player |
-| health bar | always | only when hurt | player |
-| breath / stamina / dash bars, mode hint | bars + long hint line | only while not full / in use | player |
-| minimap | large, "600 m alt [F4]" line | 184 px, N only | player |
-| title + status panel, mouse-capture text | always | "Click to look around" chip; news as toasts | player |
-| key list | open at session start | F2 (3.5 s hint at start) | player |
-| preset / shadows / upscale / fps strip | always | F1 | dev |
-| player / buoyancy / edits / fluid panel | always | F1 full | dev |
-| perf detail panel | F1 | F1 full | dev |
-| F6, E, F7, F2, O | own styles, long help text | shared style; F6 help on hover | both |
-
-## Evidence
-- Fast suite before PASS 1145 FAIL 0 SKIP 24, after PASS 1147 FAIL 0 SKIP 24 (+2 KeyTableTests; PlaySettingsTests green).
-  Logs `Logs/overnight/268/fast_{before,after}.out`.
-- 16 states x 2 arms (`player_{new,legacy}.log`), looked at on the sheet + full size. Before -> after per state: start (help wall ->
-  click chip), playing/dig (3 panels -> hotbar, one toast), F1 line/full (new levels), F6/E/F7/F2 (shared style, grouped), climbing
-  (stamina + short hint), under water (breath + hint), low health (health bar only), 720p (readable, panels fit), O (restyled).
-- Not exercised by hand: mouse clicks and hover in the new F6 / E / F7 (stills only). Playtest them with `PLAYTEST=1 ./run-play.sh`.
-- Seen, left alone: at 720p the hotbar shows dimly behind the F6 panel; one long line wraps in F1 full.
-
-## Memory (rule 11), process peak / GPU refusals / CPU pool peak, new vs `-hudlegacy 1`
-- Same build (`mem_new2.log` / `mem_legacy2.log`): 2501.3 vs 2464.4 MB (+37, within +50); refused 366 vs 317; CPU 492,011 vs 491,237.
-- First pair (`player_new/legacy.log`, legacy from an earlier build): 2555.4 vs 2490.5 MB (+65, OVER +50); refused 279 vs 251;
-  CPU 490,432 vs 491,917. GPU body pool full (254,4xx) in all four.
-- Mean of the two pairs: +51 MB, at the budget line. The peak is already set during world load, before any state is opened, and the
-  same arm differs by up to 54 MB between launches; the UI allocates a 1x1 texture, one OS dynamic font and a few styles. My reading
-  is launch noise, not proven. Valve eviction counts not read.
-- Rules 12/14: IMGUI only, no GPU pass or content added; takes from no tier A slice (est.). Not HEAVY.
+- `tools/overnight/budget_compare.py`: it could not read the FULL line's flood state since task 262 appended `reusesub` (every day pose
+  = PROBLEM). Fixed; run 1's table in its own `check.txt` still shows the old PROBLEM lines, the median re-parses the logs.
+- `TASKS.md` paragraph; median tables; this file. Commit: "269b: ..." (see git log).
+- Fast suite after the runs: PASS 1147 FAIL 0 SKIP 24 (`Logs/overnight/269b/fast.out`). Driver `Logs/overnight/269b/drive.sh`.
+- No product code, drawing or content change (rules 11-14: nothing added). An earlier session ran the checks and ended before the
+  commit and handoff; this one verified the numbers from the logs and did not re-run them.
 
 ## Left / next
-- Apply the four answers. `-hudlegacy` and the legacy drawing can be deleted one release later.
-- Not committed (not this task's): `Playground.unity` id churn, `Logs/TerrainGen/*`, `Screenshots/180b/cost180b.txt`, queue-file moves.
+- Your A / B / C. 270 and 271 do not require this task.
+- `run-budget-check.sh` does not detect battery power; check the `power before/after` lines.
+- The 268 look questions (accent, minimap, bars, session start; `Screenshots/268/q1..q4`) are still waiting.
 
 ## For the doc
-- Default screen: 7 debug/help blocks -> 0 (crosshair, hotbar, minimap); tests 1145 -> 1147, 0 fail.
-- Memory new vs legacy: +37 MB same build, +65 MB first pair (`Logs/overnight/268/*.log`).
-- Element table and the four questions: above.
-- `Screenshots/268/ui268_before_after.png` -- 16 rows, left BEFORE, right AFTER; compare clutter on "playing" and the menu styling on
-  F6 / E / F7. Full size with flip: `Screenshots/268/viewer.html` (left/right state, space before/after, Z zoom).
-- `Screenshots/268/q1_accent.png` .. `q4_start.png` -- one per question; look at the highlighted buttons (q1), the top-right corner
-  (q2), the strip above the hotbar (q3), the centre of the screen (q4).
+- Verdict: not rebaselined, one pose over tolerance (jungle noon 60.1 -> 68.3 ms; runs 61.4 / 75.2).
+- Forest at 16 deg: p50 124.0 -> 83.9 ms, p95 208.8 -> 119.7, sun step 57.8 -> 15.4.
+- walk_near 32.1 -> 33.7 ms p50 (target 33.3), p95 85.2 -> 65.5; refusals there 0 -> 0.
+- Process peak 2553.9 -> 2601.6 MB (limit 3,000). Source: `Screenshots/269b/median_2clean_runs.txt`.
+- No image: a timing task, nothing visible changed.
