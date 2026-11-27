@@ -1,54 +1,67 @@
-# 267 playtest hub: DONE. F7 Playtest menu (+ F6 button): 14 go-to stations from world data, test yard, toggles; `PLAYTEST=1 ./run-play.sh`.
+STOP_FOR_OWNER
+268 first pass is built and committed. Four look questions (pictures in `Screenshots/268/`, git-ignored); answer e.g. "A A A A":
+1. Accent colour: A amber (built), B sky blue, C green. `q1_accent.png` (B and C are mock-up recolours).
+2. Minimap: A small 184 px, top right, no text (built); B old size with the position line; or name another corner. `q2_minimap.png`
+3. Bars: A health/breath/stamina/dash only while not full or in use (built); B health always shown. `q3_bars.png`
+4. Session start: A "Click to look around" + a 3.5 s "F2 / F6 / F7" hint (built); B open the key list as before. `q4_start.png`
 
-## What changed (commits 28bb491, 2d048b4, 53d6e73, 570cf4e on engine-phase)
-- `Assets/CoreEngine/Gameplay/PlaytestStations.cs`: nearest instance per kind from the map / record sites / tree plane / stamps / fluid
-  pockets / ore cells (no coordinates), stand on a dry exact column on the sun side, `TryLand` (task 32d rule + within 2 m of map ground).
-  Resume fix: towns/villages are now viewed from just OUTSIDE the site edge (the first town still faced a house wall at arm's length).
-- `PlaytestYard.cs`: 16 x 12 m pad beside the start (pool, lava | water tray with sand + snow, 6 m wall + 2 torches, 12 m pillar, sand
-  pile, 8 dig cubes loam -> bedrock), written through EditService, idempotent rebuild. Resume fix: the slab under the 0.2 m floor is
-  fill-only (writes air/fluid, leaves solid ground): 855,677 -> 228,354 voxels written.
-- `PlaytestMenu.cs`, `Playground.Playtest.cs`, `Playground.PlaytestDemo.cs`; hooks in Playground/Vitals/FlyCamera/SettingsMenu; run-play.sh
-  `PLAYTEST=1` + KEYS F7 line; TASKS.md paragraph; `tools/playtest267-sheet.py`. Sun cache row uses `SetSunCacheLive` (269's note).
-- Only play-settings runs add the menu; rigs / capture runs never build the yard (identity gates untouched). No generator / frozen API change.
+# 268 UI declutter: DONE (first pass), waiting on the look answers above
+
+## Layout rules followed
+- Default play screen = player info only: crosshair, hotbar + held item, minimap in one corner; a bar only while not full / in use; a
+  mode hint only while that mode is on. Perf strip, upscaler line, debug text and coordinates are dev overlay.
+- F1: off (default) -> one line (fps, ms, position, biome) -> full overlay.
+- One font, 3 sizes (13/16/22 at 1080p, floor 0.85x so 720p stays readable), one translucent panel, one accent, 8 px radius,
+  one shared helper (`UiTheme`). Menus: grouped headers, short labels, choices right-aligned, hover + selection highlight.
+- F2 is generated from `KeyTable`. All transient messages go to one toast area (top centre) and fade.
+
+## What changed
+`Assets/Game/`: new UiTheme, UiToast, Playground.Hud, Playground.UiDemo; edited Playground, PlaygroundHud, PlaygroundFlyCamera,
+SettingsMenu, PlaytestMenu, Minimap, DevMap. `KeyTable.cs` + `KeyTableTests.cs`; PlaySettings `devOverlay` (+ test). run-play.sh KEYS,
+TASKS.md, `tools/ui268-{sheet,questions}.py`. `-hudlegacy 1` = old UI; rigs/captures always legacy. No engine/generator/format change.
+
+## Element table (element | before | now | who)
+| element | before | now | for |
+|---|---|---|---|
+| crosshair + grapple ring | always | unchanged | player |
+| hotbar + held item | always, with LMB-DIG / RMB-PLACE boxes | slots + one caption line | player |
+| health bar | always | only when hurt | player |
+| breath / stamina / dash bars, mode hint | bars + long hint line | only while not full / in use | player |
+| minimap | large, "600 m alt [F4]" line | 184 px, N only | player |
+| title + status panel, mouse-capture text | always | "Click to look around" chip; news as toasts | player |
+| key list | open at session start | F2 (3.5 s hint at start) | player |
+| preset / shadows / upscale / fps strip | always | F1 | dev |
+| player / buoyancy / edits / fluid panel | always | F1 full | dev |
+| perf detail panel | F1 | F1 full | dev |
+| F6, E, F7, F2, O | own styles, long help text | shared style; F6 help on hover | both |
 
 ## Evidence
-- Fast suite before PASS 1145 FAIL 0 SKIP 24 (`Logs/overnight/267/fast_before.out`), after the same (`fast_after.out`).
-- Own tests (SUITE=all filter, `own3.out`): seeds 42 and 7 each 14/14 kinds found, every stand = column top, dry, lands with body room,
-  town/village stands outside every site, ore seam has ore; yard: exact voxels via the edit path, rebuild writes 0, a dug hole refills.
-- Launch `BUILD=1 ./run-play.sh EXTRA="-playtestdemo"` (`Logs/overnight/267/player_on3.log`): all 14 stations landed, 0 "NOT landed".
-- Not shot: the `PLAYTEST=1` start itself (it is YardGo(Front) + Open, the same calls the demo shoots). Seed 7 is proven by tests, not stills.
+- Fast suite before PASS 1145 FAIL 0 SKIP 24, after PASS 1147 FAIL 0 SKIP 24 (+2 KeyTableTests; PlaySettingsTests green).
+  Logs `Logs/overnight/268/fast_{before,after}.out`.
+- 16 states x 2 arms (`player_{new,legacy}.log`), looked at on the sheet + full size. Before -> after per state: start (help wall ->
+  click chip), playing/dig (3 panels -> hotbar, one toast), F1 line/full (new levels), F6/E/F7/F2 (shared style, grouped), climbing
+  (stamina + short hint), under water (breath + hint), low health (health bar only), 720p (readable, panels fit), O (restyled).
+- Not exercised by hand: mouse clicks and hover in the new F6 / E / F7 (stills only). Playtest them with `PLAYTEST=1 ./run-play.sh`.
+- Seen, left alone: at 720p the hotbar shows dimly behind the F6 panel; one long line wraps in F1 full.
 
-## Feature table (feature | before | now)
-- walk/jump/double jump/glide | keys, find a summit | GO TO Summit (glide off) + card | climb | find a cliff | GO TO Cliff, yard 6 m wall
-- grapple | find a roof/wall | yard 12 m pillar, Town | swim/dive | find water | yard pool, Lake shore, Sea shore, River ford
-- dig/place, tool tiers, cube sizes | Survival keys | yard dig cubes (one per pick tier), Give all (emberstone pick + every block)
-- creative brushes, vents/fluids/sand, bomb/chaos/shoot | F6 Creative + keys | PLAYER Creative row; yard tray / sand pile; keys on the card
-- reactions | pour by hand | yard lava | water tray (sand, snow in the lava) | ores | dig blind | GO TO Ore seam (cliff vein)
-- rivers / see-through liquids / waterfalls | fly around | GO TO River ford, Waterfall / drop, Lake shore | trees | GO TO Forest
-- towns / villages | dev map + fly | GO TO Town, Village | caves | unknown | GO TO Cave mouth | odd fluids | unknown | Lava / Oil-honey-acid / Quicksand
-- torches + torch flood at night | place + L | yard "Torches at night"; FEATURES Torch light flood/point | clock | N/M/L/P | CLOCK row
-- far band C, sun cache F6, shells F6 (boot) | keys/F6 | FEATURES live rows (shells shown as boot-time) | god mode / fly | none / Tab | PLAYER row
-- dev map (O), dash/slide/wall run/jump: keys only (help F2 / card text); not findable yet: none (all 14 kinds exist on seeds 42 and 7)
-
-## Memory (rule 11), seed 42, STEP 14 line 90 s after the start pose (yard built in ON)
-- process peak: ON 2,610.4 MB vs OFF 2,609.9 / 2,630.5 MB (two OFF launches) -> about 0, budget +50 met. Process now: 2,366 vs 2,280 / 2,292.
-- GPU body pool peak 254,400 (full) in all; refused ON 350 vs OFF 437 / 605 -> not up. CPU pool peak 492,034 vs 492,179 / 490,674.
-- Before the fill-only fix (`player_on2.log`): 855,677 voxels, peak 2,688.9 MB (one launch; spread is 141 MB, but the 3.7x write cut is real).
-- Logs: `player_on3.log` / `player_off2.log` / `player_off3.log` in `Logs/overnight/267/`.
-- Rules 12/14: no GPU pass added or changed (IMGUI panel only while open); content = 228k yard voxels, only when the yard is asked for.
-  Slice: dev tooling, takes from no tier A slice. Not HEAVY.
+## Memory (rule 11), process peak / GPU refusals / CPU pool peak, new vs `-hudlegacy 1`
+- Same build (`mem_new2.log` / `mem_legacy2.log`): 2501.3 vs 2464.4 MB (+37, within +50); refused 366 vs 317; CPU 492,011 vs 491,237.
+- First pair (`player_new/legacy.log`, legacy from an earlier build): 2555.4 vs 2490.5 MB (+65, OVER +50); refused 279 vs 251;
+  CPU 490,432 vs 491,917. GPU body pool full (254,4xx) in all four.
+- Mean of the two pairs: +51 MB, at the budget line. The peak is already set during world load, before any state is opened, and the
+  same arm differs by up to 54 MB between launches; the UI allocates a 1x1 texture, one OS dynamic font and a few styles. My reading
+  is launch noise, not proven. Valve eviction counts not read.
+- Rules 12/14: IMGUI only, no GPU pass or content added; takes from no tier A slice (est.). Not HEAVY.
 
 ## Left / next
-- Lava pond still (`st_11_LavaPond.png`) was taken 10 s after a 23 s stream wait 1.9 km out: coarse far terrain behind the lava strip.
-- `Assets/Scenes/Playground.unity` shows id-only churn from the scene builder: NOT committed (not this task's).
-- `tools/overnight/blocked/267-playtest-hub.patch` is applied and committed; the supervisor can delete it. Old stills: `Screenshots/267_old`, `267_run2`.
+- Apply the four answers. `-hudlegacy` and the legacy drawing can be deleted one release later.
+- Not committed (not this task's): `Playground.unity` id churn, `Logs/TerrainGen/*`, `Screenshots/180b/cost180b.txt`, queue-file moves.
 
 ## For the doc
-- Stations: 14 / 14 kinds found on seed 42 AND seed 7 (tests), 14 / 14 landed in play (`Logs/overnight/267/player_on3.log`).
-- Yard: 855,677 -> 228,354 voxels written (fill-only slab), built in 202 ms, rebuild of an untouched yard writes 0.
-- Memory ON vs OFF: peak 2,610 vs 2,610 / 2,631 MB; GPU refusals 350 vs 437 / 605; CPU pool peak 492,034 vs 492,179 / 490,674.
-- `Screenshots/267/playtest267_sheet.png` -- contact sheet: row 1 the menu, yard front / above / midnight torches; then the arrival card
-  and every station (town and village from outside, forest with the yard in the distance, ford, waterfall, lake, sea, summit, cliff,
-  cave mouth, ore seam over water, lava, oil pond, quicksand). Full size: `Screenshots/267/viewer.html` (left/right, Z zoom).
-- `Screenshots/267/menu.png` -- the Playtest panel: GO TO rows with distances, TEST YARD, PLAYER (God mode ON lit), CLOCK, FEATURES.
-- `Screenshots/267/yard_above.png` -- the yard from above: dig-cube row (left), lava | water tray and pool (right), sand pile (front).
+- Default screen: 7 debug/help blocks -> 0 (crosshair, hotbar, minimap); tests 1145 -> 1147, 0 fail.
+- Memory new vs legacy: +37 MB same build, +65 MB first pair (`Logs/overnight/268/*.log`).
+- Element table and the four questions: above.
+- `Screenshots/268/ui268_before_after.png` -- 16 rows, left BEFORE, right AFTER; compare clutter on "playing" and the menu styling on
+  F6 / E / F7. Full size with flip: `Screenshots/268/viewer.html` (left/right state, space before/after, Z zoom).
+- `Screenshots/268/q1_accent.png` .. `q4_start.png` -- one per question; look at the highlighted buttons (q1), the top-right corner
+  (q2), the strip above the hotbar (q3), the centre of the screen (q4).
