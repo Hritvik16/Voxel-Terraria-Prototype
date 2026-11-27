@@ -6,6 +6,8 @@
 #   KEEP=1 ./run-play.sh     keep your edits, Survival inventory (player.json) and where you stood (player_pose.json) from
 #                            the last session (default: fresh world at the play start, the best easy area, task 93c1;
 #                            v3 and v4 share one delta folder, so edits would cross over)
+#   PLAYTEST=1 ./run-play.sh  start at the TEST YARD beside the start with the Playtest menu (F7) open once (task 267;
+#                            -playtest); F7 in any play session opens it: go-to stations, the yard, god mode, clock
 #   SHOT=60 ./run-play.sh    one screenshot 60 s after startup (-playshot; path printed at exit)
 #                            (EXTRA="-playshotquit" quits after it; EXTRA="-worldseed 7" another tg2 island, own folder)
 #   EXTRA="-upscaler fsr1 -renderrows 540" ...   extra player flags (e.g. -detailspeed 1)
@@ -100,6 +102,8 @@ keys (Playground.cs RegisterDefaultToys, PlaygroundFlyCamera, PlaygroundHud, Min
   F4 TAA on/off, preset path only (also hides/shows the minimap -- both listen to F4)
   F5 voxel detail radius at speed on/off
   F6 SETTINGS menu: game mode + graphics (saved; Esc or F6 closes)
+  F7 PLAYTEST menu: go to any feature (town, forest, river ford, waterfall, lake, sea, summit, cliff, cave, ore,
+                lava / odd / quicksand ponds), the test yard, god mode, give all, clock, live switches (task 267)
   C far band on/off   I far band view (beauty -> bands -> far step heat)
   O dev map (whole island + underground slice; Esc/O closes)
   N golden hour  M noon  L midnight  P pause clock  , / . scrub time
@@ -109,6 +113,7 @@ KEYS
 
 DELTA="-cleardeltas"; [ "${KEEP:-0}" = "1" ] && DELTA="-keepdeltas"
 SHOTARG=""; [ -n "${SHOT:-}" ] && SHOTARG="-playshot $SHOT"
+[ "${PLAYTEST:-0}" = "1" ] && SHOTARG="$SHOTARG -playtest"
 # Task 145b: the world flags live in tools/play-flags.sh (shared with run-tg2world.sh MODE=playwalk). The
 # PLAY_SETTINGS_FLAGS there are NOT passed here: this run reads PlaySettings.json, and flags would override it.
 source tools/play-flags.sh

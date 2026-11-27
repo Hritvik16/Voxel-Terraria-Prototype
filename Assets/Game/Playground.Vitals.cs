@@ -30,7 +30,7 @@ public partial class Playground
     /// Off with -vitals 0 and in the older demos (their shots stay as they were). Set in Start.
     private bool _vitalsAllowed = true;
 
-    private bool VitalsOn => _vitalsAllowed && _moveAbilities && SurvivalMode && _player != null && _player.Motor != null;
+    private bool VitalsOn => _vitalsAllowed && _moveAbilities && SurvivalMode && !GodMode && _player != null && _player.Motor != null;   // task 267: god mode
     private bool VitalsDead => _vitals != null && _vitals.Dead;
 
     /// After the motor step and buoyancy (DriveWalk): what the body touches

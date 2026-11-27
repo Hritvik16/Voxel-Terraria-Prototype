@@ -142,13 +142,16 @@ public class SettingsMenu : MonoBehaviour
     void Update()
     {
         if (DevMap.IsOpen) { IsOpen = false; return; }
-        if (Input.GetKeyDown(ToggleKey)) IsOpen = !IsOpen;
+        if (Input.GetKeyDown(ToggleKey)) { IsOpen = !IsOpen; if (IsOpen) PlaytestMenu.Close(); }   // task 267: one menu at a time
         else if (IsOpen && Input.GetKeyDown(KeyCode.Escape)) IsOpen = false;
         // PlaygroundFlyCamera releases the mouse while open, and Playground
         // stops digging / walking / the other keys (as for the dev map).
     }
 
     void OnDisable() => IsOpen = false;
+
+    /// The Playtest menu (task 267) closes this one when it opens.
+    public static void Close() => IsOpen = false;
 
     // =====================================================================
     // The panel
@@ -171,7 +174,10 @@ public class SettingsMenu : MonoBehaviour
         Fill(new Rect(r.x, r.yMax - 1f, w, 1f), new Color(1f, 1f, 1f, 0.25f));
 
         float x = r.x + 20f, y = r.y + 14f;
-        GUI.Label(new Rect(x, y, w - 40f, 26f), "<b>SETTINGS</b>   <color=#9fb6c9>F6 or Esc closes -- every option applies now, except LOD shells (next start)</color>", _title);
+        GUI.Label(new Rect(x, y, w - 250f, 26f), "<b>SETTINGS</b>   <color=#9fb6c9>F6 / Esc closes; all live but LOD shells</color>", _title);
+        // Task 267: the Playtest menu (F7) -- stations, test yard, god mode, clock.
+        if (GetComponent<PlaytestMenu>() != null && GUI.Button(new Rect(r.xMax - 230f, y - 2f, 210f, 28f), "<b>Playtest menu (F7)</b>", _button))
+        { IsOpen = false; PlaytestMenu.Open(); }
         y += 30f;
 
         // 0. Game mode (task 64, gameplay step 1). Not a graphics cost.

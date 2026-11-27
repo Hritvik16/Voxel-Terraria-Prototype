@@ -77,7 +77,7 @@ public class PlaygroundFlyCamera : MonoBehaviour
         // The settings menu (F6, task 58) needs the cursor for its buttons:
         // release it, and neither look nor move while it is open. Survival's
         // inventory panel (E, task 64) is clicked the same way.
-        if (SettingsMenu.IsOpen || Playground.InventoryOpen)
+        if (SettingsMenu.IsOpen || PlaytestMenu.IsOpen || Playground.InventoryOpen)
         {
             if (_captured) { _captured = false; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             return;

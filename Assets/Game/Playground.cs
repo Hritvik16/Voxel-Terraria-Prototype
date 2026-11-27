@@ -390,6 +390,8 @@ public partial class Playground : MonoBehaviour
         {
             if (GetComponent<SettingsMenu>() == null) gameObject.AddComponent<SettingsMenu>();
             SettingsMenu.LoadAndApply();
+            // The Playtest menu (task 267, F7): stations, test yard, toggles. Play-settings runs only.
+            (GetComponent<PlaytestMenu>() ?? gameObject.AddComponent<PlaytestMenu>()).Bind(this);
         }
         // -seethrough 0|1 (task 75) outside play (capture runs, -fluidprobe): OFF unless asked.
         else if (TryArgFloat("-seethrough", out float seeArg)) RaymarchFeature.SeeThroughLiquids = seeArg >= 1f;
@@ -552,6 +554,10 @@ public partial class Playground : MonoBehaviour
         // start also go to noon with a level camera (the arena's 18 deg
         // look-down under the start-up light was dim). The F key does not.
         if (Phase4Bootstrapper.IsTg2World && !IsCaptureRun()) StartCoroutine(SettleStartPose(HasArg("-startview")));
+        // -playtest (task 267, PLAYTEST=1 ./run-play.sh): start at the test yard with the Playtest menu open once.
+        // -playtestdemo: the task's screenshots (menu, every station, the yard), then quit.
+        if (Phase4Bootstrapper.IsTg2World && IsPlaySettingsRun() && HasArg("-playtestdemo")) StartCoroutine(PlaytestDemo());
+        else if (Phase4Bootstrapper.IsTg2World && IsPlaySettingsRun() && HasArg("-playtest")) StartCoroutine(PlaytestStart());
         // -survivaldemo (task 64): the step-1 screenshots, through the real dig/place paths, then quit.
         if (!IsCaptureRun() && HasArg("-survivaldemo")) StartCoroutine(SurvivalDemo());
         // -strokedemo (task 93a1): BLD1's drag-line screenshots, then quit.
@@ -1524,7 +1530,7 @@ public partial class Playground : MonoBehaviour
         {
             if (Input.GetKeyDown(KeyCode.O) || Input.GetKeyDown(KeyCode.Escape)) DevMap.Toggle();
         }
-        else if (SettingsMenu.IsOpen)
+        else if (SettingsMenu.IsOpen || PlaytestMenu.IsOpen)
         {
             // THE SETTINGS MENU (F6) OWNS THE MOUSE AND KEYS WHILE OPEN, like the
             // dev map: its buttons must not dig, and its keys must not walk.
@@ -1551,6 +1557,7 @@ public partial class Playground : MonoBehaviour
         }
         TickDeath(dt);
         TickInventorySave(dt);
+        TickPlaytest();
 
         StepChaosBurst();
 
@@ -2435,8 +2442,8 @@ public partial class Playground : MonoBehaviour
         DrawMoveHud(vw, vh);
         DrawVitalsHud(vw, vh);
         if (!_demoHideState) DrawStatePanel(vh);
-        if (SurvivalMode && InventoryOpen && !SettingsMenu.IsOpen) DrawInventoryPanel(vw, vh);
-        else if (_showHelp && !SettingsMenu.IsOpen) DrawHelp(vw, vh);   // the menu (F6) sits where help does
+        if (SurvivalMode && InventoryOpen && !SettingsMenu.IsOpen && !PlaytestMenu.IsOpen) DrawInventoryPanel(vw, vh);
+        else if (_showHelp && !SettingsMenu.IsOpen && !PlaytestMenu.IsOpen) DrawHelp(vw, vh);   // the menu (F6) sits where help does
 
         GUI.matrix = prev;
     }
