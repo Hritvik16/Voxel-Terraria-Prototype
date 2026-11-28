@@ -2504,3 +2504,18 @@ mean |dL| and % px > 24 (960x540 grid, task 05's), d2 = |L(t) - 2L(t-1) + L(t-2)
 proposal pictures `tools/shimmer270_proposals.py`. Result (`Screenshots/270/shimmer270.txt`, HANDOFF 270): still play 0.17-0.52 mean |dL|
 (below the TAA floor 0.73-3.18 of task 06), shares removed: zero jitter 65 %, sky fill off 33 %, shells/far 8 %, everything else ~0; dyn rows never
 changed while still (pinned 432). Walk: no switch helps (native +48 %). Clock: moving whole-voxel shadow edges. No product change.
+
+**Task 271 -- towns + roads PLAN and a map-render PROTOTYPE (owner Q-T1..Q-T4 (a), 2026-11-26; STOP_FOR_OWNER on look questions).**
+Test-side only: NO generator file changed, nothing in the world, no flag yet. `Assets/TerrainGen/Tests/RoadPlanTests.cs` holds `RoadPlan`
+(what step 1 moves to `Assets/TerrainGen/Roads.cs` behind `-roads 1`): the path network from the records -- every route centre line as nodes, a
+later route's node within SNAP 30 m of an earlier route's node IS that node (hysteresis 60 m, no chords), route ends in one easy area linked by a
+search, a SPUR per settlement (Dijkstra on the 8 m map, the routes' cell cost, Climb / Sheer x5, no diagonal past a harder cell's corner, smoothing
+never onto a harder cell), dangling ends pruned (a path runs only between settlements); in a town / frontier / village disc the path becomes a
+square (24 / 20 / 12 m) + axis-aligned streets (main through street toward the entry nearest the route join, towns + 1 side street, 5 / 4 m; an
+arm no path enters ends 4 m past its last building or lane join) + 3 m lanes to the other entries; buildings = the same programs in the free
+frontage slot nearest the centre (door to the street, 3 m gaps, the hall on the square opposite the side street), else 190's ring rule; route
+corridor cells no longer refuse a slot inside a disc; cairns at junctions (route x route / spur turn-off kept apart), signposts 3 m outside each
+entry. Tests: `Spur_Adversarial_RidgeGap_RiverFord` (fast: coast-to-coast Climb ridge with a 5-cell gap + a river: the spur goes through the gap
+with one ford; negative control without the gap climbs), `Prototype_Seeds42And7_Maps_TownViews` (Slow: table + building rules + pictures).
+Table `Screenshots/271/table271.txt` (copy of `Logs/TerrainGen/roads271/table.txt`), marks `marks_<seed>.txt`; pictures
+`Screenshots/271/island_<seed>_off|on.png`, `town_<seed>_off|on.png`, `village_42_off|on.png`, side-by-side `pair_*.png`. Result: HANDOFF 271.
