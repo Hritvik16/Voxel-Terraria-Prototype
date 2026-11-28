@@ -560,6 +560,8 @@ public partial class Playground : MonoBehaviour
         if (Phase4Bootstrapper.IsTg2World && !IsCaptureRun()) StartCoroutine(SettleStartPose(HasArg("-startview")));
         // -uidemo (task 268): every UI state's screenshot, then quit; the same states with -hudlegacy 1 = before.
         if (Phase4Bootstrapper.IsTg2World && IsPlaySettingsRun() && HasArg("-uidemo")) StartCoroutine(UiDemo());
+        // -shimmerdemo (task 270): image-stability bursts per pose / sun / switch, then quit (capture-only).
+        if (Phase4Bootstrapper.IsTg2World && IsPlaySettingsRun() && HasArg("-shimmerdemo")) StartCoroutine(ShimmerDemo());
         // -playtest (task 267, PLAYTEST=1 ./run-play.sh): start at the test yard with the Playtest menu open once.
         // -playtestdemo: the task's screenshots (menu, every station, the yard), then quit.
         if (Phase4Bootstrapper.IsTg2World && IsPlaySettingsRun() && HasArg("-playtestdemo")) StartCoroutine(PlaytestDemo());

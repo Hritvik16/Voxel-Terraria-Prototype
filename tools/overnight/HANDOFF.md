@@ -1,58 +1,54 @@
 STOP_FOR_OWNER
-269b: NOT rebaselined. With the sun cache ON, jungle_eye noon p50 is 60.1 -> 68.3 ms, over its tolerance (5.3). Your pre-written rule
-says stop. PERF_BUDGET.json and BUDGET_COUNT are unchanged. **Which one?**
-- **A (recommended):** accept the new baseline from the two valid checks anyway, with jungle noon's floor set to their spread (13.8 ms).
-  The big gains get locked in. Against: it also accepts a jungle number that may be a real +8 ms.
-- **B:** find the jungle cause first: one performance task on that pose, cache ON vs OFF in one launch, repeated. Old baseline stays.
-- **C:** run three fresh checks on an idle, plugged-in Mac (~6 h) and apply the same rule again.
-Note for A: `budget_median.py --rebaseline` writes it (run command below); it accepts a SKIPWARM note but no input or owner pause.
+270 shimmer diagnosis: done, no fix landed. The still-camera shimmer comes from 2 sources. **Which fix first: P1, P2 or P3 (below)?** Recommended: P1, then P2.
 
-# 269b perf budget rebaseline, sun cache ON: measured, not accepted
-## Old -> new (median of 2 valid warm checks; newest baseline 2026-11-22 -> 2026-11-27)
-| pose | p50 ms | p95 ms | frames > 33 ms % | p50 runs | verdict |
+## Ranking: share of play's still-camera flicker each switch removes (mean over 3 poses x 2 suns)
+| rank | switch | still | clock | walk | what it is |
 |---|---|---|---|---|---|
-| forest_eye 16 deg | 124.0 -> 83.9 | 208.8 -> 119.7 | 100 -> 99.7 | 90.1 / 77.7 | faster |
-| walk_near 16 deg | 32.1 -> 33.7 | 85.2 -> 65.5 | 48.6 -> 52.6 | 36.4 / 31.0 | within (+1.6, tol 5.0) |
-| **jungle_eye noon** | **60.1 -> 68.3** | 98.8 -> 96.9 | 79.1 -> 94.2 | 61.4 / 75.2 | **SLOWER (+8.2, tol 5.3)** |
-| torch_camp night | 45.6 -> 47.5 | 78.1 -> 78.2 | 74.2 -> 81.2 | 47.9 / 47.0 | within (+1.9) |
-| walk_near noon (control) | 31.1 -> 34.7 | 69.4 -> 62.1 | 47.2 -> 56.9 | 34.8 / 34.6 | info (+3.6) |
-| forest_eye noon (control) | 84.2 -> 78.5 | 134.4 -> 112.6 | 100 -> 98.1 | 84.1 / 72.9 | info (-5.7) |
-
-Sun step (ms): forest 57.8 -> 15.4, walk 10.7 -> 7.8, jungle 16.2 -> 14.0. Torch flood at night 7.4 -> 9.1 (WARN, tol 3.0).
-
-| memory | old -> new | runs |
-|---|---|---|
-| process peak MB (hard 3,000) | 2553.9 -> 2601.6 (tol 141) | 2585.8 / 2617.4 |
-| GPU refusals at walk_near (hard 0) | 0 -> 0 | 0 / 0 |
-| GPU refusals, max (jungle) | 4,073 -> 4,135 (tol 668) | 4,853 / 3,417 |
-| GPU body pool peak | 254,400 -> 254,400 (full) | |
-| CPU pool peak / valve | 496,310 -> 493,848 / 484,500 -> 484,500 | |
-## Reading of the jungle number
-- The two runs differ by 13.8 ms with the same build, more than the +8.2 shift. Earlier launches of this pose also spread
-  (61.2 / 75.5 / 79.9, tasks 255/258). So +8.2 is not shown to be real, and not shown to be noise.
-- It is not attributed to the sun cache: the check has no cache OFF arm there, its sun step went down 2.2, and the rise is in
-  "rest" (43.2 -> 59.0). Task 264's same-launch A/B had jungle noon faster with the cache (72.4 -> 66.0). Code from 262-268 is also
-  in the new build. Cause unknown.
-- Single-run flags: run 1 BUDGET FAIL on refusals (+780, tol 668); run 2 FAIL on jungle p50/p95 and torch flood.
-## Runs (warm steady state; run 1 warm-up in `Logs/budget/2026-11-27_051547/warmup.out`; runs 2, 3 followed back to back)
-- Run 1 `Logs/budget/2026-11-27_051547` (05:15-06:56), run 2 `_065617` (06:56-09:13; forest first launch had input, rerun clean;
-  only note SKIPWARM). Both on AC power.
-- Run 3 `_091348` (09:13-12:13): UNUSABLE, input in forest and jungle even on rerun, and the Mac went to battery. Not in the median.
-- Median tables: `Screenshots/269b/median_2clean_runs.txt` (used), `median_3runs_NOT_CLEAN.txt` (reference only).
-- A command (from repo root): `python3 -I tools/overnight/budget_median.py --run Logs/budget/2026-11-27_051547 --run
-  Logs/budget/2026-11-27_065617 --rebaseline "<owner, date>" --count-file tools/overnight/BUDGET_COUNT`
-## What changed
-- `tools/overnight/budget_compare.py`: it could not read the FULL line's flood state since task 262 appended `reusesub` (every day pose
-  = PROBLEM). Fixed (the median re-parses run 1).
-- `TASKS.md` paragraph; median tables; this file.
-- Fast suite after the runs: PASS 1147 FAIL 0 SKIP 24 (`Logs/overnight/269b/fast.out`). Driver `Logs/overnight/269b/drive.sh`.
-- No product change (rules 11-14: nothing added). An earlier session ran the checks and ended before commit and handoff; not re-run.
-## Left / next
-- Your A / B / C. 270 and 271 do not require this task.
-- `run-budget-check.sh` does not detect battery power; check the `power before/after` lines. The 268 look questions (accent, minimap, bars, session start; `Screenshots/268/q1..q4`) are still waiting.
+| 1 | FSR 3 zero jitter (j0) | 65 % | 61 % | 8 % | FSR 3's jitter residual on near-pixel voxel detail; it also lets more sky-fill noise through |
+| 2 | sky fill off (skyfill0) | 33 % (walk_near 16 deg: 65 %) | 28 % | 2 % | sky fill's running mean never settles: shaded faces "breathe" |
+| 3 | shells + far band off | 8 % | 11 % | 1 % | distant shells |
+| - | hard shadows, sun cache off, temporal reuse off, FSR 3 fixed rows | 0-1 % | 3-8 % | 0 % | not causes |
+| - | native 1080 / none 540 / our TAA | -16 / -2 / -689 % | worse | -48 / -18 / +5 % | worse: FSR 3 is already the most stable choice |
+- Play, still: 0.17-0.52 mean |dL| and <= 0.04 % px > 24. That is below the TAA still floor (0.73-3.18, task 06), so the old absolute metric calls it small.
+  It is NOT small in the shade: over 4 frames at walk_near 16 deg, 24 % of dark pixels change by more than 5 % and 10 % by more than 10 % (relative).
+  That is the shimmer you saw (forest floor in shade).
+- Dyn rows never changed during a still burst (pinned at 432: frames take 52-100 ms vs the 30 ms target), so row switching is not the steady shimmer.
+  One row step is a pop, though: one frame of mean |dL| 5-27, settling over ~6 frames (flip rows in `shimmer270.txt`).
+- Clock running: the sun-to-shade edge moves in whole 0.1 m voxel-face steps. Hard and soft shadows show the same line.
+- Walking: no switch helps (native is 48 % worse). This is aliasing of 0.1 m voxel detail at 432 rows, the next look task (motion).
+## Mechanisms (code read)
+1. **Sky fill** (`Raymarch.compute` SkyFillFold, task 193/227): one 0/1 cosine sample per face per frame. After 16 samples the running mean keeps a
+   1/16 weight forever, so each face's ambient moves ~3 % per frame and wanders ~±9 % (whole face at once, seeded by the face key), even when
+   nothing moves. The sky half S depends only on geometry, so it does not need to keep changing.
+2. **FSR 3 jitter**: play already has sc10 + reactive (task 174). With jitter, FSR 3 does not fully settle on voxel detail near pixel size: the
+   mid-distance grass band in town, building edges. The likely source of that detail is the per-voxel white-noise grain (±9-18 % brightness,
+   `CSMainBody` `grainAmt`). That is a reading, not measured: the `grain0` check arm did not run (see below).
+## Proposals (each with its picture)
+- **P1 sky fill settles (recommended first)**: once a face has 16 samples, give S a long window (1/64), or hold it until the face's neighbourhood
+  is edited. Keep B (ground bounce, depends on the sun) at 1/16 while the clock runs. Expected: about half the shade noise (sd scales with
+  sqrt(weight)); trace a settled face less often = also a sky-fill ray saving. Cost: 0 MB (uses the record's count bits), no new pass. Risk: light
+  in the shade lags 2-6 s after an edit unless edits reset the face. Picture `Screenshots/270/prop1_skyfill.png`.
+- **P2 fade the per-voxel grain by footprint**: fade the white-noise grain to 0 as a voxel shrinks below ~1.5 render pixels (t x 2tan(fov/2)/rows;
+  the C# side already has voxPerPxPerVox). The shader's own comment says this noise "averages to grey" at distance anyway. Targets rank 1 and
+  maybe part of walking. First step: a `grain0` capture arm to prove the share. Cost: a few ALU per hit, 0 MB. Picture `prop2_grain.png`.
+- **P3 shadow edges fade instead of pop while the sun moves**: blend a face's sun visibility over ~4 frames when it flips. Lower value: the clock
+  case only. Picture `prop3_shadowedge.png`.
+## What changed / state
+- `Assets/Game/Playground.ShimmerDemo.cs` (new) + 2 lines in `Playground.cs` (`-shimmerdemo`, capture-only), `tools/shimmer270.py`,
+  `tools/shimmer270_proposals.py`, TASKS.md paragraph, `Screenshots/270/*.txt`. `Playground.unity` builder churn is not committed.
+- Runs: `ShimmerDemo/2026-11-27_155346` (all arms) + `_165558` (re-run of play/j0/hard/skyfill0/suncache0/native/none_540 with d2 + flip) under
+  `~/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/`. Memory at the end: process peak ~2.6 GB, GPU pool full,
+  refusals 3,362 / 2,593, CPU valve 484,500. These are play's numbers, unchanged: the arms allocate nothing, except native, which uses bigger RTs and was not logged.
+- Fast suite: PASS 1147 FAIL 0 SKIP 24 (`Logs/overnight/270/fast.out`, 17:34, on this code; since then only a comment changed).
+- **Not done:** a 3rd launch with a `grain0` arm (20:05). I passed `EXTRA=` as an argument, so it opened plain interactive play. You paused
+  heavy work at 20:38 and closed it, so I reverted the arm and did not relaunch. `Builds/Playground.app` is that build: it holds an inert
+  grain switch (default off = identical). The next `run-play.sh` warns DIRTY; `BUILD=1` rebuilds. Queue PAUSE and the heavy hold are yours; I left them as they were.
 ## For the doc
-- Verdict: not rebaselined, one pose over tolerance (jungle noon 60.1 -> 68.3 ms; runs 61.4 / 75.2).
-- Forest at 16 deg: p50 124.0 -> 83.9 ms, p95 208.8 -> 119.7, sun step 57.8 -> 15.4.
-- walk_near 32.1 -> 33.7 ms p50 (target 33.3), p95 85.2 -> 65.5; refusals there 0 -> 0.
-- Process peak 2553.9 -> 2601.6 MB (limit 3,000). Source: `Screenshots/269b/median_2clean_runs.txt`.
-- No image: a timing task, nothing visible changed.
+- Still camera, play: 0.17-0.52 mean |dL| (below the TAA floor 0.73-3.18), but 24 % of shaded pixels at walk_near change > 5 % over 4 frames.
+- Shares removed (still): zero jitter 65 %, sky fill off 33 %, far/shells 8 %, sun cache / hard / temporal reuse / fixed rows ~0 %.
+- Walking: 7.9-11.8 d2. No switch below play; native +48 %, so it is aliasing, the next look task.
+- `Screenshots/270/prop1_skyfill.png`: middle panel, the faint red over all the shaded ground = sky fill noise. Right panel: it is gone with sky fill off.
+- `Screenshots/270/prop2_grain.png`: top row, the red band on the mid-distance grass in town disappears with zero jitter and at native.
+  Bottom row: walking heat is the same with zero jitter and worse at native.
+- `Screenshots/270/prop3_shadowedge.png`: the bright line along the sun/shade edge with the clock running; the same with hard shadows.
+- Full-size flip viewer: `Screenshots/270/viewer.html` (left/right = image, up/down = pose group, Z = zoom); sheets `sheet_<pose>_<sun>_<cond>.png`.

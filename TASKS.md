@@ -2493,3 +2493,14 @@ battery during it). Two-run median vs baseline: forest_eye_16 p50 124.0 -> 83.9 
 (over its 5.3 ms tolerance; runs 61.4 / 75.2), torch 45.6 -> 47.5; refusals at walk_near 0 -> 0. Tables: `Screenshots/269b/median_*.txt`.
 Also fixed: `budget_compare.py` could not read the FULL line's flood state since task 262 appended `reusesub` (every day pose = PROBLEM,
 and `budget_median.py` would abort). `run-budget-check.sh` does not detect battery power: read the `power before/after` lines.
+
+**Task 270 (look, diagnosis only; owner playtest 2026-11-26 "shimmer when staying still and pausing time"): `-shimmerdemo` (capture-only).**
+`Playground.ShimmerDemo.cs`: in the PLAY path (`source tools/play-flags.sh; EXTRA="$PLAY_SETTINGS_FLAGS -shimmerdemo" ./run-play.sh` -- EXTRA is an
+env var) at walk_near / town (seed 42, F7's town #1) / forest_eye, 16 deg and noon, 60 consecutive frames per case read back async: frame-to-frame
+mean |dL| and % px > 24 (960x540 grid, task 05's), d2 = |L(t) - 2L(t-1) + L(t-2)| (A-B-A flicker), heat PNGs, dyn rows per frame. Conditions
+`-shimmerconds still,clock,walk,flip` (flip = one dyn row step 432 -> 468 mid-burst); arms `-shimmerarms` play, native, none_540, fsr3_fixed, j0
+(`RaymarchFeature.Fsr3ZeroJitter`), taa, hard, suncache0, skyfill0, tshadow0, far0 (+ shells0, farband0, none_rows, fsr3_432); `-shimmerposes`,
+`-shimmersuns noon`, `-shimmerframes N`, `-shimmerkeepsoft 0`. Tables/sheets/viewer: `python3 -I tools/shimmer270.py <run dirs..> Screenshots/270`;
+proposal pictures `tools/shimmer270_proposals.py`. Result (`Screenshots/270/shimmer270.txt`, HANDOFF 270): still play 0.17-0.52 mean |dL|
+(below the TAA floor 0.73-3.18 of task 06), shares removed: zero jitter 65 %, sky fill off 33 %, shells/far 8 %, everything else ~0; dyn rows never
+changed while still (pinned 432). Walk: no switch helps (native +48 %). Clock: moving whole-voxel shadow edges. No product change.
