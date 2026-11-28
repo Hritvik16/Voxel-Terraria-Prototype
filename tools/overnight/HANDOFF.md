@@ -35,7 +35,7 @@ Seed 7 keeps 2 parallel ways ~60 m apart: kept on purpose, your "several options
 The far band (8 m map) shows no path. Cairn count depends on Q-R3.
 
 ## What changed
-`Assets/TerrainGen/Tests/RoadPlanTests.cs` (new; `RoadPlan` + 2 tests). TASKS.md paragraph. `Screenshots/271/table271.txt`, `marks_42.txt`, `marks_7.txt`.
+Commit `51a34da`: `Assets/TerrainGen/Tests/RoadPlanTests.cs` (new; `RoadPlan` + 2 tests). TASKS.md paragraph. `Screenshots/271/table271.txt`, `marks_42.txt`, `marks_7.txt`.
 No generator file was touched, so `SUITE=all` was not needed. Fast suite PASS 1148 FAIL 0 SKIP 24 (`Logs/overnight/271/suite_fast.out`). Filter runs: `Logs/overnight/271/filter*.out`.
 Prototype fixes found on the way (all now in the plan's rules):
 - spur points landing exactly on a disc edge recorded no entry;
