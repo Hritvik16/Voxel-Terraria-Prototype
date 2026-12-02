@@ -161,6 +161,23 @@ namespace VoxelEngine.WorldGen
                 }
             }
 
+            /// Default trim threshold for oversized TreeScratch buffers (512 KiB; Shell 4/5 spikes).
+            public const long TREE_SCRATCH_TRIM_BYTES = 512 * 1024;
+
+            /// Bytes currently held by this ShellChunk's TreeScratch buffers (diagnostics / tests).
+            public long TreeScratchBytes => trees != null ? trees.Bytes : 0;
+
+            /// Shrinks an oversized TreeScratch buffer (e.g. after Shell 4/5) back to minimal
+            /// capacity so idle ShellChunks do not permanently retain ~10 MiB each.
+            /// Returns true if a trim occurred (which also invalidates column reuse).
+            public bool TrimTreeScratch(long maxBytes = TREE_SCRATCH_TRIM_BYTES)
+            {
+                if (trees == null || trees.Bytes <= maxBytes) return false;
+                trees.Trim(1, 0);
+                colValid = false;
+                return true;
+            }
+
             public void Dispose()
             {
                 if (Mats.IsCreated) Mats.Dispose();

@@ -29,12 +29,118 @@
 // its state as arguments, so all of it is provable against a synthetic chunk
 // with no ChunkStore, no streaming and no GPU.
 
+using Unity.Burst;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 using Unity.Mathematics;
 
 namespace VoxelEngine.Memory
 {
     public static class ChunkFluidMask
     {
+        // 256-byte MaterialRules.IsMobile lookup table initialized once for Burst jobs.
+        private static readonly byte[] s_isMobile = BuildMobileLut();
+
+        private static byte[] BuildMobileLut()
+        {
+            var lut = new byte[256];
+            for (int m = 0; m < 256; m++)
+                lut[m] = MaterialRules.IsMobile((byte)m) ? (byte)1 : (byte)0;
+            return lut;
+        }
+
+        [BurstCompile(CompileSynchronously = true)]
+        private unsafe struct RebuildMaskJob : IJob
+        {
+            [NativeDisableUnsafePtrRestriction] public BrickHandle* bricks;
+            [NativeDisableUnsafePtrRestriction] public byte* rawData;
+            [NativeDisableUnsafePtrRestriction] public byte* isMobile;
+            [NativeDisableUnsafePtrRestriction] public ulong* outMask;
+
+            public void Execute()
+            {
+                ulong mask = 0UL;
+                for (int bz = 0; bz < EngineConfig.CHUNK_EDGE_BRICKS; bz++)
+                {
+                    int tz = (bz >> 2) << 4;
+                    int bzOff = bz << 8;
+                    for (int by = 0; by < EngineConfig.CHUNK_EDGE_BRICKS; by++)
+                    {
+                        int tzy = tz + ((by >> 2) << 2);
+                        int bzyOff = bzOff | (by << 4);
+                        for (int bx = 0; bx < EngineConfig.CHUNK_EDGE_BRICKS; bx++)
+                        {
+                            ulong bitMask = 1UL << (tzy + (bx >> 2));
+                            if ((mask & bitMask) != 0UL) continue;
+
+                            uint h = bricks[bzyOff | bx].data;
+                            if ((h & 0x80000000u) == 0u)
+                            {
+                                if (isMobile[h & 0xFFu] != 0) mask |= bitMask;
+                                continue;
+                            }
+
+                            if (rawData == null)
+                            {
+                                mask |= bitMask; // cannot tell -> assume fluid (safe direction)
+                                continue;
+                            }
+
+                            byte* body = rawData + (long)(h & 0x3FFFFFFFu) * EngineConfig.BRICK_BODY_BYTES;
+                            for (int i = 0; i < EngineConfig.BRICK_BODY_BYTES; i++)
+                            {
+                                if (isMobile[body[i]] != 0)
+                                {
+                                    mask |= bitMask;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                *outMask = mask;
+            }
+        }
+
+        [BurstCompile(CompileSynchronously = true)]
+        private unsafe struct RebuildTileJob : IJob
+        {
+            [NativeDisableUnsafePtrRestriction] public BrickHandle* bricks;
+            [NativeDisableUnsafePtrRestriction] public byte* rawData;
+            [NativeDisableUnsafePtrRestriction] public byte* isMobile;
+            public int3 brickOrigin;
+            [NativeDisableUnsafePtrRestriction] public byte* outHasMobile;
+
+            public void Execute()
+            {
+                for (int dz = 0; dz < BRICKS_PER_TILE_EDGE; dz++)
+                {
+                    int bzOff = (brickOrigin.z + dz) << 8;
+                    for (int dy = 0; dy < BRICKS_PER_TILE_EDGE; dy++)
+                    {
+                        int bzyOff = bzOff | ((brickOrigin.y + dy) << 4);
+                        for (int dx = 0; dx < BRICKS_PER_TILE_EDGE; dx++)
+                        {
+                            uint h = bricks[bzyOff | (brickOrigin.x + dx)].data;
+                            if ((h & 0x80000000u) == 0u)
+                            {
+                                if (isMobile[h & 0xFFu] != 0) { *outHasMobile = 1; return; }
+                                continue;
+                            }
+
+                            if (rawData == null) { *outHasMobile = 1; return; }
+
+                            byte* body = rawData + (long)(h & 0x3FFFFFFFu) * EngineConfig.BRICK_BODY_BYTES;
+                            for (int i = 0; i < EngineConfig.BRICK_BODY_BYTES; i++)
+                            {
+                                if (isMobile[body[i]] != 0) { *outHasMobile = 1; return; }
+                            }
+                        }
+                    }
+                }
+                *outHasMobile = 0;
+            }
+        }
         /// Tile edge in voxels. MUST divide CHUNK_EDGE_VOXELS, and the quotient
         /// cubed must be <= 64 so the mask fits one ulong.
         public const int TILE_EDGE = 32;
@@ -97,17 +203,20 @@ namespace VoxelEngine.Memory
             if (chunk.bricks == null) return 0UL;
 
             ulong mask = 0UL;
-            for (int bz = 0; bz < EngineConfig.CHUNK_EDGE_BRICKS; bz++)
-            for (int by = 0; by < EngineConfig.CHUNK_EDGE_BRICKS; by++)
-            for (int bx = 0; bx < EngineConfig.CHUNK_EDGE_BRICKS; bx++)
+            unsafe
             {
-                int bit = TileBit(new int3(bx / BRICKS_PER_TILE_EDGE,
-                                           by / BRICKS_PER_TILE_EDGE,
-                                           bz / BRICKS_PER_TILE_EDGE));
-                ulong bitMask = 1UL << bit;
-                if ((mask & bitMask) != 0UL) continue;      // this tile already answered
-
-                if (BrickHasMobile(chunk, pool, new int3(bx, by, bz))) mask |= bitMask;
+                byte* rawPtr = pool != null ? (byte*)pool.RawData.GetUnsafeReadOnlyPtr() : null;
+                fixed (BrickHandle* bricksPtr = chunk.bricks)
+                fixed (byte* lutPtr = s_isMobile)
+                {
+                    new RebuildMaskJob
+                    {
+                        bricks = bricksPtr,
+                        rawData = rawPtr,
+                        isMobile = lutPtr,
+                        outMask = &mask,
+                    }.Run();
+                }
             }
             return mask;
         }
@@ -125,31 +234,25 @@ namespace VoxelEngine.Memory
 
             if (chunk.bricks == null) return mask & ~bitMask;
 
-            int3 b0 = tileInChunk * BRICKS_PER_TILE_EDGE;
-            for (int bz = 0; bz < BRICKS_PER_TILE_EDGE; bz++)
-            for (int by = 0; by < BRICKS_PER_TILE_EDGE; by++)
-            for (int bx = 0; bx < BRICKS_PER_TILE_EDGE; bx++)
-                if (BrickHasMobile(chunk, pool, b0 + new int3(bx, by, bz)))
-                    return mask | bitMask;
+            byte hasMobile = 0;
+            unsafe
+            {
+                byte* rawPtr = pool != null ? (byte*)pool.RawData.GetUnsafeReadOnlyPtr() : null;
+                fixed (BrickHandle* bricksPtr = chunk.bricks)
+                fixed (byte* lutPtr = s_isMobile)
+                {
+                    new RebuildTileJob
+                    {
+                        bricks = bricksPtr,
+                        rawData = rawPtr,
+                        isMobile = lutPtr,
+                        brickOrigin = tileInChunk * BRICKS_PER_TILE_EDGE,
+                        outHasMobile = &hasMobile,
+                    }.Run();
+                }
+            }
 
-            return mask & ~bitMask;
-        }
-
-        private static bool BrickHasMobile(Chunk chunk, BrickDataPool pool, int3 localBrick)
-        {
-            uint h = chunk.bricks[CoordMath.LocalBrickIndex(localBrick)].data;
-
-            if ((h & 0x80000000u) == 0u)                   // uniform brick
-                return MaterialRules.IsMobile((byte)(h & 0xFFu));
-
-            if (pool == null) return true;                 // cannot tell -> assume fluid (safe direction)
-
-            int poolIndex = (int)(h & 0x3FFFFFFFu);
-            int b = poolIndex * EngineConfig.BRICK_BODY_BYTES;
-            var raw = pool.RawData;
-            for (int i = 0; i < EngineConfig.BRICK_BODY_BYTES; i++)
-                if (MaterialRules.IsMobile(raw[b + i])) return true;   // a bit, not a count
-            return false;
+            return hasMobile != 0 ? (mask | bitMask) : (mask & ~bitMask);
         }
 
         // =====================================================================

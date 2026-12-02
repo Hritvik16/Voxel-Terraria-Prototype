@@ -408,7 +408,11 @@ namespace VoxelEngine.WorldGen
         public static long ColumnPhaseTicks;
         public static long TotalPhaseTicks;
 
-        public static void ResetPhaseCounters() { ColumnPhaseTicks = 0; TotalPhaseTicks = 0; }
+        public static void ResetPhaseCounters()
+        {
+            System.Threading.Interlocked.Exchange(ref ColumnPhaseTicks, 0);
+            System.Threading.Interlocked.Exchange(ref TotalPhaseTicks, 0);
+        }
 
         public static void GenerateChunkFull(WorldMetaData meta, int3 chunkCoord, Chunk chunk,
             ChunkHandleAllocator allocator, BrickDataPool pool, object allocLock = null)
@@ -501,7 +505,7 @@ namespace VoxelEngine.WorldGen
                     if (h > maxH) maxH = h;
                     if (biome != biomeCache[0]) biomesUniform = false;
                 }
-                ColumnPhaseTicks += System.Diagnostics.Stopwatch.GetTimestamp() - _tColStart;
+                System.Threading.Interlocked.Add(ref ColumnPhaseTicks, System.Diagnostics.Stopwatch.GetTimestamp() - _tColStart);
 
                 var footprintBiome = Biomes.Get(biomeCache[0]);
 
@@ -567,7 +571,7 @@ namespace VoxelEngine.WorldGen
             }
             finally { colHeights.Dispose(); colBiomes.Dispose(); localSt.Dispose(); }
 
-            TotalPhaseTicks += System.Diagnostics.Stopwatch.GetTimestamp() - _tCallStart;
+            System.Threading.Interlocked.Add(ref TotalPhaseTicks, System.Diagnostics.Stopwatch.GetTimestamp() - _tCallStart);
         }
 
         // ---- Steps 3+4: per-voxel fill with biome strata materials ----

@@ -467,6 +467,19 @@ namespace TerrainGen
             if (plane == 0) return false;
             long roll = Ores.Hash(seed, gx, 1, gz) & 0xFFFFFFu;
             if (roll * 16 >= (long)pqMax * plane * 256) return false;   // the cheap reject before any sample
+            // Bit-identical pre-check before ShapeField.Sample: outside the biome border blend band,
+            // Sample(...).surfBiome is identically b0 (SurfaceBiome, RockBiomes, and GroundRules.Column
+            // all keep b0 when o.biomeBlend == 0 || border > BlendClimateReach). Since Trees.SlotMul <= 256,
+            // cells whose biome's total grid probability cannot reach `roll` (incl. pq == 0) always reject.
+            byte b0 = ShapeField.BiomeAndBorder(in o, new float2(rx + 0.5f, rz + 0.5f), o.biomeBlend != 0, out float border);
+            if (o.biomeBlend == 0 || border > ShapeField.BlendClimateReach(in o))
+            {
+                if (b0 >= GenBiome.Count) return false;
+                int pqSum = 0;
+                for (int s = 0; s < SP_COUNT; s++)
+                    pqSum += grid == 0 ? lib.pq[b0 * 8 + s] : grid == 1 ? lib.pqD[b0 * 8 + s] : lib.pqF[b0 * 8 + s];
+                if (pqSum == 0 || roll * 16 >= (long)pqSum * plane * 256) return false;
+            }
             var c = ShapeField.Sample(in spec, in map, in o, rx + 0.5f, rz + 0.5f, 1);
             byte b = c.surfBiome;
             if (b >= GenBiome.Count || !SiteOk(in spec, in c)) return false;
@@ -500,6 +513,20 @@ namespace TerrainGen
             long roll = Ores.Hash(seed, gx, 1, gz) & 0xFFFFFFu;
             int pl = math.min(16, plane);
             if (roll * 16 >= (long)math.max(P_BANYAN, P_GROVE) * pl * 256) return;
+            // Bit-identical pre-check before ShapeField.Sample (same border-reach proof as GridCell).
+            byte b0 = ShapeField.BiomeAndBorder(in o, new float2(cx + 0.5f, cz + 0.5f), o.biomeBlend != 0, out float border);
+            if (o.biomeBlend == 0 || border > ShapeField.BlendClimateReach(in o))
+            {
+                if (b0 == GenBiome.Jungle)
+                {
+                    if (lib.variants[TreeGallery.SP_BANYAN] == 0 || roll * 16 >= (long)P_BANYAN * pl * 256) return;
+                }
+                else if (b0 == GenBiome.Forest)
+                {
+                    if (plane < WET_PLANE || lib.variants[TreeGallery.SP_REDWOOD] == 0 || roll * 16 >= (long)P_GROVE * pl * 256) return;
+                }
+                else return;
+            }
             var c = ShapeField.Sample(in spec, in map, in o, cx + 0.5f, cz + 0.5f, 1);
             if (c.surfBiome == GenBiome.Jungle && lib.variants[TreeGallery.SP_BANYAN] > 0)
             {
