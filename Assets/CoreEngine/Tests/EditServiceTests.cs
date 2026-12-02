@@ -415,6 +415,9 @@ public class EditServiceTests
     public void BatchEdits_SetBox_SetSphere_PlacePrefab_NotifyTorchFloodPool()
     {
         bool prevEnabled = TorchFloodPool.Enabled;
+        using var brickPool = new VoxelEngine.Memory.BrickDataPool(64);
+        var torchStore = new ChunkStore(brickPool, new VoxelEngine.Memory.ChunkHandleAllocator(8));
+        torchStore.InsertChunk(new VoxelEngine.Memory.Chunk { coord = int3.zero, isUniform = true, uniformMaterial = Materials.Stone });
         try
         {
             TorchFloodPool.Shutdown();
@@ -425,13 +428,23 @@ public class EditServiceTests
             FakeStore s; FakeDirty d;
             var e = Wired(out s, out d);
 
-            // SetBox air -> solid must notify TorchFloodPool
+            // With 0 torches registered, edits must be a zero-work no-op (Wave 5 fast-path).
             Assert.IsFalse(pool.Busy);
+            Assert.AreEqual(1, e.SetBox(new int3(1, 1, 1), new int3(1, 1, 1), Materials.Stone));
+            Assert.IsFalse(pool.Busy, "no active torches -> Notify must not enqueue edits");
+
+            // Register one torch in chunk (0,0,0) and settle its initial flood.
+            pool.ResetAll(torchStore);
+            pool.SetTorches(new[] { (new int3(20, 20, 20), Materials.Torch) });
+            pool.Flush();
+            Assert.IsFalse(pool.Busy);
+
+            // SetBox air -> solid must notify TorchFloodPool
             Assert.AreEqual(2, e.SetBox(new int3(10, 10, 10), new int3(11, 10, 10), Materials.Stone));
             Assert.IsTrue(pool.Busy, "SetBox air->solid must notify TorchFloodPool");
 
             // Solid -> solid does not change openness, so it must not notify
-            pool.ResetAll(null);
+            pool.Flush();
             Assert.IsFalse(pool.Busy);
             Assert.AreEqual(2, e.SetBox(new int3(10, 10, 10), new int3(11, 10, 10), Materials.Sand));
             Assert.IsFalse(pool.Busy, "solid->solid change cannot move light");
@@ -441,12 +454,14 @@ public class EditServiceTests
             Assert.IsTrue(pool.Busy, "SetBox solid->air must notify TorchFloodPool");
 
             // SetSphere air -> solid must notify
-            pool.ResetAll(null);
+            pool.Flush();
+            Assert.IsFalse(pool.Busy);
             Assert.AreEqual(7, e.SetSphere(new int3(30, 30, 30), 1, Materials.Stone));
             Assert.IsTrue(pool.Busy, "SetSphere air->solid must notify TorchFloodPool");
 
             // PlacePrefab air -> solid must notify
-            pool.ResetAll(null);
+            pool.Flush();
+            Assert.IsFalse(pool.Busy);
             Assert.AreEqual(1, e.PlacePrefab(new int3(50, 50, 50), new int3(1, 1, 1), new byte[] { Materials.Stone }));
             Assert.IsTrue(pool.Busy, "PlacePrefab air->solid must notify TorchFloodPool");
         }

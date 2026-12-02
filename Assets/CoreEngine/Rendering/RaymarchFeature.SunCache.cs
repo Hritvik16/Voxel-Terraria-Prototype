@@ -50,6 +50,19 @@ public partial class RaymarchFeature
     private static int _scFrame = -1;
     private static readonly Unity.Mathematics.float4[] _scS = new Unity.Mathematics.float4[SunCacheState.SLICES], _scU = new Unity.Mathematics.float4[SunCacheState.SLICES],
         _scV = new Unity.Mathematics.float4[SunCacheState.SLICES], _scA = new Unity.Mathematics.float4[SunCacheState.SLICES], _scSel = new Unity.Mathematics.float4[SunCacheState.MAPS];
+    private static readonly Vector4[] _scSV4 = new Vector4[SunCacheState.SLICES], _scUV4 = new Vector4[SunCacheState.SLICES],
+        _scVV4 = new Vector4[SunCacheState.SLICES], _scAV4 = new Vector4[SunCacheState.SLICES], _scSelV4 = new Vector4[SunCacheState.MAPS];
+    private static readonly System.Func<float, Unity.Mathematics.float3> _scDirAt = SunCycle.DirectionAt;
+    private static ComputeShader _scKernelCs;
+    private static int _scKernelClear = -1, _scKernelBuild = -1;
+
+    private static void ScCacheKernels(ComputeShader cs)
+    {
+        if (ReferenceEquals(_scKernelCs, cs)) return;
+        _scKernelCs = cs;
+        _scKernelClear = cs != null && cs.HasKernel("CSSunCacheClear") ? cs.FindKernel("CSSunCacheClear") : -1;
+        _scKernelBuild = cs != null && cs.HasKernel("CSSunCacheBuild") ? cs.FindKernel("CSSunCacheBuild") : -1;
+    }
 
     private static RenderTexture ScArray(int w, int h, int slices, string name)
     {
@@ -98,7 +111,8 @@ public partial class RaymarchFeature
         {
             pd.scOn = false; pd.scJobCount = 0; pd.scClears = System.Array.Empty<int>();
             bool declares = pd.primaryFarShade || pd.kSkyTrace >= 0;
-            bool want = SunCacheOn && pd.primaryFarShade && cs.HasKernel("CSSunCacheBuild") && cs.HasKernel("CSSunCacheClear") && clip != null;
+            ScCacheKernels(cs);
+            bool want = SunCacheOn && pd.primaryFarShade && _scKernelBuild >= 0 && _scKernelClear >= 0 && clip != null;
             SunCacheState.Active = want ? _sc : null;
             if (!declares) { SunCacheDrawnLastFrame = false; return; }
             ScEnsureDummies();
@@ -120,24 +134,26 @@ public partial class RaymarchFeature
                 Unity.Mathematics.int3 lo = clip.WindowOriginBricks * 8, hi = lo + clip.WindowDimsBricks * 8;
                 Unity.Mathematics.int3 boxLo = new Unity.Mathematics.int3(lo.x, Mathf.Max(lo.y, ContentFloorVoxelY), lo.z);
                 Unity.Mathematics.int3 boxHi = new Unity.Mathematics.int3(hi.x, Mathf.Min(hi.y, ContentCeilingVoxelY), hi.z);
-                _sc.BeginFrame(Time.frameCount, SunCycle.Hours, SunCycle.DirectionAt, (Unity.Mathematics.float3)(t.position * 10f),
+                _sc.BeginFrame(Time.frameCount, SunCycle.Hours, _scDirAt, (Unity.Mathematics.float3)(t.position * 10f),
                                t.forward, t.right, t.up, tanH, tanV, boxLo, boxHi, lo);
                 _sc.Build();
                 if (_sc.Jobs.Count > 0) _scJobs.SetData(_sc.Jobs, 0, 0, _sc.Jobs.Count);
                 pd.scJobCount = _sc.Jobs.Count;
-                pd.scClears = _sc.ClearSlices.ToArray();
-                _sc.ClearSlices.Clear();
+                if (_sc.ClearSlices.Count > 0)
+                {
+                    pd.scClears = _sc.ClearSlices.ToArray();
+                    _sc.ClearSlices.Clear();
+                }
             }
             _sc.FillUniforms(_scS, _scU, _scV, _scA, _scSel);
-            pd.scS = ScV4(_scS); pd.scU = ScV4(_scU); pd.scV = ScV4(_scV); pd.scA = ScV4(_scA); pd.scSel = ScV4(_scSel);
+            ScCopyV4(_scS, _scSV4); ScCopyV4(_scU, _scUV4); ScCopyV4(_scV, _scVV4); ScCopyV4(_scA, _scAV4); ScCopyV4(_scSel, _scSelV4);
+            pd.scS = _scSV4; pd.scU = _scUV4; pd.scV = _scVV4; pd.scA = _scAV4; pd.scSel = _scSelV4;
             pd.scFresh = _sc.nearFresh ? 1 : 0;
         }
 
-        private static Vector4[] ScV4(Unity.Mathematics.float4[] a)
+        private static void ScCopyV4(Unity.Mathematics.float4[] src, Vector4[] dst)
         {
-            var v = new Vector4[a.Length];
-            for (int i = 0; i < a.Length; i++) v[i] = new Vector4(a[i].x, a[i].y, a[i].z, a[i].w);
-            return v;
+            for (int i = 0; i < src.Length; i++) dst[i] = new Vector4(src[i].x, src[i].y, src[i].z, src[i].w);
         }
 
         /// Execute time, before the primary dispatch: the uniforms (every kernel), the key clears, the build.
@@ -152,7 +168,8 @@ public partial class RaymarchFeature
             cmd.SetComputeVectorArrayParam(d.compute, "_SunCacheSlotV", d.scV);
             cmd.SetComputeVectorArrayParam(d.compute, "_SunCacheSlotA", d.scA);
             cmd.SetComputeVectorArrayParam(d.compute, "_SunCacheMapSel", d.scSel);
-            int kC = d.compute.FindKernel("CSSunCacheClear"), kB = d.compute.FindKernel("CSSunCacheBuild");
+            ScCacheKernels(d.compute);
+            int kC = _scKernelClear, kB = _scKernelBuild;
             cmd.BeginSample("VE.Raymarch.SunCacheBuild");
             foreach (int slice in d.scClears)
             {
@@ -207,6 +224,7 @@ public partial class RaymarchFeature
         _scTexH = _scKeysH = _scDummyTexH = _scDummyKeysH = null;
         _scTexRT = _scKeysRT = _scDummyTexRT = _scDummyKeysRT = null;
         _scJobs?.Release(); _scStats?.Release(); _scJobs = _scStats = null;
+        _scKernelCs = null; _scKernelClear = _scKernelBuild = -1;
         _sc = null; _scFrame = -1;
     }
 }

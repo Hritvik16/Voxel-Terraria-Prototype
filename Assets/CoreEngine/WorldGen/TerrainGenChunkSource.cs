@@ -93,6 +93,20 @@ namespace VoxelEngine.WorldGen
         private NativeArray<byte> _ore;   // per map cell ore multiplier (gameplay step 3; zeros on v3)
         private NativeArray<byte> _toEngine;
 
+        /// Read-only views of the Persistent map planes owned by this source so FarField can borrow
+        /// them without duplicating ~19.5 MiB of native arrays (owner lifetime outlives FarField).
+        public NativeArray<float> MapHeightPlane => _h;
+        public NativeArray<float> MapRoughPlane => _r;
+        public NativeArray<float> MapWaterPlane => _w;
+        public NativeArray<byte> MapWaterClassPlane => _cls;
+        public NativeArray<ushort> MapFlowDirPlane => _flow;
+        public NativeArray<byte> MapRouteMaskPlane => _route;
+        public NativeArray<ushort> MapShoreFieldPlane => _shore;
+        public NativeArray<byte> MapLandSigPlane => _landSig;
+        public NativeArray<int> MapTownPlane => _town;
+        public NativeArray<int> MapPocketPlane => _pocket;
+        public NativeArray<byte> GenToEngineTable => _toEngine;
+
         public TerrainGenChunkSource(uint seed) : this(seed, MapVersionArg()) { }
 
         /// -mapversion N (surface rebuild B1): which TerrainGen map recipe a

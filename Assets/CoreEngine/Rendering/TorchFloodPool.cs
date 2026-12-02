@@ -144,24 +144,37 @@ namespace VoxelEngine.Rendering
         /// The renderer draws the flood kernel only when this is true.
         public static bool Ready => Enabled && _inst != null && _inst._uploaded;
 
+        /// True while the flood is enabled and at least one torch is registered (hooks can skip all work otherwise).
+        public static bool HasActiveTorches => Enabled && _inst != null && _inst._recs.Count > 0;
+
         /// Edit hook (EditService, FluidOpListReadback, the edit-op replay): queues
-        /// the torches whose box holds v. A no-op while OFF.
+        /// the torches whose box holds v. A no-op while OFF or when no torches exist.
         public static void NotifyVoxelChanged(int3 v)
         {
-            if (!Enabled || _inst == null) return;
+            if (!Enabled || _inst == null || _inst._recs.Count == 0) return;
+            if (!_inst._chunkRecs.ContainsKey(v >> 7)) return;
             _inst.OnVoxelChanged(v);
+        }
+
+        /// Coalesced per-brick edit hook: [lo, hi] (inclusive) must lie inside brick `lo >> 3`.
+        public static void NotifyBrickBox(int3 lo, int3 hi)
+        {
+            if (!Enabled || _inst == null || _inst._recs.Count == 0) return;
+            if (!_inst._chunkRecs.ContainsKey(lo >> 7)) return;
+            _inst.AddEdit(lo, hi);
         }
 
         /// The same for every voxel of the box [lo, hi] (inclusive).
         public static void NotifyBox(int3 lo, int3 hi)
         {
-            if (!Enabled || _inst == null) return;
+            if (!Enabled || _inst == null || _inst._recs.Count == 0) return;
             int3 a = lo >> 3, b = hi >> 3;
             for (int z = a.z; z <= b.z; z++)
             for (int y = a.y; y <= b.y; y++)
             for (int x = a.x; x <= b.x; x++)
             {
                 int3 bb = new int3(x, y, z) << 3;
+                if (!_inst._chunkRecs.ContainsKey(bb >> 7)) continue;
                 _inst.AddEdit(math.max(lo, bb), math.min(hi, bb + 7));
             }
         }
@@ -1244,18 +1257,45 @@ namespace VoxelEngine.Rendering
         /// GPU buffer growth steps (task 170; the in-player report).
         public int GpuGrows;
 
-        /// Task 170: grows a tables / data buffer to the CPU list's capacity (GrowCap: need + 1/4, not a power of two);
-        /// a grown buffer is re-uploaded whole (`full`). Task 170 first tried a GPU-side copy of the old contents plus
-        /// dirty runs; the in-player readback showed the new buffer did not hold the copy (Logs/costsplit_2026-11-19_085052.txt),
-        /// so the proven whole upload stays.
-        private GraphicsBuffer GrowGpu(GraphicsBuffer b, int need, int cap, ref bool full)
+        /// Target capacity when a GPU union buffer (or mirror twin) allocates or grows: uses a workload hint
+        /// (active torches / pending dirty bricks / watched chunks) and geometric growth (2x below 4 MiB, 1.5x above),
+        /// aligned to GROW_GRANULE, so multi-torch camps do not reallocate + Send.Whole every merge batch.
+        public static int GpuGrowCap(int curCount, int need, int cpuCap, int hintNeed)
+        {
+            need = math.max(need, 1);
+            int target = math.max(need, cpuCap);
+            if (hintNeed > target) target = hintNeed;
+            if (curCount > 0)
+            {
+                long geom = curCount < (1 << 20) ? (long)curCount * 2L : (long)curCount + ((long)curCount >> 1);
+                if (geom > target) target = (int)math.min(geom, int.MaxValue - TorchFloodBuild.GROW_GRANULE);
+            }
+            if (target <= 4096) return target;
+            long g = TorchFloodBuild.GROW_GRANULE;
+            long aligned = ((long)target + g - 1) & ~(g - 1);
+            return (int)math.min(aligned, int.MaxValue - g);
+        }
+
+        private int EstimateDataWords(int dLen)
+        {
+            if (_recs.Count == 0) return 0;
+            float r = math.clamp(_reachM / 12f, 0.25f, 2f);
+            long perTorch = (long)(24576f * r * r * r);
+            long camp = math.min((long)_recs.Count * perTorch, 2_097_152L);
+            long pending = (long)dLen + (long)_dirtyBricks.Count * 32L;
+            return (int)math.min(math.max(camp, pending), 2_097_152L);
+        }
+
+        /// Task 170: grows a tables / data buffer; a grown buffer is re-uploaded whole (`full`).
+        private GraphicsBuffer GrowGpu(GraphicsBuffer b, int need, int cap, int hintNeed, ref bool full)
         {
             need = math.max(need, 1);
             if (b != null && b.count >= need) return b;
+            int next = GpuGrowCap(b != null ? b.count : 0, need, cap, hintNeed);
             b?.Release();
             full = true;
             GpuGrows++;
-            return new GraphicsBuffer(GraphicsBuffer.Target.Structured, math.max(need, cap), 4);
+            return new GraphicsBuffer(GraphicsBuffer.Target.Structured, next, 4);
         }
 
         private bool Uploads => Gpu || MirrorTwin;
@@ -1287,7 +1327,8 @@ namespace VoxelEngine.Rendering
             _dirB = Fit(_dirB, _dir.Length, out bool f0);
             if (_dirDirty || f0) { if (_dir.Length > 0) { _dirB.SetData(_dir); UploadBytesTotal += 4L * _dir.Length; UploadCalls++; } _dirDirty = false; }
             int nTab = _tables.Length >> 12;
-            _tablesB = GrowGpu(_tablesB, _tables.Length, _tables.Capacity, ref _tablesRealloc);
+            int tHint = _recs.Count > 0 ? _chunkRecs.Count * 4096 : 0;
+            _tablesB = GrowGpu(_tablesB, _tables.Length, _tables.Capacity, tHint, ref _tablesRealloc);
             if (_tablesRealloc)
             {
                 if (_tables.Length > 0) { _tablesB.SetData(_tables.AsArray(), 0, 0, _tables.Length); UploadBytesTotal += 4L * _tables.Length; UploadCalls++; }
@@ -1318,7 +1359,8 @@ namespace VoxelEngine.Rendering
                 }
             }
             ClearDirtyTables();
-            _dataB = GrowGpu(_dataB, _data.Length, _data.Capacity, ref _dataRealloc);
+            int dHint = EstimateDataWords(_data.Length);
+            _dataB = GrowGpu(_dataB, _data.Length, _data.Capacity, dHint, ref _dataRealloc);
             if (_dataRealloc)
             {
                 if (_data.Length > 0) { _dataB.SetData(_data.AsArray(), 0, 0, _data.Length); UploadBytesTotal += 4L * _data.Length; UploadCalls++; }
@@ -1479,20 +1521,23 @@ namespace VoxelEngine.Rendering
                 if (all || Time.frameCount - _retireB[i].frame >= 3) { _retireB[i].b.Release(); _retireB.RemoveAt(i); }
         }
 
-        /// The destination grows to the CPU list's capacity (as GrowGpu); true = it is new and must be sent whole.
-        private bool GrowDst(ref GraphicsBuffer b, ref uint[] m, int need, int cap)
+        /// The destination grows with GpuGrowCap headroom so multi-torch camps avoid repeated Send.Whole spikes;
+        /// true = it is new and must be sent whole.
+        private bool GrowDst(ref GraphicsBuffer b, ref uint[] m, int need, int cap, int hintNeed)
         {
             need = math.max(need, 1);
             if (Gpu)
             {
                 if (b != null && b.count >= need) return false;
+                int next = GpuGrowCap(b != null ? b.count : 0, need, cap, hintNeed);
                 Retire(b);
-                b = new GraphicsBuffer(GraphicsBuffer.Target.Structured, math.max(need, cap), 4);
+                b = new GraphicsBuffer(GraphicsBuffer.Target.Structured, next, 4);
             }
             else
             {
                 if (m.Length >= need) return false;
-                m = new uint[math.max(need, cap)];
+                int next = GpuGrowCap(m.Length, need, cap, hintNeed);
+                m = new uint[next];
                 for (int i = 0; i < m.Length; i++) m[i] = 0xDEADBEEFu;
             }
             GpuGrows++;
@@ -1520,8 +1565,10 @@ namespace VoxelEngine.Rendering
             _dirDirty = false;
 
             int tLen = _tables.Length, dLen = _data.Length;
-            _tablesRealloc |= GrowDst(ref _tablesB, ref _mTables, tLen, _tables.Capacity);
-            _dataRealloc |= GrowDst(ref _dataB, ref _mData, dLen, _data.Capacity);
+            int tHint = _recs.Count > 0 ? _chunkRecs.Count * 4096 : 0;
+            int dHint = EstimateDataWords(dLen);
+            _tablesRealloc |= GrowDst(ref _tablesB, ref _mTables, tLen, _tables.Capacity, tHint);
+            _dataRealloc |= GrowDst(ref _dataB, ref _mData, dLen, _data.Capacity, dHint);
             Send st = Plan(_dirtyTable, tLen >> 3, _tablesRealloc, out int nT, out int t0, out int t1);
             Send sd = Plan(_dirtyData, dLen >> 3, _dataRealloc, out int nD, out int d0, out int d1);
             _tablesRealloc = _dataRealloc = false;

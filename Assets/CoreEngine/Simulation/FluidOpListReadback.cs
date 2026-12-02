@@ -278,6 +278,26 @@ namespace VoxelEngine.Simulation
         private readonly uint[] _wakeCacheGen = new uint[WakeCacheSize];
         private uint _wakeGen;
 
+        // Zero-GC per-ApplyRange coalescing caches for SunCache (chunk boxes) and
+        // TorchFloodPool (per-brick opacity boxes). Eliminates whole-chunk 15-slice
+        // SunCache invalidation on fluid uploads and deduplicates per-voxel torch
+        // flood notifications into one box per touched brick.
+        private const int ScCacheSize = 16;
+        private const int ScCacheMask = ScCacheSize - 1;
+        private readonly int3[] _scChunkKey = new int3[ScCacheSize];
+        private readonly int3[] _scChunkLo = new int3[ScCacheSize];
+        private readonly int3[] _scChunkHi = new int3[ScCacheSize];
+        private readonly uint[] _scChunkGen = new uint[ScCacheSize];
+        private readonly int[] _scTouched = new int[ScCacheSize];
+
+        private const int TfCacheSize = 64;
+        private const int TfCacheMask = TfCacheSize - 1;
+        private readonly int3[] _tfBrickKey = new int3[TfCacheSize];
+        private readonly int3[] _tfBrickLo = new int3[TfCacheSize];
+        private readonly int3[] _tfBrickHi = new int3[TfCacheSize];
+        private readonly uint[] _tfBrickGen = new uint[TfCacheSize];
+        private readonly int[] _tfTouched = new int[TfCacheSize];
+
         /// Ops waiting to be applied on a later frame.
         public int PendingOps => _cursor.Remaining;
         public int MaxPendingSeen { get; private set; }
@@ -495,8 +515,13 @@ namespace VoxelEngine.Simulation
             if (wakeGen == 0u)
             {
                 Array.Clear(_wakeCacheGen, 0, WakeCacheSize);
+                Array.Clear(_scChunkGen, 0, ScCacheSize);
+                Array.Clear(_tfBrickGen, 0, TfCacheSize);
                 wakeGen = _wakeGen = 1u;
             }
+            bool scActive = VoxelEngine.Rendering.SunCache.Active != null;
+            bool tfActive = VoxelEngine.Rendering.TorchFloodPool.HasActiveTorches;
+            int scTouched = 0, tfTouched = 0;
             {
                 for (int i = from; i < to; i++)
                 {
@@ -542,9 +567,10 @@ namespace VoxelEngine.Simulation
                     int3 dstChunk = CoordMath.VoxelToChunk(op.Dst);
                     if (!_store.IsResident(dstChunk))
                     { OpsDroppedNonResident++; continue; }
+                    int3 srcChunk = dstChunk;
                     if (op.HasSrc)
                     {
-                        int3 srcChunk = CoordMath.VoxelToChunk(op.Src);
+                        srcChunk = CoordMath.VoxelToChunk(op.Src);
                         if (!srcChunk.Equals(dstChunk) && !_store.IsResident(srcChunk))
                         { OpsDroppedNonResident++; continue; }
                     }
@@ -557,8 +583,9 @@ namespace VoxelEngine.Simulation
                     // marks the chunk dirty and delta-dirty itself, so the
                     // clipmap upload (§3.7) and the save (§4.2) both follow.
                     _store.SetVoxel(op.Dst, op.NewMaterial);
-                    if ((op.ExpectedAtDst == 0) != (op.NewMaterial == 0))
-                        VoxelEngine.Rendering.TorchFloodPool.NotifyVoxelChanged(op.Dst);   // task 165: air opened/closed (no-op while OFF)
+                    if (scActive) RecordSunCacheVoxel(op.Dst, dstChunk, wakeGen, ref scTouched);
+                    if (tfActive && (op.ExpectedAtDst == 0) != (op.NewMaterial == 0))
+                        RecordTorchFloodVoxel(op.Dst, wakeGen, ref tfTouched);   // task 165: air opened/closed (coalesced per brick)
                     OnVoxelApplied?.Invoke(op.Dst);
                     AppliedVoxelWrites++;
                     if (op.HasSrc)
@@ -566,9 +593,11 @@ namespace VoxelEngine.Simulation
                         // A §2.7 density SWAP hands src the lighter fluid that
                         // was at dst (validated above as ExpectedAtDst); a move
                         // vacates it. Both halves or neither, as always.
-                        _store.SetVoxel(op.Src, op.IsSwap ? op.ExpectedAtDst : (byte)0);
-                        if ((op.NewMaterial == 0) != ((op.IsSwap ? op.ExpectedAtDst : (byte)0) == 0))
-                            VoxelEngine.Rendering.TorchFloodPool.NotifyVoxelChanged(op.Src);   // task 165
+                        byte srcNew = op.IsSwap ? op.ExpectedAtDst : (byte)0;
+                        _store.SetVoxel(op.Src, srcNew);
+                        if (scActive) RecordSunCacheVoxel(op.Src, srcChunk, wakeGen, ref scTouched);
+                        if (tfActive && (op.NewMaterial == 0) != (srcNew == 0))
+                            RecordTorchFloodVoxel(op.Src, wakeGen, ref tfTouched);   // task 165 (coalesced per brick)
                         OnVoxelApplied?.Invoke(op.Src);
                         AppliedVoxelWrites++;
                     }
@@ -596,8 +625,73 @@ namespace VoxelEngine.Simulation
                     appliedOps++;
                 }
             }
+            for (int i = 0; i < scTouched; i++)
+            {
+                int s = _scTouched[i];
+                VoxelEngine.Rendering.SunCache.NotifyEditedBox(_scChunkKey[s], _scChunkLo[s], _scChunkHi[s]);
+            }
+            for (int i = 0; i < tfTouched; i++)
+            {
+                int s = _tfTouched[i];
+                VoxelEngine.Rendering.TorchFloodPool.NotifyBrickBox(_tfBrickLo[s], _tfBrickHi[s]);
+            }
 
             return appliedOps;
+        }
+
+        private void RecordSunCacheVoxel(int3 v, int3 chunk, uint gen, ref int touchedCount)
+        {
+            uint h = unchecked((uint)chunk.x * 73856093u)
+                   ^ unchecked((uint)chunk.y * 19349663u)
+                   ^ unchecked((uint)chunk.z * 83492791u);
+            int slot = (int)((h ^ (h >> 16)) & ScCacheMask);
+            if (_scChunkGen[slot] == gen)
+            {
+                if (_scChunkKey[slot].Equals(chunk))
+                {
+                    _scChunkLo[slot] = math.min(_scChunkLo[slot], v);
+                    _scChunkHi[slot] = math.max(_scChunkHi[slot], v + 1);
+                    return;
+                }
+                VoxelEngine.Rendering.SunCache.NotifyEditedBox(_scChunkKey[slot], _scChunkLo[slot], _scChunkHi[slot]);
+                _scChunkKey[slot] = chunk;
+                _scChunkLo[slot] = v;
+                _scChunkHi[slot] = v + 1;
+                return;
+            }
+            _scChunkGen[slot] = gen;
+            _scChunkKey[slot] = chunk;
+            _scChunkLo[slot] = v;
+            _scChunkHi[slot] = v + 1;
+            _scTouched[touchedCount++] = slot;
+        }
+
+        private void RecordTorchFloodVoxel(int3 v, uint gen, ref int touchedCount)
+        {
+            int3 b = v >> 3;
+            uint h = unchecked((uint)b.x * 73856093u)
+                   ^ unchecked((uint)b.y * 19349663u)
+                   ^ unchecked((uint)b.z * 83492791u);
+            int slot = (int)((h ^ (h >> 16)) & TfCacheMask);
+            if (_tfBrickGen[slot] == gen)
+            {
+                if (_tfBrickKey[slot].Equals(b))
+                {
+                    _tfBrickLo[slot] = math.min(_tfBrickLo[slot], v);
+                    _tfBrickHi[slot] = math.max(_tfBrickHi[slot], v);
+                    return;
+                }
+                VoxelEngine.Rendering.TorchFloodPool.NotifyBrickBox(_tfBrickLo[slot], _tfBrickHi[slot]);
+                _tfBrickKey[slot] = b;
+                _tfBrickLo[slot] = v;
+                _tfBrickHi[slot] = v;
+                return;
+            }
+            _tfBrickGen[slot] = gen;
+            _tfBrickKey[slot] = b;
+            _tfBrickLo[slot] = v;
+            _tfBrickHi[slot] = v;
+            _tfTouched[touchedCount++] = slot;
         }
 
         private void WakeNeighbourhoodDedup(int3 center, uint gen)

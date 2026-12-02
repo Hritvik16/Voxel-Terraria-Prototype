@@ -114,6 +114,15 @@ namespace VoxelEngine.Rendering
             else a._editPending[c] = new int3x2(v, v + 1);
         }
 
+        /// Coalesced dirty voxel box [lo, hiExcl) inside `chunk` (e.g. fluid readback writes). Kept per chunk until upload.
+        public static void NotifyEditedBox(int3 chunk, int3 lo, int3 hiExcl)
+        {
+            var a = Active;
+            if (a == null) return;
+            if (a._editPending.TryGetValue(chunk, out var b)) a._editPending[chunk] = new int3x2(math.min(b.c0, lo), math.max(b.c1, hiExcl));
+            else a._editPending[chunk] = new int3x2(lo, hiExcl);
+        }
+
         /// TerrainClipmap: this chunk's GPU copy was just rewritten (2.4's "same place" hook).
         public static void NotifyChunkUploaded(int3 chunk)
         {
@@ -173,7 +182,7 @@ namespace VoxelEngine.Rendering
                     rotations++;
                 }
                 ms.demand = DemandRect(ms.ring[ms.cur], k, cam, fwd, right, up, tanH, tanV);
-                ms.demandNext = DemandRect(ms.ring[ms.next], k, cam, fwd, right, up, tanH, tanV);
+                if (moving) ms.demandNext = DemandRect(ms.ring[ms.next], k, cam, fwd, right, up, tanH, tanV);
             }
             // F on its period with the clock STOPPED too (8.18 sec. 2.4: until step 2, F refreshes on its 64-frame period; while the
             // clock runs the rotation does it). F marches the shells, which stream in after an arrival: task 256's cliff1 F was
@@ -264,30 +273,39 @@ namespace VoxelEngine.Rendering
                 if (math.distance(math.clamp(camVox, (float3)box.c0, (float3)box.c1), camVox) < NEAR_FRESH_VOX) nearFresh = true;
                 dirtyBoxes++;
                 for (int k = 0; k < 4; k++)
-                    foreach (int si in LiveSlots(k))
-                        dirtyBuilt += DirtyRect(maps[k].ring[si], k * SLOTS + si, k, box.c0, box.c1, stamp);
+                {
+                    int nSlots = LiveSlots(k, out int s0, out int s1, out int s2);
+                    for (int si = 0; si < nSlots; si++)
+                    {
+                        int idx = si == 0 ? s0 : (si == 1 ? s1 : s2);
+                        dirtyBuilt += DirtyRect(maps[k].ring[idx], k * SLOTS + idx, k, box.c0, box.c1, stamp);
+                    }
+                }
             }
             _editReady.RemoveRange(0, done);
             built += dirtyBuilt; linesDirty += dirtyBuilt; dirtyLinesQueued += dirtyBuilt;
 
             // 2. cur: every demanded tile it does not hold, coarse maps first (the fallbacks), nearest first
             bool hit = false;
+            bool moving = math.abs(_hoursPerFrame) > 1e-9f;
             foreach (int k in BuildOrder)
             {
                 var ms = maps[k];
                 int n = FullTiles(ms.ring[ms.cur], k * SLOTS + ms.cur, k, ms.demand, stamp, ref built, int.MaxValue, false, ref hit);
                 linesCur += n;
             }
-            // 3. stale tiles (low priority): cur, next, prev
+            // 3. stale tiles (low priority): cur, plus next while moving, plus prev while Alpha < 1
             foreach (int k in BuildOrder)
             {
                 var ms = maps[k];
                 linesStale += FullTiles(ms.ring[ms.cur], k * SLOTS + ms.cur, k, ms.demand, stamp, ref built, int.MaxValue, true, ref hit);
-                linesStale += FullTiles(ms.ring[ms.next], k * SLOTS + ms.next, k, ms.demandNext, stamp, ref built, int.MaxValue, true, ref hit);
-                if (ms.prev >= 0) linesStale += FullTiles(ms.ring[ms.prev], k * SLOTS + ms.prev, k, ms.demand, stamp, ref built, int.MaxValue, true, ref hit);
+                if (moving)
+                    linesStale += FullTiles(ms.ring[ms.next], k * SLOTS + ms.next, k, ms.demandNext, stamp, ref built, int.MaxValue, true, ref hit);
+                if (ms.prev >= 0 && Alpha(k) < 1f)
+                    linesStale += FullTiles(ms.ring[ms.prev], k * SLOTS + ms.prev, k, ms.demand, stamp, ref built, int.MaxValue, true, ref hit);
             }
             // 4. next: its slice of the period (only while the clock runs: a stopped clock never swaps it in)
-            if (math.abs(_hoursPerFrame) > 1e-9f)
+            if (moving)
                 foreach (int k in BuildOrder)
                 {
                     var ms = maps[k];
@@ -300,12 +318,25 @@ namespace VoxelEngine.Rendering
             lastLines = built; maxLines = math.max(maxLines, built); linesTotal += built; framesBuilt++;
         }
 
-        IEnumerable<int> LiveSlots(int k)
+        /// Zero-alloc live slot indices for map k: skips `prev` once Alpha(k) >= 1 (zero shader weight)
+        /// and skips `next` while the sun clock is paused (!moving, never rotated in).
+        public int LiveSlots(int k, out int s0, out int s1, out int s2)
         {
             var ms = maps[k];
-            if (ms.prev >= 0) yield return ms.prev;
-            yield return ms.cur;
-            yield return ms.next;
+            int n = 0;
+            s0 = s1 = s2 = -1;
+            if (ms.prev >= 0 && Alpha(k) < 1f) { s0 = ms.prev; n = 1; }
+            if (ms.cur >= 0)
+            {
+                if (n == 0) s0 = ms.cur; else s1 = ms.cur;
+                n++;
+            }
+            if (ms.next >= 0 && math.abs(_hoursPerFrame) > 1e-9f)
+            {
+                if (n == 0) s0 = ms.next; else if (n == 1) s1 = ms.next; else s2 = ms.next;
+                n++;
+            }
+            return n;
         }
 
         /// Full-tile jobs over rect r of one slot, nearest the camera's tile first (Chebyshev rings). staleOnly: rebuild held
@@ -394,15 +425,19 @@ namespace VoxelEngine.Rendering
         void MarkStaleBox(int3 lo, int3 hi)
         {
             for (int k = 0; k < MAPS; k++)
-                foreach (int si in LiveSlots(k))
+            {
+                int nSlots = LiveSlots(k, out int s0, out int s1, out int s2);
+                for (int si = 0; si < nSlots; si++)
                 {
-                    var sl = maps[k].ring[si];
+                    int idx = si == 0 ? s0 : (si == 1 ? s1 : s2);
+                    var sl = maps[k].ring[idx];
                     int4 r = BoxTexels(sl, k, lo, hi);
                     int tu0 = r.x >> 4, tu1 = math.min(r.z >> 4, tu0 + 31), tv0 = r.y >> 4, tv1 = math.min(r.w >> 4, tv0 + 31);
                     for (int tv = tv0; tv <= tv1; tv++)
                     for (int tu = tu0; tu <= tu1; tu++)
                         if (sl.Holds(tu, tv)) sl.stale[StorageTile(tu, tv)] = true;
                 }
+            }
         }
 
         // =====================================================================

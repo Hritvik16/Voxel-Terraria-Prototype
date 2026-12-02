@@ -172,7 +172,19 @@ public class EditService : IEditService
                 "EditService.AttachWorld has not been called. The engine's terrain writer is " +
                 "ChunkStore.SetVoxel (§8.3); this class orchestrates it and cannot run alone.");
 
-        if (!WriteOne(worldVoxelCoord, material, out _)) return false;
+        int3 chunkCoord = CoordMath.VoxelToChunk(worldVoxelCoord);
+        if (!_residency.IsResident(chunkCoord)) { EditsRejectedNotResident++; return false; }
+        byte previous = _world.GetVoxel(worldVoxelCoord);
+        if (previous == material) { EditsNoOp++; return false; }
+
+        _writer.SetVoxel(worldVoxelCoord, material);
+        _dirty?.MarkDirty(chunkCoord);
+        VoxelEngine.Rendering.SunCache.NotifyEditedVoxel(worldVoxelCoord);   // task 256: the sun cache's dirty box (no-op while off)
+        VoxelsWritten++;
+
+        NotifyLightingEdited(worldVoxelCoord, previous, material);
+        if ((previous == 0) != (material == 0))   // task 165: only an air <-> solid change can move light
+            VoxelEngine.Rendering.TorchFloodPool.NotifyVoxelChanged(worldVoxelCoord);   // task 158 (no-op while OFF)
 
         NotifyEdited(worldVoxelCoord);
         return true;
