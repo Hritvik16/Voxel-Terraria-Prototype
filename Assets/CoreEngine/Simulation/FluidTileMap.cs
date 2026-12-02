@@ -47,23 +47,35 @@ namespace VoxelEngine.Simulation
         public readonly int TileShift;
         public readonly int TileCells;
 
-        /// Ring size in TILES, per axis. Powers of two.
-        ///
-        /// §6.2: a non-power-of-two does not fail loudly, it ALIASES SILENTLY.
-        /// That exact bug ("phantom terrain") has already happened once here.
+        /// Ring size in TILES, per axis. Powers of two (kept for RadiusFitsRing
+        /// and RingIndex compatibility; storage uses the compact spatial hash below).
         public readonly int3 RingDimsTiles;
         public readonly int TileCapacity;
 
-        private readonly int[] _ringSlot;      // ring index -> slot, or NO_TILE
-        private readonly int3[] _ringCoord;    // ring index -> the tile coord that owns the entry
-        private readonly int3[] _slotCoord;    // slot -> its tile coord
-        private readonly int[] _slotLive;      // slot -> live fluid cells (the §3.10 count)
+        /// Power-of-two capacity of the open-addressed spatial hash table.
+        /// Sized >= max(4096, NextPow2(TileCapacity * 4)) so load factor stays <= 0.25.
+        public readonly int HashSize;
+        public int HashMask => _hashMask;
+
+        /// Monotonic version incremented whenever tile residency changes
+        /// (Acquire, Release, Clear). Lets FluidGpuSimulation skip uploading
+        /// the tile directory on ticks where residency did not change.
+        public long TileDirectoryVersion { get; private set; }
+
+        private readonly int _hashMask;
+        private readonly int4[] _hashTable;     // .xyz = tile coord, .w = slot or NO_TILE
+        private readonly int3[] _slotCoord;     // slot -> its tile coord
+        private readonly bool[] _slotOccupied;  // slot -> true iff currently resident
+        private readonly int[] _slotLive;       // slot -> live fluid cells (the §3.10 count)
         private readonly long[] _slotLastActive; // slot -> Clock of the last op/wake in it (AwakeOnly)
         private readonly int[] _freeSlots;
         private int _freeCount;
 
         private readonly int3 _ringMask;
         private readonly int _shiftY, _shiftZ;
+
+        /// Direct view of the tombstone-free hash table for zero-copy GPU upload.
+        internal int4[] HashTableData => _hashTable;
 
         public int ResidentTiles { get; private set; }
         public int PeakResidentTiles { get; private set; }
@@ -101,12 +113,14 @@ namespace VoxelEngine.Simulation
             _shiftY = Log2(ringDimsTiles.x);
             _shiftZ = _shiftY + Log2(ringDimsTiles.y);
 
-            int ringCount = ringDimsTiles.x * ringDimsTiles.y * ringDimsTiles.z;
-            _ringSlot = new int[ringCount];
-            _ringCoord = new int3[ringCount];
-            for (int i = 0; i < ringCount; i++) _ringSlot[i] = NO_TILE;
+            HashSize = NextPow2(Math.Max(4096, tileCapacity * 4));
+            _hashMask = HashSize - 1;
+            _hashTable = new int4[HashSize];
+            var emptyEntry = new int4(0, 0, 0, NO_TILE);
+            for (int i = 0; i < HashSize; i++) _hashTable[i] = emptyEntry;
 
             _slotCoord = new int3[tileCapacity];
+            _slotOccupied = new bool[tileCapacity];
             _slotLive = new int[tileCapacity];
             _slotLastActive = new long[tileCapacity];
             _freeSlots = new int[tileCapacity];
@@ -117,6 +131,19 @@ namespace VoxelEngine.Simulation
         // =====================================================================
         // Addressing -- bitwise only (§0: no float division, no modulo)
         // =====================================================================
+
+        /// Unsigned 32-bit spatial hash matching FluidCA.compute's HashTileCoord
+        /// bit-for-bit across positive and negative coordinates.
+        public static uint HashTileCoord(int3 c)
+        {
+            uint h = unchecked((uint)c.x * 73856093u)
+                   ^ unchecked((uint)c.y * 19349663u)
+                   ^ unchecked((uint)c.z * 83492791u);
+            h ^= h >> 16;
+            h *= 0x7FEB352Du;
+            h ^= h >> 15;
+            return h;
+        }
 
         public int3 TileOf(int3 voxel) => new int3(
             voxel.x >> TileShift, voxel.y >> TileShift, voxel.z >> TileShift);
@@ -129,16 +156,20 @@ namespace VoxelEngine.Simulation
 
         /// The slot holding this tile, or NO_TILE.
         ///
-        /// THE IDENTITY CHECK IS NOT OPTIONAL. A ring entry is only yours if it
-        /// records your coordinate; without that, two tiles a whole ring apart
-        /// answer to the same index and the second silently reads the first's
-        /// cells. That is §6.2's aliasing bug, in a different buffer.
+        /// Full 3D coordinate identity check in every probe bucket eliminates
+        /// toroidal aliasing entirely while shrinking the directory from 40 MiB
+        /// to 64 KiB (for 480-1024 tiles).
         public int TryGetSlot(int3 tileCoord)
         {
-            int r = RingIndex(tileCoord);
-            int slot = _ringSlot[r];
-            if (slot == NO_TILE) return NO_TILE;
-            return _ringCoord[r].Equals(tileCoord) ? slot : NO_TILE;
+            int idx = (int)(HashTileCoord(tileCoord) & (uint)_hashMask);
+            for (int probe = 0; probe < HashSize; probe++)
+            {
+                int4 e = _hashTable[idx];
+                if (e.w == NO_TILE) return NO_TILE;
+                if (e.x == tileCoord.x && e.y == tileCoord.y && e.z == tileCoord.z) return e.w;
+                idx = (idx + 1) & _hashMask;
+            }
+            return NO_TILE;
         }
 
         public int SlotForVoxel(int3 voxel) => TryGetSlot(TileOf(voxel));
@@ -180,45 +211,95 @@ namespace VoxelEngine.Simulation
         /// pool is full. Idempotent for an existing tile.
         public int Acquire(int3 tileCoord)
         {
-            int existing = TryGetSlot(tileCoord);
-            if (existing != NO_TILE) return existing;
-
-            int r = RingIndex(tileCoord);
-            // A stale entry from a tile that is no longer resident: the slide
-            // and the release both clear, so reaching here with an occupied
-            // entry means a DIFFERENT live tile aliases this index -- which the
-            // radius is supposed to make impossible (see AssertNoAliasing).
-            if (_ringSlot[r] != NO_TILE) return NO_TILE;
-
-            if (_freeCount == 0) { PoolExhaustionsTotal++; return NO_TILE; }
+            int idx = (int)(HashTileCoord(tileCoord) & (uint)_hashMask);
+            int emptyIdx = -1;
+            for (int probe = 0; probe < HashSize; probe++)
+            {
+                int4 e = _hashTable[idx];
+                if (e.w == NO_TILE) { emptyIdx = idx; break; }
+                if (e.x == tileCoord.x && e.y == tileCoord.y && e.z == tileCoord.z) return e.w;
+                idx = (idx + 1) & _hashMask;
+            }
+            if (emptyIdx < 0 || _freeCount == 0) { PoolExhaustionsTotal++; return NO_TILE; }
 
             int slot = _freeSlots[--_freeCount];
             _slotCoord[slot] = tileCoord;
+            _slotOccupied[slot] = true;
             _slotLive[slot] = 0;
             _slotLastActive[slot] = Clock;
             if (_unsettled.Remove(tileCoord)) { UnsettledReadmittedTotal++; SeedRequested = true; }
-            _ringSlot[r] = slot;
-            _ringCoord[r] = tileCoord;
+            _hashTable[emptyIdx] = new int4(tileCoord.x, tileCoord.y, tileCoord.z, slot);
             ResidentTiles++;
             TilesAcquiredTotal++;
+            TileDirectoryVersion++;
             if (ResidentTiles > PeakResidentTiles) PeakResidentTiles = ResidentTiles;
             return slot;
         }
 
         public bool Release(int3 tileCoord)
         {
-            int r = RingIndex(tileCoord);
-            int slot = _ringSlot[r];
-            if (slot == NO_TILE || !_ringCoord[r].Equals(tileCoord)) return false;
+            int idx = (int)(HashTileCoord(tileCoord) & (uint)_hashMask);
+            int found = -1;
+            int slot = NO_TILE;
+            for (int probe = 0; probe < HashSize; probe++)
+            {
+                int4 e = _hashTable[idx];
+                if (e.w == NO_TILE) return false;
+                if (e.x == tileCoord.x && e.y == tileCoord.y && e.z == tileCoord.z)
+                {
+                    found = idx;
+                    slot = e.w;
+                    break;
+                }
+                idx = (idx + 1) & _hashMask;
+            }
+            if (found < 0) return false;
 
             if (AwakeOnly && !IsQuiet(slot)) RememberUnsettled(tileCoord);
-            _ringSlot[r] = NO_TILE;
-            _ringCoord[r] = default;
+
+            // Backward-shift deletion keeps linear-probing clusters tombstone-free
+            // so probe lengths stay tiny across hours of churn and _hashTable
+            // uploads straight to the GPU without a rebuild pass.
+            int hole = found;
+            int cur = (hole + 1) & _hashMask;
+            while (_hashTable[cur].w != NO_TILE)
+            {
+                int4 entry = _hashTable[cur];
+                int home = (int)(HashTileCoord(entry.xyz) & (uint)_hashMask);
+                if (((hole - home) & _hashMask) < ((cur - home) & _hashMask))
+                {
+                    _hashTable[hole] = entry;
+                    hole = cur;
+                }
+                cur = (cur + 1) & _hashMask;
+            }
+            _hashTable[hole] = new int4(0, 0, 0, NO_TILE);
+
+            _slotOccupied[slot] = false;
             _slotLive[slot] = 0;
             _freeSlots[_freeCount++] = slot;
             ResidentTiles--;
             TilesReleasedTotal++;
+            TileDirectoryVersion++;
             return true;
+        }
+
+        /// Releases every resident tile and resets the spatial hash table.
+        public void Clear()
+        {
+            if (ResidentTiles == 0) return;
+            var emptyEntry = new int4(0, 0, 0, NO_TILE);
+            for (int i = 0; i < HashSize; i++) _hashTable[i] = emptyEntry;
+            for (int s = 0; s < TileCapacity; s++)
+            {
+                _slotOccupied[s] = false;
+                _slotLive[s] = 0;
+                _freeSlots[s] = TileCapacity - 1 - s;
+            }
+            _freeCount = TileCapacity;
+            TilesReleasedTotal += ResidentTiles;
+            ResidentTiles = 0;
+            TileDirectoryVersion++;
         }
 
         // =====================================================================
@@ -301,19 +382,23 @@ namespace VoxelEngine.Simulation
             if (slot != NO_TILE) _slotLastActive[slot] = Clock;
         }
 
+        /// Stamps an already-resolved resident slot as active now (avoids a repeat lookup).
+        public void NoteActivitySlot(int slot)
+        {
+            if (slot >= 0 && slot < TileCapacity) _slotLastActive[slot] = Clock;
+        }
+
         public bool IsQuiet(int slot) => Clock - _slotLastActive[slot] >= QuietTicks;
 
         /// Releases every resident tile that has been quiet for QuietTicks.
-        /// Quiet tiles are settled, so they are NOT remembered. O(TileCapacity)
-        /// over the slots, not O(ring) (the ring is 2M entries).
+        /// Quiet tiles are settled, so they are NOT remembered. O(TileCapacity).
         public int ReleaseQuietTiles()
         {
             int freed = 0;
             for (int s = 0; s < TileCapacity; s++)
             {
-                int3 c = _slotCoord[s];
-                if (TryGetSlot(c) != s || !IsQuiet(s)) continue;   // a free slot keeps its old coord
-                if (Release(c)) freed++;
+                if (!_slotOccupied[s] || !IsQuiet(s)) continue;
+                if (Release(_slotCoord[s])) freed++;
             }
             return freed;
         }
@@ -338,11 +423,10 @@ namespace VoxelEngine.Simulation
         public int ReleaseEmptyTiles()
         {
             int freed = 0;
-            for (int r = 0; r < _ringSlot.Length; r++)
+            for (int s = 0; s < TileCapacity; s++)
             {
-                int slot = _ringSlot[r];
-                if (slot == NO_TILE || _slotLive[slot] != 0) continue;
-                if (Release(_ringCoord[r])) freed++;
+                if (!_slotOccupied[s] || _slotLive[s] != 0) continue;
+                if (Release(_slotCoord[s])) freed++;
             }
             return freed;
         }
@@ -353,13 +437,13 @@ namespace VoxelEngine.Simulation
         {
             int freed = 0;
             int half = TileEdge >> 1;
-            for (int r = 0; r < _ringSlot.Length; r++)
+            for (int s = 0; s < TileCapacity; s++)
             {
-                int slot = _ringSlot[r];
-                if (slot == NO_TILE) continue;
-                int3 c = (_ringCoord[r] << TileShift) + new int3(half, half, half);
+                if (!_slotOccupied[s]) continue;
+                int3 tc = _slotCoord[s];
+                int3 c = (tc << TileShift) + new int3(half, half, half);
                 if (FluidActiveRegion.BeyondSleepRadius(c, centreVoxel, sleepRadiusVoxels)
-                    && Release(_ringCoord[r])) freed++;
+                    && Release(tc)) freed++;
             }
             return freed;
         }
@@ -374,56 +458,69 @@ namespace VoxelEngine.Simulation
         }
 
         /// The resident tile farthest from `centreVoxel` (TileDistSq), or false
-        /// if none is resident. O(TileCapacity) over the slots, not O(ring).
+        /// if none is resident. O(TileCapacity) over the slots.
         public bool TryFarthestResident(int3 centreVoxel, out int3 coord, out long distSq)
         {
             coord = default; distSq = -1;
             for (int s = 0; s < TileCapacity; s++)
             {
+                if (!_slotOccupied[s]) continue;
                 int3 c = _slotCoord[s];
-                if (TryGetSlot(c) != s) continue;            // a free slot keeps its old coord
                 long d2 = TileDistSq(c, centreVoxel);
                 if (d2 > distSq) { distSq = d2; coord = c; }
             }
             return distSq >= 0;
         }
 
+        /// Zero-allocation snapshot of every resident tile coord into `dst`.
+        /// O(TileCapacity) over the slot table rather than scanning a 2M-entry ring.
+        public void FillResidentTileCoords(System.Collections.Generic.List<int3> dst)
+        {
+            dst.Clear();
+            if (ResidentTiles == 0) return;
+            for (int s = 0; s < TileCapacity; s++)
+                if (_slotOccupied[s]) dst.Add(_slotCoord[s]);
+        }
+
         /// The coords of every resident tile, snapshotted.
         ///
         /// SNAPSHOTTED ON PURPOSE: callers release while iterating, and Release
-        /// mutates the ring the enumeration would be walking.
+        /// mutates the directory the enumeration would be walking.
         public System.Collections.Generic.List<int3> ResidentTileCoords()
         {
             var list = new System.Collections.Generic.List<int3>(ResidentTiles);
-            for (int r = 0; r < _ringSlot.Length; r++)
-                if (_ringSlot[r] != NO_TILE) list.Add(_ringCoord[r]);
+            FillResidentTileCoords(list);
             return list;
         }
 
         /// Would two tiles inside the wake radius collide on one ring entry?
         ///
-        /// The ring is only safe while the resident set spans fewer tiles than
-        /// the ring does. That holds by construction when the ring covers the
-        /// radius, and this makes the invariant checkable instead of assumed --
-        /// the §6.2 bug was exactly an aliasing assumption nobody could test.
+        /// Kept as a compatibility check against RingDimsTiles.
         public bool RadiusFitsRing(int wakeRadiusVoxels)
         {
             int spanTiles = ((2 * wakeRadiusVoxels) >> TileShift) + 2;
             return spanTiles <= math.cmin(RingDimsTiles);
         }
 
-        /// Bytes the GPU must allocate for this configuration: the directory
-        /// plus the per-cell buffers for the whole tile pool. The number the
-        /// design exists to bound, computed from the actual configuration
+        /// Bytes the GPU must allocate for this configuration: the spatial hash
+        /// directory plus the per-cell buffers for the whole tile pool. The number
+        /// the design exists to bound, computed from the actual configuration
         /// rather than estimated.
         public long GpuBytes(int bytesPerCell)
         {
-            long ring = (long)RingDimsTiles.x * RingDimsTiles.y * RingDimsTiles.z * sizeof(int);
+            long dir = (long)HashSize * 16;   // int4(coord.xyz, slot) per bucket
             long cells = (long)TileCapacity * TileCells * bytesPerCell;
-            return ring + cells;
+            return dir + cells;
         }
 
         // =====================================================================
+
+        private static int NextPow2(int v)
+        {
+            int p = 1;
+            while (p < v) p <<= 1;
+            return p;
+        }
 
         private static void RequirePow2(int v, string name)
         {

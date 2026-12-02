@@ -62,6 +62,8 @@
 #pragma kernel CSRecycle
 #pragma kernel CSWakeScan
 #pragma kernel CSFinalize
+#pragma kernel CSInitCells
+#pragma kernel CSInitSlots
 
 #include "../Coord/CoordMath.hlsl"
 
@@ -164,7 +166,7 @@ RWStructuredBuffer<int>       SlotAtBuffer;   // cell -> owning slot, or NONE
 // -- freed indices are reused -- in the shape the hardware allows. §7.8 asks
 // the port to match the oracle's steady-state behaviour, not its data layout.
 RWStructuredBuffer<uint>      FreeList;       // recycled slot indices
-RWStructuredBuffer<int>       ReactedBuffer;  // cell -> 1 if a reaction spoke for it
+RWStructuredBuffer<uint>      ReactedBuffer;  // bit-packed: 1 bit/cell (cell >> 5, bit cell & 31)
 // Cells a DESCENDING commit touched this tick. CSWakeScan re-promotes their
 // mobile neighbours immediately, on the GPU, in the same tick.
 //
@@ -175,7 +177,9 @@ RWStructuredBuffer<int>       ReactedBuffer;  // cell -> 1 if a reaction spoke f
 // stranded a layer high, with mass conserved exactly. §7.6's "any adjacent edit
 // re-promotes" is about the EDIT path; fluid waking its own neighbours is the
 // CA's own business and belongs on the GPU where it can be immediate.
-RWStructuredBuffer<int>       WakeMark;
+// Bit-packed: 2 bits/cell (cell >> 4, shift (cell & 15) * 2).
+// Values under InterlockedOr: 0 = none, bit 0 (1) = narrow, bit 1 (2) = broad (3 = both).
+RWStructuredBuffer<uint>      WakeMark;
 RWStructuredBuffer<uint>      Counters;       // [0]=slotHighWater [1]=freeCursor [2]=opCount(dbg) [3]=wakeCount
 // THE OP-LIST IS ONE PLAIN STRUCTURED BUFFER, READ BACK WITH ONE REQUEST.
 //
@@ -206,8 +210,38 @@ RWStructuredBuffer<int>       WakeRequests;   // cells the CPU asked to wake (§
 //   [6] claims CSCommit saw                  [7] commits CSCommit applied
 //   [8] intent: orphan-freed                 [9] intent: no legal destination
 //  [10] commit reject: home mismatch        [11] commit reject: dst not air
+//  [12..15,17] CSPromote probes             [16] promote rejected: radius
+//  [18] promote rejected: pool full
 RWStructuredBuffer<uint>      DebugCounters;
-#define DBG(i) InterlockedAdd(DebugCounters[i], 1u)
+int _FluidDebugCounters;
+
+void DbgInc(uint idx)
+{
+    if (_FluidDebugCounters != 0) InterlockedAdd(DebugCounters[idx], 1u);
+}
+#define DBG(i) DbgInc((uint)(i))
+
+bool IsReacted(int cell)
+{
+    return (ReactedBuffer[(uint)cell >> 5] & (1u << ((uint)cell & 31u))) != 0u;
+}
+
+void MarkReacted(int cell)
+{
+    InterlockedOr(ReactedBuffer[(uint)cell >> 5], 1u << ((uint)cell & 31u));
+}
+
+uint ReadWakeMark(int cell)
+{
+    uint shift = ((uint)cell & 15u) << 1;
+    return (WakeMark[(uint)cell >> 4] >> shift) & 3u;
+}
+
+void SetWakeMark(int cell, uint mark)
+{
+    uint shift = ((uint)cell & 15u) << 1;
+    InterlockedOr(WakeMark[(uint)cell >> 4], (mark & 3u) << shift);
+}
 
 
 // ---- Material registry (A.7 flags + §7.4 tick intervals), 256 entries ----
@@ -266,9 +300,7 @@ int   _Tiled;             // 0 = dense region (original), 1 = sparse tiles
 int   _TileShift;         // log2(tile edge in voxels)
 int   _TileCellShift;     // log2(cells per tile) = 3 * _TileShift
 int   _HomeShift;         // bits for the in-tile offset in FluidSlot's home
-int4  _RingMaskTiles;     // (ringDims - 1) per axis, powers of two (§6.2)
-int   _RingShiftY;
-int   _RingShiftZ;
+uint  _TileHashMask;      // HashSize - 1 (power-of-two spatial hash table)
 uint  _ActiveTileCount;
 
 // Threads per DISPATCH ROW. Thread groups are capped at 65535 PER DIMENSION,
@@ -280,9 +312,9 @@ uint  _ActiveTileCount;
 // that still fit stay 1D (gy = 1), so the dense path is bit-identical.
 int   _DispatchRowThreads;
 
-// ring index -> tile slot, or NONE. Maintained EXACTLY by the CPU (cleared on
-// release), so there is never a stale entry for the GPU to catch.
-StructuredBuffer<int> TileDirectory;
+// Open-addressed spatial hash table (tombstone-free, uploaded only on change):
+// each entry is int4(tileCoord.xyz, slot), with slot == -1 for empty buckets.
+StructuredBuffer<int4> TileDirectory;
 // slot -> tile coord, 4 ints per slot, so RegionVoxel can invert an index.
 StructuredBuffer<int> TileCoords;
 // this tick's active slots, compacted, so dispatch is O(fluid) not O(capacity).
@@ -313,6 +345,33 @@ bool EmitOp(int3 dst, uint material, int3 src, uint flags, uint expectAtDst)
 // =========================================================================
 // Region addressing -- bitwise only (§0.1 invariant 2)
 // =========================================================================
+
+/// Unsigned 32-bit spatial hash matching FluidTileMap.HashTileCoord bit-for-bit.
+uint HashTileCoord(int3 c)
+{
+    uint h = ((uint)c.x * 73856093u)
+           ^ ((uint)c.y * 19349663u)
+           ^ ((uint)c.z * 83492791u);
+    h ^= h >> 16;
+    h *= 0x7FEB352Du;
+    h ^= h >> 15;
+    return h;
+}
+
+int LookupTileSlot(int3 tile)
+{
+    uint idx = HashTileCoord(tile) & _TileHashMask;
+    [loop]
+    for (uint probe = 0u; probe <= _TileHashMask; probe++)
+    {
+        int4 entry = TileDirectory[idx];
+        if (entry.w < 0) return -1;
+        if (entry.x == tile.x && entry.y == tile.y && entry.z == tile.z) return entry.w;
+        idx = (idx + 1u) & _TileHashMask;
+    }
+    return -1;
+}
+
 /// World voxel -> cell index, or -1 when the cell is not in the active set.
 /// Bitwise only (§0). Under tiling the index is slot-major -- slot * cellsPerTile
 /// + in-tile offset -- which is what makes RegionVoxel invertible.
@@ -321,12 +380,16 @@ int RegionIndex(int3 v)
     if (_Tiled == 0)
     {
         int3 r = v - _RegionOriginVoxels.xyz;
+        if (r.x < 0 || r.y < 0 || r.z < 0 ||
+            r.x >= (int)_RegionDimsVoxels.x ||
+            r.y >= (int)_RegionDimsVoxels.y ||
+            r.z >= (int)_RegionDimsVoxels.z)
+            return -1;
         return r.x | (r.y << _RegionShifts.x) | (r.z << (_RegionShifts.x + _RegionShifts.y));
     }
 
     int3 tile = int3(v.x >> _TileShift, v.y >> _TileShift, v.z >> _TileShift);
-    int3 w = tile & _RingMaskTiles.xyz;
-    int slot = TileDirectory[w.x | (w.y << _RingShiftY) | (w.z << _RingShiftZ)];
+    int slot = LookupTileSlot(tile);
     if (slot < 0) return -1;                       // no tile here: sparse by design
 
     int m = (1 << _TileShift) - 1;
@@ -334,19 +397,9 @@ int RegionIndex(int3 v)
     return (slot << _TileCellShift) | local;
 }
 
-/// Is this voxel in the active set? Under tiling that is exactly "its tile
-/// exists", so every caller that indexes a buffer after this check is guarded
-/// by the same test that produced the index.
+/// Is this voxel in the active set?
 bool InRegion(int3 v)
 {
-    if (_Tiled == 0)
-    {
-        int3 r = v - _RegionOriginVoxels.xyz;
-        return r.x >= 0 && r.y >= 0 && r.z >= 0
-            && r.x < (int)_RegionDimsVoxels.x
-            && r.y < (int)_RegionDimsVoxels.y
-            && r.z < (int)_RegionDimsVoxels.z;
-    }
     return RegionIndex(v) >= 0;
 }
 
@@ -476,16 +529,20 @@ void SetHome(inout FluidSlot s, int regionCellIndex)
 
 bool WithinActiveRadius(int3 v)
 {
-    int3 d = v - _PlayerVoxel.xyz;
-    return (d.x * d.x + d.y * d.y + d.z * d.z) <= (_ActiveRadiusVoxels * _ActiveRadiusVoxels);
+    // Float3 squared distance avoids signed int32 overflow beyond ~26,754 voxels (~2.67 km)
+    // while staying bit-exact for radii up to 4096 (r^2 <= 2^24).
+    float3 d = (float3)(v - _PlayerVoxel.xyz);
+    float r = (float)_ActiveRadiusVoxels;
+    return dot(d, d) <= r * r;
 }
 
 /// §7.4's demote test, deliberately NOT the negation of WithinActiveRadius.
 /// See _SleepRadiusVoxels: the gap between the two radii is the hysteresis band.
 bool BeyondSleepRadius(int3 v)
 {
-    int3 d = v - _PlayerVoxel.xyz;
-    return (d.x * d.x + d.y * d.y + d.z * d.z) > (_SleepRadiusVoxels * _SleepRadiusVoxels);
+    float3 d = (float3)(v - _PlayerVoxel.xyz);
+    float r = (float)_SleepRadiusVoxels;
+    return dot(d, d) > r * r;
 }
 
 // C.7 tie-variety hash. Identical constants and mixing to
@@ -527,6 +584,37 @@ void LateralOrder(int3 c, int salt, out int2 dirs[4])
 }
 
 // =========================================================================
+// CSInitCells / CSInitSlots -- startup GPU initialisation (replaces ~200 MiB
+// of temporary managed arrays in FluidGpuSimulation's constructor).
+// =========================================================================
+[numthreads(64, 1, 1)]
+void CSInitCells(uint3 id : SV_DispatchThreadID)
+{
+    uint i = LinearThread(id);
+    if (i >= _RegionCellCount) return;
+    SlotAtBuffer[i] = NONE;
+    ClaimBuffer[i] = NONE;
+    if ((i & 31u) == 0u) ReactedBuffer[i >> 5] = 0u;
+    if ((i & 15u) == 0u) WakeMark[i >> 4] = 0u;
+}
+
+[numthreads(64, 1, 1)]
+void CSInitSlots(uint3 id : SV_DispatchThreadID)
+{
+    uint s = LinearThread(id);
+    if (s >= _SlotCapacity) return;
+    FluidSlot zero;
+    zero.brickDataIndex   = 0;
+    zero.localVoxelOffset = 0u;
+    zero.materialID       = 0u;
+    zero.sleepCounter     = 0u;
+    zero.viscosityPhase   = 0u;
+    zero.stateFlags       = 0u;
+    FluidSlots[s] = zero;
+    FreeList[s] = 0u;
+}
+
+// =========================================================================
 // CSClear -- FluidReferenceCPU.ClearPass
 // §7.3: "reset claim cells for active regions to a NONE sentinel."
 // Dispatched over the region rather than over a touched-list: on the GPU the
@@ -540,8 +628,16 @@ void CSClear(uint3 id : SV_DispatchThreadID)
     int i;
     if (!CellOfDispatch(LinearThread(id), i)) return;
     ClaimBuffer[i] = NONE;
-    ReactedBuffer[i] = 0;
-    WakeMark[i] = 0;
+    if (_Tiled == 0 || _TileCellShift >= 5)
+    {
+        if ((i & 31) == 0) ReactedBuffer[(uint)i >> 5] = 0u;
+        if ((i & 15) == 0) WakeMark[(uint)i >> 4] = 0u;
+    }
+    else
+    {
+        InterlockedAnd(ReactedBuffer[(uint)i >> 5], ~(1u << ((uint)i & 31u)));
+        InterlockedAnd(WakeMark[(uint)i >> 4], ~(3u << (((uint)i & 15u) << 1)));
+    }
 }
 
 // =========================================================================
@@ -594,13 +690,15 @@ void CSPromote(uint3 id : SV_DispatchThreadID)
     // kernel executed at all and what scalar uniforms it actually saw. A zero
     // in promote.seen has two causes -- the kernel never ran, or it ran with
     // _WakeRequestCount==0 -- and they are indistinguishable without this.
-    if (id.x == 0)
+    if (_FluidDebugCounters != 0 && LinearThread(id) == 0u)
     {
         DebugCounters[12] = 0xABCDu;              // "CSPromote executed"
         DebugCounters[13] = _WakeRequestCount;
         DebugCounters[14] = _RegionCellCount;
         DebugCounters[15] = (uint)_Tick;
-        DebugCounters[17] = SampleVoxel(RegionVoxel(WakeRequests[0]));  // what terrain the GPU actually reads
+        int c0 = _WakeRequestCount > 0u ? WakeRequests[0] : -1;
+        DebugCounters[17] = (c0 >= 0 && (uint)c0 < _RegionCellCount)
+            ? SampleVoxel(RegionVoxel(c0)) : 0u;  // what terrain the GPU actually reads
     }
 
     uint i = LinearThread(id);
@@ -698,16 +796,16 @@ void CSReact(uint3 id : SV_DispatchThreadID)
     for (int f = 0; f < 6; f++)
     {
         int3 n = c + FaceOffset(f);
-        if (!InRegion(n)) continue;
+        int nIdx = RegionIndex(n);
+        if (nIdx < 0) continue;
         uint other = SampleVoxel(n);
         uint selfProduct = ReactionSelfProduct[slot.materialID * 256u + other];
         if (selfProduct == 0xFFFFFFFFu) continue;
         uint otherProduct = ReactionOtherProduct[slot.materialID * 256u + other];
 
-        // Plain writes. If the counterpart slot reacts too it writes the same
-        // products to the same two cells -- an identical-value race, harmless.
-        ReactedBuffer[home] = 1;
-        ReactedBuffer[RegionIndex(n)] = 1;
+        // Atomic bit-set into bit-packed ReactedBuffer (multiple cells share a 32-bit word).
+        MarkReacted(home);
+        MarkReacted(nIdx);
 
         // Single-cell: each side expects its own current material to still be
         // there, so an edit that changed it drops the op instead of stomping it.
@@ -732,15 +830,15 @@ void CSReact(uint3 id : SV_DispatchThreadID)
 // =========================================================================
 bool TryClaim(uint s, inout FluidSlot slot, int3 dst)
 {
-    if (!InRegion(dst)) return false;
     int d = RegionIndex(dst);
+    if (d < 0) return false;
 
     // THE conservation rule (§7.3): "a legal destination must have been Air at
     // tick-start." Nothing in Clear, React or Intent writes terrain, so the
     // clipmap still holds tick-start state here -- which is exactly why
     // reactions defer their writes to the op-list instead of touching terrain.
     if (SampleVoxel(dst) != AIR) return false;
-    if (ReactedBuffer[d] != 0) return false;
+    if (IsReacted(d)) return false;
 
     // §7.3, 8.4: PLAIN STORE. Not InterlockedMin. If two sources target this
     // cell both write the same aligned word; one of the two values survives and
@@ -755,10 +853,10 @@ bool TryClaim(uint s, inout FluidSlot slot, int3 dst)
 /// this one sinks through. Only the cell directly above ever targets it.
 bool TrySwapClaim(uint s, inout FluidSlot slot, int3 dst)
 {
-    if (!InRegion(dst)) return false;
     int d = RegionIndex(dst);
+    if (d < 0) return false;
     if (!SinksThrough(slot.materialID, SampleVoxel(dst))) return false;
-    if (ReactedBuffer[d] != 0) return false;
+    if (IsReacted(d)) return false;
     ClaimBuffer[d] = (int)s;
     slot.stateFlags |= FLAG_BID_PLACED | FLAG_SWAP_BID;
     DBG(5);
@@ -802,7 +900,7 @@ void CSIntent(uint3 id : SV_DispatchThreadID)
         return;
     }
 
-    if (ReactedBuffer[home] != 0)
+    if (IsReacted(home))
     {
         slot.stateFlags = 0;
         FluidSlots[s] = slot;
@@ -833,10 +931,11 @@ void CSIntent(uint3 id : SV_DispatchThreadID)
     if (_FallOn != 0 && IsFluidMaterial(slot.materialID) && !IsGasMaterial(slot.materialID))
     {
         int3 b = int3(c.x, c.y - 1, c.z);
-        if (InRegion(b))
+        int bIdx = RegionIndex(b);
+        if (bIdx >= 0)
         {
             uint below = SampleVoxel(b);
-            bool bReacted = ReactedBuffer[RegionIndex(b)] != 0;
+            bool bReacted = IsReacted(bIdx);
             if (below == AIR && !bReacted)
             {
                 slot.stateFlags |= FLAG_EVALUATED;
@@ -847,8 +946,9 @@ void CSIntent(uint3 id : SV_DispatchThreadID)
                 [loop] for (int j = 2; j <= step; j++)
                 {
                     int3 v = int3(c.x, c.y - j, c.z);
-                    if (!InRegion(v)) break;
-                    if (SampleVoxel(v) != AIR || ReactedBuffer[RegionIndex(v)] != 0) { landed = true; break; }
+                    int vIdx = RegionIndex(v);
+                    if (vIdx < 0) break;
+                    if (SampleVoxel(v) != AIR || IsReacted(vIdx)) { landed = true; break; }
                     n = j;
                 }
                 slot.stateFlags = (slot.stateFlags & ~FALL_MASK) | ((landed ? 0u : k) << FALL_SHIFT);
@@ -935,7 +1035,7 @@ void CSCommit(uint3 id : SV_DispatchThreadID)
 
     if (SampleVoxel(hv) != slot.materialID) { DBG(10); return; }  // orphaned between Intent and Commit
     if (SlotAtBuffer[home] != s) { DBG(10); return; }
-    if (ReactedBuffer[d] != 0 || ReactedBuffer[home] != 0) return;
+    if (IsReacted((int)d) || IsReacted(home)) return;
 
     if ((slot.stateFlags & FLAG_SWAP_BID) != 0u)
     {
@@ -953,8 +1053,8 @@ void CSCommit(uint3 id : SV_DispatchThreadID)
         // material, or the CPU applies neither. src receives `light`.
         EmitOp(dv, slot.materialID | OP_WAKE_BIT, hv, OP_HAS_SRC | OP_SWAP, light);
         DBG(7);
-        WakeMark[home] = 2;
-        WakeMark[d] = 2;
+        SetWakeMark(home, 2u);
+        SetWakeMark((int)d, 2u);
         SlotAtBuffer[d] = s;
         SlotAtBuffer[home] = ls;
         SetHome(slot, (int)d);
@@ -998,11 +1098,14 @@ void CSCommit(uint3 id : SV_DispatchThreadID)
     // (FluidSlopedTerrainTests) and fixed there first. The narrow mark cannot
     // reintroduce the never-resting shuffle, because it never wakes a lateral
     // neighbour at the same level.
-    WakeMark[home] = 1;
     if (descended)
     {
-        WakeMark[home] = 2;
-        WakeMark[d] = 2;
+        SetWakeMark(home, 2u);
+        SetWakeMark((int)d, 2u);
+    }
+    else
+    {
+        SetWakeMark(home, 1u);
     }
 
     SlotAtBuffer[home] = NONE;
@@ -1178,30 +1281,39 @@ void CSWakeScan(uint3 id : SV_DispatchThreadID)
         [unroll]
         for (int sb = 0; sb < 5; sb++)
         {
-            int3 ns = c + below[sb];
-            if (!InRegion(ns)) continue;
-            if (SampleVoxel(ns) == AIR) { near = true; }
+            if (!near)
+            {
+                int3 ns = c + below[sb];
+                if (RegionIndex(ns) >= 0 && SampleVoxel(ns) == AIR) near = true;
+            }
         }
     }
 
-    // NARROW (mark 1 or 2): can THIS cell descend into a vacated one?
-    [unroll]
-    for (int b = 0; b < 5; b++)
+    // NARROW (mark 1, 2, or 3): can THIS cell descend into a vacated one?
+    if (!near)
     {
-        int3 n = c + below[b];
-        if (!InRegion(n)) continue;
-        if (WakeMark[RegionIndex(n)] != 0) near = true;
+        [unroll]
+        for (int b = 0; b < 5; b++)
+        {
+            if (!near)
+            {
+                int3 n = c + below[b];
+                int nIdx = RegionIndex(n);
+                if (nIdx >= 0 && ReadWakeMark(nIdx) != 0u) near = true;
+            }
+        }
     }
 
-    // BROAD (mark 2 only): a descending move genuinely changed the local level,
-    // so the whole 3x3x3 gets to re-evaluate.
+    // BROAD (mark bit 1 set -> value 2 or 3 under InterlockedOr): a descending
+    // move genuinely changed the local level, so the whole 3x3x3 re-evaluates.
     [loop] for (int dz = -1; dz <= 1 && !near; dz++)
     [loop] for (int dy = -1; dy <= 1 && !near; dy++)
     [loop] for (int dx = -1; dx <= 1 && !near; dx++)
     {
         int3 n = c + int3(dx, dy, dz);
-        if (!InRegion(n)) continue;
-        if (WakeMark[RegionIndex(n)] == 2) near = true;
+        int nIdx = RegionIndex(n);
+        if (nIdx < 0) continue;
+        if ((ReadWakeMark(nIdx) & 2u) != 0u) near = true;
     }
     if (!near) return;
 

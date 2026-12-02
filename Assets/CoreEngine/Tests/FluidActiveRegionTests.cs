@@ -258,4 +258,62 @@ public class FluidActiveRegionTests
         Assert.Greater(flips, 100,
             "the re-centre threshold does not subsume hysteresis -- both are needed");
     }
+
+    // =====================================================================
+    // Large-world coordinates beyond 2.67 km (int32 squared-distance overflow)
+    // =====================================================================
+
+    private static bool ShaderWithinActiveRadius(int3 v, int3 player, int r)
+    {
+        float3 d = (float3)(v - player);
+        float rf = r;
+        return math.dot(d, d) <= rf * rf;
+    }
+
+    private static bool ShaderBeyondSleepRadius(int3 v, int3 player, int r)
+    {
+        float3 d = (float3)(v - player);
+        float rf = r;
+        return math.dot(d, d) > rf * rf;
+    }
+
+    [Test]
+    public void ActiveAndSleepRadius_DoNotOverflowBeyond2_67Km()
+    {
+        // At 0.1 m/voxel, 26,755 voxels per axis is ~2.67 km and 3 * 26755^2
+        // exceeds int.MaxValue (signed int32 overflow wraps negative, falsely
+        // treating distant fluid as inside the active radius).
+        int wake = EngineConfig.FLUID_ACTIVE_RADIUS_VOXELS;              // 1280
+        int sleep = FluidActiveRegion.SleepRadiusFor(wake);              // 1472
+        int3 centre = new int3(50000, 64, -50000);
+
+        int3[] distantOffsets =
+        {
+            new int3(26755, 26755, 26755),    // 3 * d^2 > int.MaxValue
+            new int3(-26755, -26755, -26755),
+            new int3(46341, 0, 0),            // d.x^2 > int.MaxValue on 1 axis
+            new int3(0, 0, -46341),
+            new int3(100000, 1000, -100000),  // 10+ km
+            new int3(-500000, 0, 500000),     // 50+ km
+        };
+
+        foreach (int3 off in distantOffsets)
+        {
+            int3 v = centre + off;
+            Assert.IsFalse(FluidActiveRegion.WithinWakeRadius(v, centre, wake), $"CPU wake at offset {off}");
+            Assert.IsTrue(FluidActiveRegion.BeyondSleepRadius(v, centre, sleep), $"CPU sleep at offset {off}");
+            Assert.IsFalse(ShaderWithinActiveRadius(v, centre, wake), $"GPU float3 wake at offset {off}");
+            Assert.IsTrue(ShaderBeyondSleepRadius(v, centre, sleep), $"GPU float3 sleep at offset {off}");
+        }
+
+        // Exact boundary parity between CPU long and GPU float3 for shipped radii (r^2 < 2^24).
+        foreach (int dx in new[] { wake - 1, wake, wake + 1, sleep - 1, sleep, sleep + 1 })
+        {
+            int3 v = centre + new int3(dx, 0, 0);
+            Assert.AreEqual(FluidActiveRegion.WithinWakeRadius(v, centre, wake),
+                            ShaderWithinActiveRadius(v, centre, wake), $"wake parity at dx={dx}");
+            Assert.AreEqual(FluidActiveRegion.BeyondSleepRadius(v, centre, sleep),
+                            ShaderBeyondSleepRadius(v, centre, sleep), $"sleep parity at dx={dx}");
+        }
+    }
 }

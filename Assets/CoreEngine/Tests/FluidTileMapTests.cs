@@ -332,4 +332,109 @@ public class FluidTileMapTests
         Assert.AreEqual(v.y, back.y, "y");
         Assert.AreEqual(v.z, back.z, "z");
     }
+
+    // =====================================================================
+    // Spatial hash directory: negative coords, collision chains, versioning
+    // =====================================================================
+
+    [Test]
+    public void SpatialHash_NegativeCoordsLookupEvictionAndCollisionChain()
+    {
+        var m = Map(tileEdge: 32, ring: 128, cap: 512);
+        Assert.AreEqual(4096, m.HashSize, "480..1024 tiles use a 4096-entry (64 KiB) table");
+
+        // Find three distinct negative-coordinate tiles that hash to the SAME bucket
+        // so linear probing and backward-shift deletion are directly exercised.
+        int3 first = new int3(-1, -1, -1);
+        int targetBucket = (int)(FluidTileMap.HashTileCoord(first) & (uint)m.HashMask);
+        var colliding = new System.Collections.Generic.List<int3> { first };
+        for (int x = -2; colliding.Count < 3 && x > -500000; x--)
+        {
+            int3 cand = new int3(x, -17, -4096);
+            if ((int)(FluidTileMap.HashTileCoord(cand) & (uint)m.HashMask) == targetBucket)
+                colliding.Add(cand);
+        }
+        Assert.AreEqual(3, colliding.Count, "must find 3 keys sharing a hash bucket");
+
+        int s0 = m.Acquire(colliding[0]);
+        int s1 = m.Acquire(colliding[1]);
+        int s2 = m.Acquire(colliding[2]);
+        Assert.AreNotEqual(FluidTileMap.NO_TILE, s0);
+        Assert.AreNotEqual(FluidTileMap.NO_TILE, s1);
+        Assert.AreNotEqual(FluidTileMap.NO_TILE, s2);
+
+        // Delete the HEAD of the collision chain; backward-shift must keep the tail reachable.
+        Assert.IsTrue(m.Release(colliding[0]));
+        Assert.AreEqual(FluidTileMap.NO_TILE, m.TryGetSlot(colliding[0]), "released head is gone");
+        Assert.AreEqual(s1, m.TryGetSlot(colliding[1]), "second key in probe chain must survive head deletion");
+        Assert.AreEqual(s2, m.TryGetSlot(colliding[2]), "third key in probe chain must survive head deletion");
+
+        // Delete the MIDDLE key and verify tail still resolves and round-trips voxels.
+        Assert.IsTrue(m.Release(colliding[1]));
+        Assert.AreEqual(FluidTileMap.NO_TILE, m.TryGetSlot(colliding[1]));
+        Assert.AreEqual(s2, m.TryGetSlot(colliding[2]));
+
+        int3 negVoxel = (colliding[2] << m.TileShift) + new int3(19, 31, 0);
+        int cell = m.CellIndex(negVoxel);
+        Assert.AreNotEqual(-1, cell);
+        Assert.AreEqual(negVoxel, m.VoxelOfCell(cell));
+
+        // Zero-alloc FillResidentTileCoords matches ResidentTileCoords.
+        var dst = new System.Collections.Generic.List<int3>();
+        m.FillResidentTileCoords(dst);
+        Assert.AreEqual(1, dst.Count);
+        Assert.AreEqual(colliding[2], dst[0]);
+        CollectionAssert.AreEquivalent(m.ResidentTileCoords(), dst);
+    }
+
+    [Test]
+    public void SpatialHash_DirectoryVersionTracksAcquireReleaseClear()
+    {
+        var m = Map(tileEdge: 32, ring: 128, cap: 64);
+        Assert.AreEqual(0L, m.TileDirectoryVersion);
+
+        int3 a = new int3(-40, 2, -99);
+        int3 b = new int3(1024, -5, 2048);
+
+        Assert.AreNotEqual(FluidTileMap.NO_TILE, m.Acquire(a));
+        long v1 = m.TileDirectoryVersion;
+        Assert.AreEqual(1L, v1, "Acquire increments version");
+
+        // Idempotent re-acquire does not dirty the directory.
+        m.Acquire(a);
+        Assert.AreEqual(v1, m.TileDirectoryVersion, "idempotent Acquire must not bump version");
+
+        // Releasing a non-resident tile does not dirty the directory.
+        Assert.IsFalse(m.Release(b));
+        Assert.AreEqual(v1, m.TileDirectoryVersion, "no-op Release must not bump version");
+
+        m.Acquire(b);
+        Assert.AreEqual(2L, m.TileDirectoryVersion);
+
+        Assert.IsTrue(m.Release(a));
+        Assert.AreEqual(3L, m.TileDirectoryVersion, "Release increments version");
+
+        m.Clear();
+        Assert.AreEqual(0, m.ResidentTiles);
+        Assert.AreEqual(FluidTileMap.NO_TILE, m.TryGetSlot(b));
+        Assert.AreEqual(4L, m.TileDirectoryVersion, "Clear increments version when non-empty");
+
+        m.Clear();
+        Assert.AreEqual(4L, m.TileDirectoryVersion, "Clear on empty map is a no-op");
+    }
+
+    [Test]
+    public void SpatialHash_SizesCorrectlyAndDebugSlotsCoversDbg18()
+    {
+        var small = Map(cap: 480);
+        Assert.AreEqual(4096, small.HashSize);
+        var medium = Map(cap: 1024);
+        Assert.AreEqual(4096, medium.HashSize);
+        var large = Map(cap: 2048);
+        Assert.AreEqual(8192, large.HashSize);
+
+        Assert.GreaterOrEqual(FluidGpuSimulation.DebugSlots, 19,
+            "DBG(18) in CSPromote requires at least 19 slots");
+        Assert.AreEqual(FluidGpuSimulation.DebugSlots, FluidGpuSimulation.DebugCounterNames.Length);
+    }
 }
