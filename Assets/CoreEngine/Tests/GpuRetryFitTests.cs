@@ -193,4 +193,31 @@ public class GpuRetryFitTests
         Assert.AreEqual(4 + 3, _clip.GpuPoolRefusedTotal, "three of them refused again: the churn");
         Assert.AreEqual(3, _clip.GpuPoolReRefusedTotal);
     }
+
+    [Test]
+    public void PendingDirtyChunk_ReservedInRetryAvail_PreventsSlotStealingReRefusal()
+    {
+        FillAndRefuse(1, 1);   // Row(0) d2 and Row(1) d3 refused; pool full (8/8)
+        FreeFillers(1);        // 1 free slot (7/8)
+
+        // A new dirty chunk at d2 needs that 1 free slot: RetryGpuRefused must account for its
+        // demand instead of re-queuing Row(0) only for it to be stolen and re-refused.
+        int3 newcomer = new int3(0, 0, 1);
+        InsertDense(newcomer, 1);
+        _clip.UploadDirty(_store, _pool, int.MaxValue, Cam, int.MaxValue);
+
+        Assert.AreEqual(0, _clip.GpuPoolReRefusedTotal, "no slot-stealing re-refusal");
+        Assert.AreEqual(2, _clip.GpuPoolRefusedTotal, "no extra refusal churn");
+        Assert.IsFalse(_clip.IsGpuRefused(newcomer), "newcomer claimed the free slot");
+        Assert.AreEqual(Cap, _clip.GpuPoolInUse);
+        Assert.AreEqual(2, _clip.GpuPoolRefusedNow, "refused chunks stayed cleanly refused");
+
+        // Free another slot with no competing dirty chunks: Row(0) now retries and lands.
+        Evict(Filler(1));
+        _clip.UploadDirty(_store, _pool, int.MaxValue, Cam, int.MaxValue);
+        _clip.UploadDirty(_store, _pool, int.MaxValue, Cam, int.MaxValue);
+        Assert.AreEqual(0, _clip.GpuPoolReRefusedTotal);
+        Assert.IsFalse(_clip.IsGpuRefused(Row(0)));
+        Assert.AreEqual(1, _clip.GpuPoolRefusedNow);
+    }
 }

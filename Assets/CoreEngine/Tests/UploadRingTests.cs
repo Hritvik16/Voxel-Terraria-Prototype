@@ -115,4 +115,31 @@ public class UploadRingTests
         }
         finally { UploadRing.Enabled = was; }
     }
+
+    [Test]
+    public void Dispose_ReleasesAllRingAndTempSlots_AndIsIdempotent()
+    {
+        var dst = new uint[8192];
+        var src = new uint[2048];
+        for (int i = 0; i < src.Length; i++) src[i] = (uint)(i + 1);
+        var ring = new CpuUploadRing(slots: 2, slotUints: 1024, recCap: 16) { Latency = 4 };
+        // Force rotations + temporary slot allocation + leave a staging slot open (unflushed).
+        for (int i = 0; i < 4; i++) { ring.Write(dst, src, 0, (i * 1024) % 4096, 1024); ring.Flush(); }
+        ring.Write(dst, src, 0, 0, 64);   // open, unflushed
+        Assert.Greater(ring.TempsTotal, 0, "precondition: allocated temporary slot(s)");
+        Assert.Greater(ring.SlotsAllocated, 2);
+
+        ring.Dispose();
+        Assert.IsTrue(ring.IsDisposed);
+        Assert.AreEqual(ring.SlotsAllocated, ring.SlotsFreed, "every ring and temp slot freed");
+        Assert.AreEqual(0L, ring.TempBytesOutstanding, "no leaked temp bytes");
+
+        // Idempotent second Dispose + safe Tick/Flush no-ops + ReleaseShared.
+        ring.Dispose();
+        ring.Flush();
+        ring.Tick();
+        Assert.AreEqual(ring.SlotsAllocated, ring.SlotsFreed);
+        UploadRing.ReleaseShared();
+        Assert.IsNull(UploadRing.Shared);
+    }
 }

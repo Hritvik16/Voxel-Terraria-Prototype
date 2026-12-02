@@ -71,7 +71,7 @@ public partial class TerrainClipmap
         _fdRingMask = ringDims - new int3(1, 1, 1);
         _fdIndex = new int[ringDims.x * ringDims.y * ringDims.z];
         for (int i = 0; i < _fdIndex.Length; i++) _fdIndex[i] = -1;
-        FluidDirIndexBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _fdIndex.Length, 4);
+        FluidDirIndexBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, GraphicsBuffer.UsageFlags.LockBufferForWrite, _fdIndex.Length, 4);
         FluidDirIndexBuffer.SetData(_fdIndex);
         AllocFluidDirEntries(FluidDirInitialEntries);
     }
@@ -90,8 +90,8 @@ public partial class TerrainClipmap
         UploadShadow.Forget(FluidDirCoordBuffer); UploadShadow.Forget(FluidDirHandleBuffer);
         FluidDirCoordBuffer?.Release();
         FluidDirHandleBuffer?.Release();
-        FluidDirCoordBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, capacity * 4, 4);
-        FluidDirHandleBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, capacity * EngineConfig.BRICKS_PER_CHUNK, 4);
+        FluidDirCoordBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, GraphicsBuffer.UsageFlags.LockBufferForWrite, capacity * 4, 4);
+        FluidDirHandleBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, GraphicsBuffer.UsageFlags.LockBufferForWrite, capacity * EngineConfig.BRICKS_PER_CHUNK, 4);
         FluidDirCoordBuffer.SetData(_fdCoords);
         if (!GpuPoolEnabled) FluidDirHandleBuffer.SetData(_fdHandles);   // old entries keep their handles
         else
@@ -145,6 +145,7 @@ public partial class TerrainClipmap
             _fdCoords[e * 4 + 3] = -1;
             ReleaseHolder(_chunkSlotCount + e);
             _fdFree.Push(e);
+            if (!InMirrorBox(c) || store.GetChunk(c) == null) _lastUploadEpoch.Remove(c);
         }
 
         foreach (int3 c in _fdWanted)
@@ -254,6 +255,9 @@ public partial class TerrainClipmap
 
     private void DisposeFluidDir()
     {
+        UploadShadow.Forget(FluidDirIndexBuffer);
+        UploadShadow.Forget(FluidDirCoordBuffer);
+        UploadShadow.Forget(FluidDirHandleBuffer);
         FluidDirIndexBuffer?.Release(); FluidDirIndexBuffer = null;
         FluidDirCoordBuffer?.Release(); FluidDirCoordBuffer = null;
         FluidDirHandleBuffer?.Release(); FluidDirHandleBuffer = null;

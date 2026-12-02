@@ -117,9 +117,17 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
     // uploaded between them, and a dirtiness test starves forever. The wake
     // queue needs "an upload has happened SINCE I asked", which is what an
     // epoch answers and a boolean cannot. See FluidWakeQueue.
+    private static readonly double MsPerTick = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+    private sealed class ChunkDistanceComparer : IComparer<int3>
+    {
+        public int3 Camera;
+        public int Compare(int3 a, int3 b) => ChebyshevXZ(a, Camera).CompareTo(ChebyshevXZ(b, Camera));
+    }
+
     private long _uploadEpoch;
     private readonly Dictionary<int3, long> _lastUploadEpoch = new Dictionary<int3, long>();
     private readonly List<int3> _dirtyOrdered = new List<int3>();
+    private readonly ChunkDistanceComparer _dirtyComparer = new ChunkDistanceComparer();
     private readonly List<int> _dirtyBrickSlots = new List<int>();
 
     // --- TAA (task 06). ADDITIVE; nothing else reads these. Chunks whose GPU
@@ -141,13 +149,42 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
     public const int NUM_AIR_MIP_LEVELS = 4;
     private AirMipData _mips;
     private GraphicsBuffer[] _airMipBuffers;
+    private GraphicsBuffer _airMipDummy;
     public AirMipData Mips => _mips;
-    public GraphicsBuffer AirMipBuffer(int oneBasedLevel) => _airMipBuffers[oneBasedLevel - 1];
+    public GraphicsBuffer AirMipBuffer(int oneBasedLevel)
+    {
+        if (UseLegacyAirMipUpload)
+        {
+            EnsureLegacyAirMipData();
+            EnsureLegacyAirMipBuffers();
+            return _airMipBuffers[oneBasedLevel - 1];
+        }
+        return _airMipBuffers != null ? _airMipBuffers[oneBasedLevel - 1] : _airMipDummy;
+    }
     public int AirMipLevelCount => _mips != null ? _mips.NumLevels : 0;
 
     private AirMip.PackedMips _packed;
+    private int[] _packedDirtyMin;
+    private int[] _packedDirtyMax;
+    private int _packedDirtyMinWord = int.MaxValue;
+    private int _packedDirtyMaxWord = -1;
+    private bool _packedFullUpload;
+    private uint[] _shadowAirMipPacked;
     public GraphicsBuffer AirMipPackedBuffer { get; private set; }
     public AirMip.PackedMips Packed => _packed;
+    public int LastAirMipPackedUploadBytes { get; private set; }
+    /// Test hook (-nographics): mirror every AirMipPackedBuffer write into a CPU array.
+    public void EnableAirMipPackedShadow()
+    {
+        if (_packed == null) return;
+        _shadowAirMipPacked = new uint[_packed.Words.Length];
+        Array.Copy(_packed.Words, _shadowAirMipPacked, _packed.Words.Length);
+    }
+    public void ReadAirMipPackedForValidation(uint[] dst)
+    {
+        if (_shadowAirMipPacked != null) Array.Copy(_shadowAirMipPacked, dst, dst.Length);
+        else AirMipPackedBuffer.GetData(dst);
+    }
 
     public int3 WindowDimsBricks => _windowDimsBricks;
     public int3 WindowDimsChunks => _windowDimsChunks;
@@ -289,16 +326,29 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
         // slot the shader can address holds a value the CPU agrees with.
         ClipmapBuffer.SetData(_clipmapLocal);
 
-        _mips = AirMip.Build(_clipmapLocal, _windowDimsBricks, NUM_AIR_MIP_LEVELS);
-        _airMipBuffers = new GraphicsBuffer[_mips.NumLevels];
-        for (int k = 0; k < _mips.NumLevels; k++)
-        {
-            int count = _mips.Levels[k].Length;
-            _airMipBuffers[k] = new GraphicsBuffer(GraphicsBuffer.Target.Structured, count, 4);
-            UploadAirMipLevel(k);
-        }
+        // Single 1-uint (4 B) dummy buffer keeps RaymarchFeature bindings valid without
+        // allocating dead 9.14-36.56 MiB legacy air-mip buffers when !UseLegacyAirMipUpload.
+        _airMipDummy = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, 4);
+        _airMipDummy.SetData(new uint[1]);
 
-        RebuildAndUploadPacked();
+        // _clipmapLocal starts all-zero (uniform air), so packed mips start all-zero too.
+        // Avoid allocating unpacked _mips.Levels (9.14-36.56 MiB) or scanning L0 at startup;
+        // _mips keeps LevelDims metadata so RaymarchFeature.Mips.DimsOfLevel works unchanged.
+        _packed = AirMip.CreateEmptyPacked(_windowDimsBricks, NUM_AIR_MIP_LEVELS);
+        _packedDirtyMin = new int[_packed.NumLevels];
+        _packedDirtyMax = new int[_packed.NumLevels];
+        ResetPackedDirtyRange();
+        _mips = new AirMipData(_windowDimsBricks, _packed.LevelDims, new uint[_packed.NumLevels][]);
+
+        AirMipPackedBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured,
+            GraphicsBuffer.UsageFlags.LockBufferForWrite, _packed.Words.Length, 4);
+        AirMipPackedBuffer.SetData(_packed.Words);
+
+        if (UseLegacyAirMipUpload)
+        {
+            EnsureLegacyAirMipData();
+            EnsureLegacyAirMipBuffers();
+        }
         Active = this;
     }
 
@@ -306,7 +356,11 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
     {
         bool moved = !originChunks.Equals(_windowOrigin);
         _windowOrigin = originChunks;
-        if (moved && RecentreDirtiesStaleSlots) DirtyForeignSlots();
+        if (moved)
+        {
+            _packedFullUpload = true;
+            if (RecentreDirtiesStaleSlots) DirtyForeignSlots();
+        }
     }
 
     /// Slot owners (task 93e): every box position whose slot holds another chunk.
@@ -453,24 +507,24 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
             _parkedScratch.AddRange(_parkedOutOfBox);
             foreach (int3 c in _parkedScratch)
             {
-                if (store.GetChunk(c) == null) _parkedOutOfBox.Remove(c);
+                if (store.GetChunk(c) == null) { _parkedOutOfBox.Remove(c); _lastUploadEpoch.Remove(c); }
                 else if (InMirrorBox(c)) { _parkedOutOfBox.Remove(c); _dirtyChunks.Add(c); }
             }
         }
 
+        LastAirMipPackedUploadBytes = 0;
         if (_dirtyChunks.Count == 0 && stats.viewEvicted == 0) return stats;   // task 216: a retry's victims need their air mips sent
 
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        double phaseStart = 0;
+        long phaseStart = System.Diagnostics.Stopwatch.GetTimestamp();
 
         // Exempt chunks first (§3.7's 8.4 invariant), then the rest nearest-first
         // so the spread admits what the player is closest to seeing.
         stats.dirtySetSize = _dirtyChunks.Count;
-        phaseStart = sw.Elapsed.TotalMilliseconds;
         _dirtyOrdered.Clear();
         _dirtyOrdered.AddRange(_dirtyChunks);
-        _dirtyOrdered.Sort((a, b) => ChebyshevXZ(a, cameraChunk).CompareTo(ChebyshevXZ(b, cameraChunk)));
-        stats.sortMs = sw.Elapsed.TotalMilliseconds - phaseStart;
+        _dirtyComparer.Camera = cameraChunk;
+        _dirtyOrdered.Sort(_dirtyComparer);
+        stats.sortMs = (System.Diagnostics.Stopwatch.GetTimestamp() - phaseStart) * MsPerTick;
 
         _dirtyBrickSlots.Clear();
         int bytes = stats.viewEvictBytes;   // task 216: the retry's victims (0 without view eviction)
@@ -538,7 +592,7 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
                               + _dirtyBrickSlots.Count * EngineConfig.BRICK_BODY_BYTES
                               + packedReserve;
                 int chunkCost = EngineConfig.CLIPMAP_BYTES_PER_CHUNK
-                              + ProjectedBodyBytes(chunk);
+                              + ProjectedBodyBytes(chunk, chunkCoord, fluidEntry);
                 // Task 168e: under the upload ring's 1 MiB cap a dense chunk (up to 16 KB + 4096 x 512 B)
                 // can cost more than the cap minus the ~585 KB air-mip reserve, so it was deferred EVERY
                 // pass and never landed while the camera stood still (cost split, pinned walk_open:
@@ -564,7 +618,7 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
                 continue;
             }
 
-            phaseStart = sw.Elapsed.TotalMilliseconds;
+            phaseStart = System.Diagnostics.Stopwatch.GetTimestamp();
             int3 baseBrickCoord = chunkCoord * EngineConfig.CHUNK_EDGE_BRICKS;
 
             // A dirty chunk that is NO LONGER RESIDENT has been evicted, and it
@@ -605,32 +659,43 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
                 if (!owner.Equals(chunkCoord) && store.GetChunk(owner) != null)
                 {
                     _dirtyChunks.Remove(chunkCoord);
+                    _lastUploadEpoch.Remove(chunkCoord);
                     stats.evictClearsSkipped++;
                     continue;
                 }
             }
 
             // GPU body pool (task 93f): this slot's dense bricks get GPU slots, its
-            // previous ones are released. Pool full -> refused: written as air,
-            // counted, its shell draws it (IsGpuRefused), retried when slots free up.
+            // previous ones are released. Pool full -> refused: a new/aliased chunk is
+            // written as air and drawn by its shell (IsGpuRefused); an already-held chunk
+            // being edited/re-uploaded keeps its previous GPU slots intact instead of
+            // being blanked to air on a shortfall, and retries when slots free up.
             int slot = ChunkSlot(chunkCoord);
+            bool sameOwner = !evicted && _slotHeld[slot] && _slotOwner[slot].Equals(chunkCoord);
             bool refused = false;
             // Task 201a: sealed bricks (no ray reaches them) are staged uniform and take no GPU body.
             int nSealed = 0;
             if (SealActive && !evicted && cpuPool != null) { _sealPool = cpuPool; nSealed = ComputeSealed(chunk, cpuPool); }
             ulong[] sealedMask = nSealed > 0 ? _sealScratch : null;
-            bool mapped = AcquireHolder(slot, chunk, sealedMask);
+            bool mapped = AcquireHolder(slot, chunk, sealedMask, preserveOnRefusal: sameOwner);
             if (!mapped && !evicted)
             {
                 // Task 216: an in-view (or 5x5) chunk refused -> out-of-view, farther box chunks give
                 // up their bodies first (TerrainClipmap.ViewEvict.cs). Off / no view: false at once.
                 int ve0 = stats.viewEvictBytes;
-                if (TryEvictForView(chunkCoord, cameraChunk, _lastRefusedNeed - _gpuFreeTop, ref stats))
+                if (TryEvictForView(chunkCoord, cameraChunk, _lastRefusedShortfall, ref stats))
                 {
                     bytes += stats.viewEvictBytes - ve0;
-                    mapped = AcquireHolder(slot, chunk, sealedMask);
+                    mapped = AcquireHolder(slot, chunk, sealedMask, preserveOnRefusal: sameOwner);
                     if (mapped) GpuViewEvictSavedTotal++;
                 }
+            }
+            if (!mapped && sameOwner)
+            {
+                Refuse(chunkCoord);
+                _dirtyChunks.Remove(chunkCoord);
+                stats.stagingMs += (System.Diagnostics.Stopwatch.GetTimestamp() - phaseStart) * MsPerTick;
+                continue;
             }
             if (!mapped) { refused = true; Refuse(chunkCoord); }
             else if (!evicted) ForgetRefused(chunkCoord);
@@ -662,73 +727,76 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
                     _dirtyBrickSlots.Add((int)(handle & 0x3FFFFFFFu));
             }
 
-            stats.stagingMs += sw.Elapsed.TotalMilliseconds - phaseStart;
-            phaseStart = sw.Elapsed.TotalMilliseconds;
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            stats.stagingMs += (now - phaseStart) * MsPerTick;
+            phaseStart = now;
 
             // ONE contiguous write per chunk -- the whole point of chunk-major.
             WriteClipmapChunk(slot * EngineConfig.BRICKS_PER_CHUNK, ref stats);
             MarkHeightDirty(chunkCoord);   // task 168: the roof pyramid rebuilds this ring column
+            if (_slotHeld[slot] && !_slotOwner[slot].Equals(chunkCoord) && FluidDirEntryOf(_slotOwner[slot]) < 0)
+                _lastUploadEpoch.Remove(_slotOwner[slot]);
             _slotOwner[slot] = chunkCoord;
             _slotHeld[slot] = !air;
 
-            stats.clipmapSetMs += sw.Elapsed.TotalMilliseconds - phaseStart;
-            phaseStart = sw.Elapsed.TotalMilliseconds;
+            now = System.Diagnostics.Stopwatch.GetTimestamp();
+            stats.clipmapSetMs += (now - phaseStart) * MsPerTick;
+            phaseStart = now;
 
             int3 regionMax = baseBrickCoord + new int3(15, 15, 15);
-            AirMip.RebuildRegion(_clipmapLocal, _mips, baseBrickCoord, regionMax);
-
-            stats.mipRebuildMs += sw.Elapsed.TotalMilliseconds - phaseStart;
-            phaseStart = sw.Elapsed.TotalMilliseconds;
-            // Keep the packed mirror in lockstep with the pyramid, incrementally.
-            // Was a full AirMip.Pack() once per frame: ~2.4M cells rescanned and
-            // a fresh ~300 KB array allocated, every frame that uploaded
-            // anything. See AirMip.PackRegion.cs.
-            AirMip.PackRegion(_packed, _mips, baseBrickCoord, regionMax);
-
-            stats.packRegionMs += sw.Elapsed.TotalMilliseconds - phaseStart;
-            phaseStart = sw.Elapsed.TotalMilliseconds;
+            if (UseLegacyAirMipUpload)
+            {
+                EnsureLegacyAirMipData();
+                AirMip.RebuildRegion(_clipmapLocal, _mips, baseBrickCoord, regionMax);
+                now = System.Diagnostics.Stopwatch.GetTimestamp();
+                stats.mipRebuildMs += (now - phaseStart) * MsPerTick;
+                phaseStart = now;
+                AirMip.PackRegion(_packed, _mips, baseBrickCoord, regionMax,
+                    _packedDirtyMin, _packedDirtyMax, ref _packedDirtyMinWord, ref _packedDirtyMaxWord);
+                now = System.Diagnostics.Stopwatch.GetTimestamp();
+                stats.packRegionMs += (now - phaseStart) * MsPerTick;
+            }
+            else
+            {
+                AirMip.RebuildPackedRegion(_clipmapLocal, _windowDimsBricks, _packed, baseBrickCoord, regionMax,
+                    _packedDirtyMin, _packedDirtyMax, ref _packedDirtyMinWord, ref _packedDirtyMaxWord);
+                now = System.Diagnostics.Stopwatch.GetTimestamp();
+                stats.packRegionMs += (now - phaseStart) * MsPerTick;
+            }
+            phaseStart = now;
 
             _dirtyChunks.Remove(chunkCoord);
-            // COST MEASURED, NOT ASSUMED: this line was A/B'd against a full
-            // acceptance run with it commented out (2026-09-04). Both runs gave
-            // PASS 47 / FAIL 4 with staging p50 0.05 and p99 0.74-0.91, i.e. the
-            // epoch write is not measurable in the §4.3 upload budget. One
-            // Dictionary<int3,long> insert per uploaded chunk, and int3
-            // implements IEquatable so it does not box.
-            _lastUploadEpoch[chunkCoord] = _uploadEpoch;
+            if (evicted) _lastUploadEpoch.Remove(chunkCoord);
+            else _lastUploadEpoch[chunkCoord] = _uploadEpoch;
             if (RecordUploadedChunks && UploadedChunks.Count < UploadedChunksCap) UploadedChunks.Add(chunkCoord);
             VoxelEngine.Rendering.SunCache.NotifyChunkUploaded(chunkCoord);   // task 256: no-op unless -suncache 1 draws
             stats.chunksUploaded++;
             bytes += EngineConfig.CLIPMAP_BYTES_PER_CHUNK;
         }
 
-        phaseStart = sw.Elapsed.TotalMilliseconds;
+        phaseStart = System.Diagnostics.Stopwatch.GetTimestamp();
         bytes += UploadDirtyBrickBodies(cpuPool, ref stats);
         // Bodies first, then the index that makes the directory entries readable.
         FlushFluidDirIndex();
-        stats.brickSetMs = sw.Elapsed.TotalMilliseconds - phaseStart;
-        phaseStart = sw.Elapsed.TotalMilliseconds;
+        long afterBricks = System.Diagnostics.Stopwatch.GetTimestamp();
+        stats.brickSetMs = (afterBricks - phaseStart) * MsPerTick;
+        phaseStart = afterBricks;
 
         if (stats.chunksUploaded > 0 || stats.viewEvicted > 0)
         {
             if (UseLegacyAirMipUpload)
-                for (int k = 0; k < _mips.NumLevels; k++) UploadAirMipLevel(k);
-
-            // Upload only. The words were already updated in place by
-            // PackRegion above; the whole packed pyramid is ~300 KB at the
-            // Phase 4 mirror size, so one SetData is cheaper than tracking which
-            // word ranges are dirty.
-            if (_packed != null && !SuppressGpuUploads)
             {
-                if (UploadShadow.Enabled) UploadShadow.Record(AirMipPackedBuffer, "airmip packed", _packed.Words, 0, 0, _packed.Words.Length);
-                if (UploadRing.On) UploadRing.Shared.Write(AirMipPackedBuffer, _packed.Words, 0, 0, _packed.Words.Length);   // task 168e
-                else AirMipPackedBuffer.SetData(_packed.Words);
-                stats.setDataCalls++;
-                bytes += _packed.Words.Length * 4;
+                EnsureLegacyAirMipData();
+                EnsureLegacyAirMipBuffers();
+                for (int k = 0; k < _mips.NumLevels; k++) UploadAirMipLevel(k);
             }
+
+            int packedBytes = UploadAirMipPackedDirty(ref stats);
+            LastAirMipPackedUploadBytes = packedBytes;
+            bytes += packedBytes;
         }
 
-        stats.packUploadMs = sw.Elapsed.TotalMilliseconds - phaseStart;
+        stats.packUploadMs = (System.Diagnostics.Stopwatch.GetTimestamp() - phaseStart) * MsPerTick;
         stats.bytesUploaded = bytes;
         stats.dirtyRemaining = _dirtyChunks.Count;
         return stats;
@@ -791,16 +859,30 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
     /// skip the scan entirely. The count is an upper bound on what
     /// UploadDirtyBrickBodies will actually write (its run-coalescing collapses
     /// duplicates), which is the conservative direction for a cap.
-    private static int ProjectedBodyBytes(Chunk chunk)
+    private int ProjectedBodyBytes(Chunk chunk, int3 chunkCoord, int fluidEntry)
     {
         if (chunk == null || chunk.isUniform) return 0;
+        if (fluidEntry < 0 && SealActive && _gpuRetryPending.TryGetValue(chunkCoord, out int retryNeed))
+            return retryNeed * EngineConfig.BRICK_BODY_BYTES;
 
+        int dense = CountDenseBricks(chunk);
+        if (fluidEntry < 0 && SealActive && _sealedCountOfSlot != null)
+        {
+            int slot = ChunkSlot(chunkCoord);
+            if (_slotHeld[slot] && _slotOwner[slot].Equals(chunkCoord))
+                dense = math.max(0, dense - _sealedCountOfSlot[slot]);
+        }
+        return dense * EngineConfig.BRICK_BODY_BYTES;
+    }
+
+    private static int CountDenseBricks(Chunk chunk)
+    {
+        if (chunk == null || chunk.isUniform || chunk.bricks == null) return 0;
         int dense = 0;
         BrickHandle[] bricks = chunk.bricks;
         for (int i = 0; i < EngineConfig.BRICKS_PER_CHUNK; i++)
             if ((bricks[i].data & 0x80000000u) != 0) dense++;
-
-        return dense * EngineConfig.BRICK_BODY_BYTES;
+        return dense;
     }
 
     private int UploadDirtyBrickBodies(BrickDataPool cpuPool, ref UploadStats stats)
@@ -844,18 +926,142 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
     private static int ChebyshevXZ(int3 a, int3 b)
         => math.max(math.abs(a.x - b.x), math.abs(a.z - b.z));
 
-    /// Full rebuild + upload. Construction only -- the per-frame path uses
-    /// AirMip.PackRegion instead.
+    private void ResetPackedDirtyRange()
+    {
+        _packedDirtyMinWord = int.MaxValue;
+        _packedDirtyMaxWord = -1;
+        if (_packedDirtyMin == null) return;
+        for (int k = 0; k < _packedDirtyMin.Length; k++)
+        {
+            _packedDirtyMin[k] = int.MaxValue;
+            _packedDirtyMax[k] = -1;
+        }
+    }
+
+    private void UpdateAirMipRegion(int3 baseBrick, int3 regionMax)
+    {
+        if (UseLegacyAirMipUpload)
+        {
+            EnsureLegacyAirMipData();
+            AirMip.RebuildRegion(_clipmapLocal, _mips, baseBrick, regionMax);
+            AirMip.PackRegion(_packed, _mips, baseBrick, regionMax,
+                _packedDirtyMin, _packedDirtyMax, ref _packedDirtyMinWord, ref _packedDirtyMaxWord);
+        }
+        else
+        {
+            AirMip.RebuildPackedRegion(_clipmapLocal, _windowDimsBricks, _packed, baseBrick, regionMax,
+                _packedDirtyMin, _packedDirtyMax, ref _packedDirtyMinWord, ref _packedDirtyMaxWord);
+        }
+    }
+
+    private int UploadAirMipPackedDirty(ref UploadStats stats)
+    {
+        if (_packed == null) return 0;
+        if (SuppressGpuUploads)
+        {
+            _packedFullUpload = true;
+            return 0;
+        }
+        int uploadedWords = 0;
+        if (_packedFullUpload)
+        {
+            WriteAirMipPackedRange(0, _packed.Words.Length, ref stats);
+            uploadedWords = _packed.Words.Length;
+            _packedFullUpload = false;
+            ResetPackedDirtyRange();
+            return uploadedWords * 4;
+        }
+        if (_packedDirtyMinWord > _packedDirtyMaxWord) return 0;
+
+        // Upload only the dirty word slice(s), coalescing adjacent levels within 64 words (256 B).
+        const int COALESCE_GAP = 64;
+        int runStart = -1, runEnd = -1;
+        for (int k = 0; k < _packed.NumLevels; k++)
+        {
+            int lo = _packedDirtyMin[k], hi = _packedDirtyMax[k];
+            if (lo > hi) continue;
+            if (runStart < 0) { runStart = lo; runEnd = hi; }
+            else if (lo - runEnd <= COALESCE_GAP) { runEnd = hi; }
+            else
+            {
+                int count = runEnd - runStart + 1;
+                WriteAirMipPackedRange(runStart, count, ref stats);
+                uploadedWords += count;
+                runStart = lo; runEnd = hi;
+            }
+        }
+        if (runStart >= 0)
+        {
+            int count = runEnd - runStart + 1;
+            WriteAirMipPackedRange(runStart, count, ref stats);
+            uploadedWords += count;
+        }
+        ResetPackedDirtyRange();
+        return uploadedWords * 4;
+    }
+
+    private void WriteAirMipPackedRange(int firstWord, int wordCount, ref UploadStats stats)
+    {
+        if (_shadowAirMipPacked != null)
+            Array.Copy(_packed.Words, firstWord, _shadowAirMipPacked, firstWord, wordCount);
+        if (UploadShadow.Enabled)
+            UploadShadow.Record(AirMipPackedBuffer, "airmip packed", _packed.Words, firstWord, firstWord, wordCount);
+        if (UploadRing.On)
+            UploadRing.Shared.Write(AirMipPackedBuffer, _packed.Words, firstWord, firstWord, wordCount);   // task 168e
+        else if (UseLockBufferForAirMip)
+        {
+            var na = AirMipPackedBuffer.LockBufferForWrite<uint>(firstWord, wordCount);
+            NativeArray<uint>.Copy(_packed.Words, firstWord, na, 0, wordCount);
+            AirMipPackedBuffer.UnlockBufferAfterWrite<uint>(wordCount);
+        }
+        else
+        {
+            AirMipPackedBuffer.SetData(_packed.Words, firstWord, firstWord, wordCount);
+        }
+        stats.setDataCalls++;
+    }
+
+    /// Lazily populates unpacked _mips.Levels when UseLegacyAirMipUpload is enabled.
+    private void EnsureLegacyAirMipData()
+    {
+        if (_mips != null && _mips.NumLevels > 0 && _mips.Levels[0] != null) return;
+        _mips = AirMip.Build(_clipmapLocal, _windowDimsBricks, NUM_AIR_MIP_LEVELS);
+    }
+
+    /// Lazily allocates and uploads legacy _airMipBuffers[0..3] when UseLegacyAirMipUpload is enabled.
+    private void EnsureLegacyAirMipBuffers()
+    {
+        if (_airMipBuffers != null) return;
+        EnsureLegacyAirMipData();
+        _airMipBuffers = new GraphicsBuffer[_mips.NumLevels];
+        for (int k = 0; k < _mips.NumLevels; k++)
+        {
+            int count = _mips.Levels[k].Length;
+            _airMipBuffers[k] = new GraphicsBuffer(GraphicsBuffer.Target.Structured,
+                GraphicsBuffer.UsageFlags.LockBufferForWrite, count, 4);
+            UploadAirMipLevel(k);
+        }
+    }
+
+    /// Full rebuild + upload. Construction / full-rebuild fallback only -- the per-frame path uses
+    /// dirty-slice uploads via UpdateAirMipRegion + UploadAirMipPackedDirty.
     private void RebuildAndUploadPacked()
     {
+        EnsureLegacyAirMipData();
         _packed = AirMip.Pack(_mips);
 
         if (AirMipPackedBuffer == null || AirMipPackedBuffer.count != _packed.Words.Length)
         {
+            UploadShadow.Forget(AirMipPackedBuffer);
             AirMipPackedBuffer?.Release();
-            AirMipPackedBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _packed.Words.Length, 4);
+            AirMipPackedBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured,
+                GraphicsBuffer.UsageFlags.LockBufferForWrite, _packed.Words.Length, 4);
         }
         AirMipPackedBuffer.SetData(_packed.Words);
+        if (_shadowAirMipPacked != null && _shadowAirMipPacked.Length == _packed.Words.Length)
+            Array.Copy(_packed.Words, _shadowAirMipPacked, _packed.Words.Length);
+        _packedFullUpload = false;
+        ResetPackedDirtyRange();
     }
 
     private void UploadAirMipLevel(int k)
@@ -890,11 +1096,17 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
     public void Dispose()
     {
         if (Active == this) Active = null;
+        UploadRing.FlushShared();
+        UploadShadow.Forget(ClipmapBuffer);
+        UploadShadow.Forget(BrickDataBuffer);
+        UploadShadow.Forget(AirMipPackedBuffer);
         ClipmapBuffer?.Release();
         BrickDataBuffer?.Release();
         DisposeFluidDir();
         AirMipPackedBuffer?.Release();
         AirMipPackedBuffer = null;
+        _airMipDummy?.Release();
+        _airMipDummy = null;
         if (_airMipBuffers != null)
         {
             for (int k = 0; k < _airMipBuffers.Length; k++) _airMipBuffers[k]?.Release();

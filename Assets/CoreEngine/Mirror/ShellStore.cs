@@ -134,13 +134,34 @@ namespace VoxelEngine.Mirror
         public int HeightOffset { get; }
         public int Columns => Ring.x * Ring.z;
         private readonly bool _ownsBuffers;
+        private readonly SharedBuffers _shared;
+        private readonly bool _ownsStaging;
+
+        /// Per-store toggles for optional shell acceleration tails. Standalone ShellStores default
+        /// true (preserving all unit tests); ShellStreamer drives these from RaymarchFeature's
+        /// ShellAirMask / ShellColumnLeap / ShellHeightBound flags so disabled features pay zero
+        /// CPU scan and zero GPU writes.
+        public bool BuildAirMask { get; set; } = true;
+        public bool BuildColumnTops { get; set; } = true;
+        public bool BuildHeightTable { get; set; } = true;
+        /// True when this store allocated its own 2 MiB _bodyStaging (standalone); false when sharing SharedBuffers.BodyStaging.
+        public bool OwnsBodyStaging => _ownsStaging;
+        /// Main-thread fallback ClassifyJob invocations (0 when caller supplies valid PreClassified).
+        public long MainThreadClassifyCount { get; private set; }
 
         /// One set of buffers for every shell (see the header). Zeroed here (row 3).
+        /// Also owns ONE reusable 2 MiB BodyStaging + classify scratch shared across all stores on this set
+        /// (saves ~12 MiB on High's 7 shells vs one 2 MiB NativeArray per ShellStore).
         public sealed class SharedBuffers : IDisposable
         {
             public GraphicsBuffer Dir { get; private set; }
             public GraphicsBuffer Pages { get; private set; }
             public GraphicsBuffer Bricks { get; private set; }
+            internal NativeArray<uint> BodyStaging;
+            internal NativeArray<int> DenseIdx;
+            internal NativeArray<uint> Pair;
+            internal NativeArray<int> PairCounts;
+            internal ShellStore BodyStagingOwner;
             /// Task 93b5: where the air-brick masks start in Pages (uints), MASK_UINTS per page.
             public int MaskBase { get; }
             public long MaskBytes { get; }
@@ -167,12 +188,25 @@ namespace VoxelEngine.Mirror
                 FillHeightNone(Pages, HeightBase, HeightEntries);
                 ZeroBuffer(Bricks, bricks * BRICK_UINTS);
                 BytesAllocated = (long)dirEntries * 4 + ((long)pageUints + HeightEntries) * 4 + (long)bricks * BRICK_UINTS * 4;
+                BodyStaging = new NativeArray<uint>(EngineConfig.BRICKS_PER_CHUNK * BRICK_UINTS, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                DenseIdx = new NativeArray<int>(EngineConfig.BRICKS_PER_CHUNK, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                Pair = new NativeArray<uint>(EngineConfig.BRICKS_PER_CHUNK, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                PairCounts = new NativeArray<int>(2, Allocator.Persistent);
             }
             public void Dispose()
             {
+                UploadRing.FlushShared();
+                UploadShadow.Forget(Dir);
+                UploadShadow.Forget(Pages);
+                UploadShadow.Forget(Bricks);
                 Dir?.Release(); Dir = null;
                 Pages?.Release(); Pages = null;
                 Bricks?.Release(); Bricks = null;
+                BodyStagingOwner = null;
+                if (BodyStaging.IsCreated) BodyStaging.Dispose();
+                if (DenseIdx.IsCreated) DenseIdx.Dispose();
+                if (Pair.IsCreated) Pair.Dispose();
+                if (PairCounts.IsCreated) PairCounts.Dispose();
             }
         }
 
@@ -253,14 +287,16 @@ namespace VoxelEngine.Mirror
             _freePages = new int[PageCap];
             for (int i = 0; i < PageCap; i++) _freePages[i] = PageCap - 1 - i;
             _freePageTop = PageCap;
-            _bodyStaging = new NativeArray<uint>(EngineConfig.BRICKS_PER_CHUNK * BRICK_UINTS, Allocator.Persistent);
-            _denseIdx = new NativeArray<int>(EngineConfig.BRICKS_PER_CHUNK, Allocator.Persistent);
-            _pair = new NativeArray<uint>(EngineConfig.BRICKS_PER_CHUNK, Allocator.Persistent);
-            _pairCounts = new NativeArray<int>(2, Allocator.Persistent);
 
             if (shared != null)
             {
                 // The shared set was zeroed when it was made (SharedBuffers).
+                _shared = shared;
+                _ownsStaging = false;
+                _bodyStaging = shared.BodyStaging;
+                _denseIdx = shared.DenseIdx;
+                _pair = shared.Pair;
+                _pairCounts = shared.PairCounts;
                 DirectoryBuffer = shared.Dir; PageBuffer = shared.Pages; BrickBuffer = shared.Bricks;
                 DirBase = dirBase; PageBase = pageBase; BrickBase = brickBase; MaskBase = shared.MaskBase; ColTopBase = shared.ColTopBase;
                 HeightBase = shared.HeightBase; HeightOffset = heightOffset;
@@ -274,6 +310,11 @@ namespace VoxelEngine.Mirror
                 // SetData into a device-private buffer renames it (78 live copies once,
                 // CascadeTierPool.cs's vmmap note).
                 _ownsBuffers = true;
+                _ownsStaging = true;
+                _bodyStaging = new NativeArray<uint>(EngineConfig.BRICKS_PER_CHUNK * BRICK_UINTS, Allocator.Persistent);
+                _denseIdx = new NativeArray<int>(EngineConfig.BRICKS_PER_CHUNK, Allocator.Persistent);
+                _pair = new NativeArray<uint>(EngineConfig.BRICKS_PER_CHUNK, Allocator.Persistent);
+                _pairCounts = new NativeArray<int>(2, Allocator.Persistent);
                 DirectoryBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, GraphicsBuffer.UsageFlags.LockBufferForWrite, SlotCount, 4);
                 PageBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, GraphicsBuffer.UsageFlags.LockBufferForWrite, PageCap * (PAGE_UINTS + TAIL_UINTS) + Columns, 4);
                 MaskBase = PageCap * PAGE_UINTS;
@@ -491,10 +532,43 @@ namespace VoxelEngine.Mirror
         // budget needs; the directory entry is published only when all of it
         // is on the GPU, so the slot reads ABSENT (the coarser shell, row 5)
         // until then -- never a half-written chunk.
+        /// Classify a generated ShellChunk once (worker-thread safe: touches only `sc` and `into`).
+        /// Populates uniformity, SolidTopY, and ShellBrickPack pair/body counts for reuse by
+        /// CountGenerated, ShellStore.Store, and refusal tracking without main-thread ClassifyJobs.
+        public static void PreClassify(TerrainGenChunkSource.ShellChunk sc, int shell, ShellBrickPack.PreClassified into)
+        {
+            if (into == null) return;
+            Uniformity(sc, out int denseBricks, out bool uniform, out byte umat);
+            int nFull = 0, nCompact = 0;
+            bool disabled = ShellBrickPack.Disabled;
+            if (!uniform && denseBricks > 0)
+            {
+                new ShellBrickPack.ClassifyJob
+                {
+                    mats = sc.Mats,
+                    brickUniform = sc.BrickUniform,
+                    pair = into.Pair,
+                    counts = into.Counts,
+                    disabled = disabled
+                }.Run();
+                nFull = into.Counts[0];
+                nCompact = into.Counts[1];
+            }
+            into.Uniform = uniform;
+            into.UniformMat = umat;
+            into.DenseBricks = denseBricks;
+            into.FullBricks = nFull;
+            into.CompactBricks = nCompact;
+            into.Bodies = uniform ? 0 : ShellBrickPack.Bodies(nFull, nCompact);
+            into.ClassifiedDisabled = disabled;
+            into.SolidTopY = ChunkSolidTopY(sc, shell);
+            into.Valid = true;
+        }
+
         private bool _job;
         private int3 _jobCoord;
         private int _jobSlot, _jobPage, _jobN, _jobDone;
-        private bool _jobPageUp, _jobReplace;
+        private bool _jobPageUp, _jobReplace, _jobHasMask, _jobHasColTop;
         public bool JobActive => _job;
         public int3 JobCoord => _jobCoord;
 
@@ -506,22 +580,48 @@ namespace VoxelEngine.Mirror
         /// `replace` (a redraw, task 82): the slot already holds sc.Coord and keeps
         /// drawing it until the new copy is complete (header: REDRAW); with no room
         /// for both copies it returns Refused and counts ReplaceNoRoom, not Refusals.
-        public StoreResult Store(TerrainGenChunkSource.ShellChunk sc, ref int budget, bool replace = false)
+        /// `pre`: optional worker-thread classification (null = automatic main-thread fallback).
+        public StoreResult Store(TerrainGenChunkSource.ShellChunk sc, ref int budget, bool replace = false,
+                                 ShellBrickPack.PreClassified pre = null)
         {
             if (_job) return StoreResult.Busy;
-            Uniformity(sc, out int denseBricks, out bool uniform, out byte umat);
+            bool usePre = pre != null && pre.Valid && pre.ClassifiedDisabled == ShellBrickPack.Disabled;
+            int denseBricks;
+            bool uniform;
+            byte umat;
+            if (usePre)
+            {
+                denseBricks = pre.DenseBricks;
+                uniform = pre.Uniform;
+                umat = pre.UniformMat;
+            }
+            else
+            {
+                Uniformity(sc, out denseBricks, out uniform, out umat);
+            }
             if (budget < (uniform ? 4 : 512)) return StoreResult.OverBudget;
+            if (!uniform && _shared != null && _shared.BodyStagingOwner != null && _shared.BodyStagingOwner != this)
+                return StoreResult.Busy;
+
             // Task 188 (ShellBrickPack): which dense bricks hold <= 2 values; `dense` = bodies.
             int nFull = 0, nCompact = 0;
-            if (denseBricks > 0)
+            NativeArray<uint> pairArr = _pair;
+            if (usePre)
+            {
+                nFull = pre.FullBricks;
+                nCompact = pre.CompactBricks;
+                pairArr = pre.Pair;
+            }
+            else if (denseBricks > 0)
             {
                 new ShellBrickPack.ClassifyJob { mats = sc.Mats, brickUniform = sc.BrickUniform, pair = _pair, counts = _pairCounts, disabled = ShellBrickPack.Disabled }.Run();
                 nFull = _pairCounts[0]; nCompact = _pairCounts[1];
+                MainThreadClassifyCount++;
             }
-            int dense = ShellBrickPack.Bodies(nFull, nCompact);
+            int dense = usePre ? pre.Bodies : ShellBrickPack.Bodies(nFull, nCompact);
             int slot = Slot(sc.Coord);
             bool keepOld = replace && _tagged[slot] && _tag[slot].Equals(sc.Coord);
-            int top = ChunkSolidTopY(sc, Shell);   // tasks 99, 153
+            int top = usePre ? pre.SolidTopY : ChunkSolidTopY(sc, Shell);   // tasks 99, 153
             if (keepOld)
             {
                 if (!uniform && (_freePageTop == 0 || _freeBrickTop < dense)) { ReplaceNoRoom++; return StoreResult.Refused; }
@@ -565,7 +665,7 @@ namespace VoxelEngine.Mirror
             for (int bi = 0; bi < EngineConfig.BRICKS_PER_CHUNK; bi++)
             {
                 if (sc.BrickUniform[bi]) { _pageStaging[bi] = sc.BrickMat[bi]; continue; }
-                if (_pair[bi] != ShellBrickPack.NOT_PAIR) continue;   // compact: below
+                if (pairArr[bi] != ShellBrickPack.NOT_PAIR) continue;   // compact: below
                 int body = _freeBricks[--_freeBrickTop];
                 list[n] = body; _denseIdx[n] = bi; n++;
                 _pageStaging[bi] = DENSE | (uint)body;
@@ -577,7 +677,7 @@ namespace VoxelEngine.Mirror
                 int j = 0;
                 for (int bi = 0; bi < EngineConfig.BRICKS_PER_CHUNK; bi++)
                 {
-                    if (sc.BrickUniform[bi] || _pair[bi] == ShellBrickPack.NOT_PAIR) continue;
+                    if (sc.BrickUniform[bi] || pairArr[bi] == ShellBrickPack.NOT_PAIR) continue;
                     int body = list[nFull + j / ShellBrickPack.PER_BODY];
                     _denseIdx[nFull + j] = bi;
                     _pageStaging[bi] = DENSE | ShellBrickPack.COMPACT
@@ -586,15 +686,23 @@ namespace VoxelEngine.Mirror
                 }
             }
             _pageBrickCount[page] = n;
-            ulong mask = GroupMask(_pageStaging);
-            _maskStaging[0] = (uint)mask; _maskStaging[1] = (uint)(mask >> 32);
-            ColumnTops(_pageStaging, _colTopStaging);   // task 116
-            StageBodies(sc, nFull, nCompact);
+            bool hasMask = BuildAirMask;
+            bool hasColTop = BuildColumnTops;
+            if (hasMask)
+            {
+                ulong mask = GroupMask(_pageStaging);
+                _maskStaging[0] = (uint)mask; _maskStaging[1] = (uint)(mask >> 32);
+            }
+            if (hasColTop) ColumnTops(_pageStaging, _colTopStaging);   // task 116
+            StageBodies(sc, nFull, nCompact, pairArr);
+            if (n > 0 && _shared != null) _shared.BodyStagingOwner = this;
             _jobNFull = nFull; _jobNCompact = nCompact;   // task 245
             BricksUsed += n; PagesUsed++;
             PeakBricks = math.max(PeakBricks, BricksUsed); PeakPages = math.max(PeakPages, PagesUsed);
             _job = true; _jobCoord = sc.Coord; _jobSlot = slot; _jobPage = page; _jobN = n; _jobDone = 0; _jobPageUp = false;
             _jobReplace = keepOld;
+            _jobHasMask = hasMask;
+            _jobHasColTop = hasColTop;
             _jobTop = top;   // task 153: the slot's top once the entry flips (Continue)
             return Continue(ref budget) ? StoreResult.Stored : StoreResult.InProgress;
         }
@@ -621,21 +729,25 @@ namespace VoxelEngine.Mirror
                 _jobDone = end;
             }
             if (_jobDone < _jobN) return false;
+            if (_shared != null && _shared.BodyStagingOwner == this) _shared.BodyStagingOwner = null;
             if (!_jobPageUp)
             {
-                if (budget < (PAGE_UINTS + TAIL_UINTS) * 4) return false;
+                int pageBytes = (PAGE_UINTS + (_jobHasMask ? MASK_UINTS : 0) + (_jobHasColTop ? COLTOP_UINTS : 0)) * 4;
+                if (budget < pageBytes) return false;
                 Put(PageBuffer, "shell pages", _pageStaging, 0, (PageBase + _jobPage) * PAGE_UINTS, PAGE_UINTS);
-                // Task 93b5: the page's air-brick mask, with the page (before its entry).
-                Put(PageBuffer, "shell pages", _maskStaging, 0, MaskBase + (PageBase + _jobPage) * MASK_UINTS, MASK_UINTS);
-                // Task 116: and its column tops (also before its entry).
-                Put(PageBuffer, "shell pages", _colTopStaging, 0, ColTopBase + (PageBase + _jobPage) * COLTOP_UINTS, COLTOP_UINTS);
+                if (_jobHasMask)
+                    // Task 93b5: the page's air-brick mask, with the page (before its entry).
+                    Put(PageBuffer, "shell pages", _maskStaging, 0, MaskBase + (PageBase + _jobPage) * MASK_UINTS, MASK_UINTS);
+                if (_jobHasColTop)
+                    // Task 116: and its column tops (also before its entry).
+                    Put(PageBuffer, "shell pages", _colTopStaging, 0, ColTopBase + (PageBase + _jobPage) * COLTOP_UINTS, COLTOP_UINTS);
                 if (ShadowUploads)
                 {
                     Array.Copy(_pageStaging, 0, ShadowPages, _jobPage * PAGE_UINTS, PAGE_UINTS);
-                    Array.Copy(_maskStaging, 0, ShadowMasks, _jobPage * MASK_UINTS, MASK_UINTS);
-                    Array.Copy(_colTopStaging, 0, ShadowColTops, _jobPage * COLTOP_UINTS, COLTOP_UINTS);
+                    if (_jobHasMask) Array.Copy(_maskStaging, 0, ShadowMasks, _jobPage * MASK_UINTS, MASK_UINTS);
+                    if (_jobHasColTop) Array.Copy(_colTopStaging, 0, ShadowColTops, _jobPage * COLTOP_UINTS, COLTOP_UINTS);
                 }
-                budget -= (PAGE_UINTS + TAIL_UINTS) * 4; BytesUploaded += (PAGE_UINTS + TAIL_UINTS) * 4;
+                budget -= pageBytes; BytesUploaded += pageBytes;
                 _jobPageUp = true;
             }
             // A redraw whose old copy is still there swaps it out now (deferred free).
@@ -653,6 +765,7 @@ namespace VoxelEngine.Mirror
         public void AbortJob()
         {
             if (!_job) return;
+            if (_shared != null && _shared.BodyStagingOwner == this) _shared.BodyStagingOwner = null;
             var list = _pageBricks[_jobPage];
             for (int i = 0; i < _jobN; i++) _freeBricks[_freeBrickTop++] = list[i];
             BricksUsed -= _jobN; _pageBrickCount[_jobPage] = 0;
@@ -663,10 +776,10 @@ namespace VoxelEngine.Mirror
         /// Copy the dense bricks' voxels into the staging array in body order
         /// ((vz<<6)|(vy<<3)|vx, BrickDataPool's layout); task 188: then the compact bricks,
         /// packed (ShellBrickPack.StageJob, Burst).
-        private void StageBodies(TerrainGenChunkSource.ShellChunk sc, int nFull, int nCompact)
+        private void StageBodies(TerrainGenChunkSource.ShellChunk sc, int nFull, int nCompact, NativeArray<uint> pairArr)
         {
             if (nFull + nCompact == 0) return;
-            new ShellBrickPack.StageJob { mats = sc.Mats, bricks = _denseIdx, pair = _pair, nFull = nFull, nCompact = nCompact, staging = _bodyStaging }.Run();
+            new ShellBrickPack.StageJob { mats = sc.Mats, bricks = _denseIdx, pair = pairArr, nFull = nFull, nCompact = nCompact, staging = _bodyStaging }.Run();
         }
 
         /// A redraw's old copy: its counters go now, its page and bodies only at the
@@ -731,7 +844,7 @@ namespace VoxelEngine.Mirror
         /// nothing) over budget.
         public bool FlushDirectory(ref int budget)
         {
-            bool hd = _heightDirty;
+            bool hd = _heightDirty && BuildHeightTable;
             if (!_dirDirty && !hd) { if (_deferredPages.Count > 0) ReleaseDeferred(); return true; }
             int bytes = (_dirDirty ? SlotCount * 4 : 0) + (hd ? Columns * 4 : 0);
             if (bytes > budget) return false;
@@ -752,21 +865,29 @@ namespace VoxelEngine.Mirror
             if (_deferredPages.Count > 0) ReleaseDeferred();   // the GPU no longer points at them
             return true;
         }
-        public bool DirectoryDirty => _dirDirty || _heightDirty;
+        public bool DirectoryDirty => _dirDirty || (_heightDirty && BuildHeightTable);
 
         public void Dispose()
         {
+            if (_shared != null && _shared.BodyStagingOwner == this) _shared.BodyStagingOwner = null;
             if (_ownsBuffers)
             {
+                UploadRing.FlushShared();
+                UploadShadow.Forget(DirectoryBuffer);
+                UploadShadow.Forget(PageBuffer);
+                UploadShadow.Forget(BrickBuffer);
                 DirectoryBuffer?.Release();
                 PageBuffer?.Release();
                 BrickBuffer?.Release();
             }
             DirectoryBuffer = null; PageBuffer = null; BrickBuffer = null;
-            if (_bodyStaging.IsCreated) _bodyStaging.Dispose();
-            if (_denseIdx.IsCreated) _denseIdx.Dispose();
-            if (_pair.IsCreated) _pair.Dispose();
-            if (_pairCounts.IsCreated) _pairCounts.Dispose();
+            if (_ownsStaging)
+            {
+                if (_bodyStaging.IsCreated) _bodyStaging.Dispose();
+                if (_denseIdx.IsCreated) _denseIdx.Dispose();
+                if (_pair.IsCreated) _pair.Dispose();
+                if (_pairCounts.IsCreated) _pairCounts.Dispose();
+            }
         }
     }
 }

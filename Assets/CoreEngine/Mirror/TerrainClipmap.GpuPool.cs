@@ -69,6 +69,7 @@ public partial class TerrainClipmap
     private readonly Dictionary<int3, int> _gpuRetryPending = new Dictionary<int3, int>();
     private readonly List<int3> _gpuPendingScratch = new List<int3>();
     private int _lastRefusedNeed;
+    private int _lastRefusedShortfall;
     private int _gpuFreeAtRefusal;     // RetryOnlyWhatFits = false only (the old trigger)
     /// Task 207: false = the old retry (one freed slot re-queues the whole refused set); `-retryfit 0`,
     /// for before pictures. Default true.
@@ -122,11 +123,13 @@ public partial class TerrainClipmap
     public IReadOnlyCollection<int3> GpuRefusedChunks => _gpuRefused;
 
     /// Writes holder `h`'s new dense set (the chunk's bricks; null / uniform =
-    /// none) and releases its previous one. False = refused (pool full): the
-    /// holder then holds nothing and must be written as air.
+    /// none) and releases its previous one. False = refused (pool full): when
+    /// `preserveOnRefusal` is true (re-uploading an already-held chunk at the same
+    /// slot), the holder's existing slots stay mapped so the chunk is never blanked
+    /// to air on a shortfall; otherwise the holder holds nothing and must be written as air.
     /// Task 201a: `sealedMask` (4096 bits, null = none) = bricks staged as a uniform
     /// handle (TerrainClipmap.Sealed.cs): they take no GPU body.
-    private bool AcquireHolder(int h, Chunk chunk, ulong[] sealedMask = null)
+    private bool AcquireHolder(int h, Chunk chunk, ulong[] sealedMask = null, bool preserveOnRefusal = false)
     {
         if (_gpuOfCpu == null) return true;
         _acqNew.Clear(); _acqKept.Clear();
@@ -146,15 +149,35 @@ public partial class TerrainClipmap
             if (kept) _gpuRefs[c]++; else need++;
             _acqKept.Add(kept);
         }
-        // 2. Release the previous set (its slots are free for step 3).
-        ReleaseHolder(h);
-        // 3. Map the rest, or refuse and undo step 1.
-        if (need > _gpuFreeTop)
+        // 2. Count how many slots releasing holder `h` would actually free BEFORE releasing it:
+        // slots kept in step 1 have refs >= 2, so refs == 1 identifies old-only slots that
+        // ReleaseHolder(h) will return to _gpuFree.
+        int willFree = 0;
+        List<int> prev = _held[h];
+        if (prev != null)
         {
+            for (int i = 0; i < prev.Count; i++)
+                if (_gpuRefs[prev[i]] == 1) willFree++;
+        }
+        // 3. Check fit BEFORE releasing h so a preserved holder is never destructively cleared.
+        if (need > _gpuFreeTop + willFree)
+        {
+            int shortfall = need - willFree - _gpuFreeTop;
             for (int i = 0; i < _acqNew.Count; i++) if (_acqKept[i]) Unref(_acqNew[i]);
-            _lastRefusedNeed = _acqNew.Count;   // task 207: the holder holds nothing now, so a retry needs all of them
+            if (preserveOnRefusal)
+            {
+                _lastRefusedNeed = math.max(1, need - willFree);
+            }
+            else
+            {
+                ReleaseHolder(h);
+                _lastRefusedNeed = _acqNew.Count;   // task 207: the holder holds nothing now, so a retry needs all of them
+            }
+            _lastRefusedShortfall = math.max(1, shortfall);
             return false;
         }
+        // 4. Commit: release the previous set (its slots are free for the loop below), then map the rest.
+        ReleaseHolder(h);
         for (int i = 0; i < _acqNew.Count; i++)
         {
             if (_acqKept[i]) continue;
@@ -221,8 +244,11 @@ public partial class TerrainClipmap
 
         // Task 216: with view eviction the retry also runs when the view moved (new victims, new
         // requesters), and requesters (in view / 5x5) are ranked before the rest. Off = 207's retry.
+        // Account for net body demand of pending non-refused dirty chunks so retried chunks are not
+        // immediately stolen and re-refused by closer dirty chunks in the same pass.
         bool view = ViewEvictActive;
-        int avail = _gpuFreeTop - promised;
+        int rawAvail = _gpuFreeTop - promised;
+        int avail = rawAvail - PendingDirtyDemand(store, rawAvail);
         if (avail == _retryAvailSeen && cameraChunk.Equals(_retryCamSeen) && (!view || _viewVersion == _retryViewSeen)) return;
         _retryAvailSeen = avail; _retryCamSeen = cameraChunk; _retryViewSeen = view ? _viewVersion : -1;
         if (avail <= 0 && !view) return;
@@ -279,6 +305,41 @@ public partial class TerrainClipmap
         _retryAvailSeen += freedNow - promisedNow;
     }
     private readonly List<int3> _retryOthers = new List<int3>();   // task 216: non-requesters, after the requesters
+
+    /// Net GPU bodies that pending non-refused, non-retry dirty chunks will consume, capped at
+    /// `limit` so we early-exit and never drive `avail` negative when free slots are already exhausted.
+    private int PendingDirtyDemand(ChunkStore store, int limit)
+    {
+        if (limit <= 0 || _dirtyChunks.Count <= _gpuRetryPending.Count) return 0;
+        int demand = 0;
+        foreach (int3 c in _dirtyChunks)
+        {
+            if (_gpuRetryPending.ContainsKey(c) || _gpuRefused.Contains(c)) continue;
+            Chunk ch = store.GetChunk(c);
+            if (ch == null || ch.isUniform || ch.bricks == null) continue;
+            bool inBox = InMirrorBox(c);
+            if (!inBox && FluidDirEntryOf(c) < 0) continue;
+            int dense = CountDenseBricks(ch);
+            if (dense <= 0) continue;
+            int alreadyHeld = 0;
+            if (inBox)
+            {
+                int s = ChunkSlot(c);
+                if (_slotHeld[s] && _slotOwner[s].Equals(c))
+                {
+                    if (_held[s] != null) alreadyHeld = _held[s].Count;
+                    if (SealActive && _sealedCountOfSlot != null) alreadyHeld += _sealedCountOfSlot[s];
+                }
+            }
+            int net = dense - alreadyHeld;
+            if (net > 0)
+            {
+                demand += net;
+                if (demand >= limit) return limit;
+            }
+        }
+        return demand;
+    }
 
     /// Ends the promises of re-queued chunks whose upload already ran (landed, refused again,
     /// parked, evicted: no longer dirty); returns the GPU bodies still promised.

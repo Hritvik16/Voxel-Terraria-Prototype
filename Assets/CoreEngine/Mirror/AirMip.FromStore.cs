@@ -37,12 +37,13 @@ namespace VoxelEngine.Memory
 
             int3 windowChunks = windowDimsBricks / 16;
             int3 brickMask = windowDimsBricks - new int3(1, 1, 1);
+            int3 origin = store.WindowOrigin;
 
             for (int cz = 0; cz < windowChunks.z; cz++)
             for (int cy = 0; cy < windowChunks.y; cy++)
             for (int cx = 0; cx < windowChunks.x; cx++)
             {
-                int3 chunkCoord = new int3(cx, cy, cz);
+                int3 chunkCoord = origin + new int3(cx, cy, cz);
                 Chunk chunk = store.GetChunk(chunkCoord);
                 if (chunk == null) continue; // leave zero (air) — matches UploadDirty skipping
 

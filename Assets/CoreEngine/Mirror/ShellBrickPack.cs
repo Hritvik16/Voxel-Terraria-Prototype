@@ -26,6 +26,7 @@
 //                 pool's unit is still the 512 B body (PoolCap, BricksUsed count bodies).
 //   reads         Raymarch.compute ShellBrickVoxel; ShellRayReference.IView.VoxelOf;
 //                 ShadowVoxel (EditMode shadows). All three decode the same bits.
+using System;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
@@ -34,6 +35,37 @@ namespace VoxelEngine.Mirror
 {
     public static class ShellBrickPack
     {
+        /// Reusable per-scratch classification output computed once on the ShellGen worker thread
+        /// and reused by CountGenerated, ShellStore.Store, and refusal bookkeeping without running
+        /// duplicate ClassifyJobs on the main thread.
+        public sealed class PreClassified : IDisposable
+        {
+            public NativeArray<uint> Pair;
+            public NativeArray<int> Counts;
+            public bool Valid;
+            public bool Uniform;
+            public byte UniformMat;
+            public int DenseBricks;
+            public int FullBricks;
+            public int CompactBricks;
+            public int Bodies;
+            public bool ClassifiedDisabled;
+            public int SolidTopY;
+
+            public PreClassified(Allocator allocator = Allocator.Persistent)
+            {
+                Pair = new NativeArray<uint>(EngineConfig.BRICKS_PER_CHUNK, allocator, NativeArrayOptions.UninitializedMemory);
+                Counts = new NativeArray<int>(2, allocator);
+            }
+
+            public void Dispose()
+            {
+                if (Pair.IsCreated) Pair.Dispose();
+                if (Counts.IsCreated) Counts.Dispose();
+                Valid = false;
+            }
+        }
+
         public const uint COMPACT = 0x40000000u;
         public const int UINTS = 17;
         public const int PER_BODY = 7;

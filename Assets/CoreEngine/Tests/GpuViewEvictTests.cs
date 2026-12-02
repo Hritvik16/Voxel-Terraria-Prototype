@@ -261,4 +261,49 @@ public class GpuViewEvictTests
         Assert.AreEqual(0, _clip.GpuPoolRefusedNow);
         AssertValid(0);
     }
+
+    [Test]
+    public void InViewRequester_EvictsBehindCameraVictimsNotFartherThanIt_KeepsSafe3x3Ring()
+    {
+        var wideBox = new int3(8, 2, 4);
+        using var clip = new TerrainClipmap(wideBox, _pool.Capacity, 4) { RecentreDirtiesStaleSlots = true };
+        clip.EnableCpuShadow();
+        clip.SetWindowOrigin(int3.zero);
+        int3 cam = new int3(4, 0, 0);
+        clip.SetView(c => c.x > cam.x, 1);   // looking +X: x <= 4 is out of view
+
+        void Put(int3 c, int n)
+        {
+            _store.InsertChunk(new Chunk { coord = c, isUniform = true, uniformMaterial = Materials.Air });
+            int3 v0 = c * EngineConfig.CHUNK_EDGE_VOXELS;
+            for (int i = 0; i < n; i++)
+                _store.SetVoxel(v0 + new int3(i & 15, 0, 3) * 8 + new int3(1, 2, 3), Materials.Stone);
+            clip.MarkDirty(c);
+        }
+
+        // Fill all 4 slots with out-of-view chunks: 2 inside safe 3x3 ring (d1), 2 behind camera (d2, d3).
+        int3 safe1 = new int3(3, 0, 0);    // d1
+        int3 safe2 = new int3(4, 0, 1);    // d1
+        int3 behind2 = new int3(2, 0, 0);  // d2, behind camera
+        int3 behind3 = new int3(1, 0, 0);  // d3, behind camera
+        Put(safe1, 1); Put(safe2, 1); Put(behind2, 1); Put(behind3, 1);
+        clip.UploadDirty(_store, _pool, int.MaxValue, cam, int.MaxValue);
+        Assert.AreEqual(4, clip.GpuPoolInUse);
+
+        // In-view requester at d3 (minDist = 3): no victims are > 3, so it must evict behind3 (d3) & behind2 (d2).
+        int3 req = new int3(7, 0, 0);
+        Put(req, 2);
+        clip.UploadDirty(_store, _pool, int.MaxValue, cam, int.MaxValue);
+        Assert.IsFalse(clip.IsGpuRefused(req), "in-view requester landed via behind-camera eviction");
+        Assert.AreEqual(2, clip.GpuViewEvictedTotal);
+        Assert.IsTrue(clip.IsGpuRefused(behind3) && clip.IsGpuRefused(behind2), "behind-camera d3 & d2 evicted");
+        Assert.IsFalse(clip.IsGpuRefused(safe1) || clip.IsGpuRefused(safe2), "safe 3x3 ring (d <= 1) kept");
+
+        // Another in-view requester cannot evict the safe 3x3 ring chunks.
+        int3 req2 = new int3(6, 0, 0);
+        Put(req2, 1);
+        clip.UploadDirty(_store, _pool, int.MaxValue, cam, int.MaxValue);
+        Assert.IsTrue(clip.IsGpuRefused(req2), "safe 3x3 ring is never evicted");
+        Assert.IsFalse(clip.IsGpuRefused(safe1) || clip.IsGpuRefused(safe2));
+    }
 }

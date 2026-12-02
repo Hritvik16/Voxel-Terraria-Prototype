@@ -265,4 +265,40 @@ public class GpuBrickPoolTests
         Assert.AreEqual(4, clip.GpuPoolInUse, "the entry's slots released");
         AssertGreen(clip, _pool, _store, "after");
     }
+
+    [Test]
+    public void EditHeldChunk_PoolFull_PreservesExistingSlots_NeverBlanksToAir()
+    {
+        var clip = NewClip(20, Box);
+        int3 a = new int3(0, 0, 0), b = new int3(1, 0, 0);
+        InsertDense(clip, a, 10);
+        InsertDense(clip, b, 10);
+        clip.FlushAllDirty(_store, _pool);
+        Assert.AreEqual(20, clip.GpuPoolInUse, "precondition: pool full");
+        uint beforeHandle = clip.CpuMirrorHandle(a, new int3(0, 0, 3));
+        Assert.AreNotEqual(0u, beforeHandle, "precondition: a holds a dense brick");
+
+        // Edit a by +1 dense brick while the pool has 0 free slots: must refuse non-destructively.
+        _store.SetVoxel(a * 128 + new int3(100, 100, 100), Materials.Stone);
+        clip.MarkDirty(a);
+        clip.FlushAllDirty(_store, _pool);
+
+        Assert.IsTrue(clip.IsGpuRefused(a), "shortfall recorded as refused");
+        Assert.AreEqual(1, clip.GpuPoolRefusedTotal);
+        Assert.AreEqual(20, clip.GpuPoolInUse, "a's 10 existing GPU slots stay mapped (no destructive release)");
+        Assert.AreEqual(beforeHandle, clip.CpuMirrorHandle(a, new int3(0, 0, 3)), "a must NOT be blanked to air");
+        Assert.IsFalse(clip.IsDirty(a), "not spinning every frame while waiting for a slot");
+        var r = ClipmapValidator.ValidateRegion(clip, _pool, _store);
+        Assert.IsTrue(r.pass, r.Describe());
+        Assert.AreEqual(1, r.chunksGpuRefused);
+
+        // Free b's slots: a retries on the next pass and lands all 11 bricks cleanly.
+        Evict(clip, b);
+        clip.FlushAllDirty(_store, _pool);
+        Assert.AreEqual(10, clip.GpuPoolInUse, "b freed, a's 10 preserved slots remain");
+        clip.FlushAllDirty(_store, _pool);
+        Assert.IsFalse(clip.IsGpuRefused(a), "a retried and landed");
+        Assert.AreEqual(11, clip.GpuPoolInUse);
+        AssertGreen(clip, _pool, _store, "retried edited chunk");
+    }
 }

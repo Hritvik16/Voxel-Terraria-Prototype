@@ -48,9 +48,11 @@ public partial class TerrainClipmap
 {
     /// Task 216: `-gpuviewevict 0|1` (launch-wide, Phase4Bootstrapper). Default ON since task 218b.
     public static bool ViewEvict = true;
-    /// Victims never come from the camera's 5x5 (Chebyshev XZ <= 2, 208's valve exemption);
-    /// requesters inside it qualify even when out of view (shadows, turning round).
+    /// Victims never come from the camera's 5x5 (Chebyshev XZ <= 2, 208's valve exemption)
+    /// under the distance rule; requesters inside it qualify even when out of view (shadows, turning round).
     public const int ViewEvictKeepRadius = 2;
+    /// Safe 3x3 ring around the camera (Chebyshev XZ <= 1): never evicted even for behind-camera fallback.
+    public const int ViewEvictSafeRadius = 1;
     /// At most this many victims per upload pass (= MAX_CLIPMAP_CHUNKS_PER_FRAME's chunk cap).
     public const int ViewEvictMaxPerPass = EngineConfig.MAX_CLIPMAP_CHUNKS_PER_FRAME;
 
@@ -65,6 +67,7 @@ public partial class TerrainClipmap
     public long GpuViewEvictSavedTotal { get; private set; }
 
     private readonly List<long> _victims = new List<long>();   // (distance << 32) | slot, ascending
+    private readonly List<int> _victimPick = new List<int>();  // indices in _victims chosen for current requester
     private long _victimEpoch = -1;
     private int _victimEnd;          // entries [0, _victimEnd) not yet consumed; farthest at the end
     private int _victimsThisPass;
@@ -108,7 +111,7 @@ public partial class TerrainClipmap
             if (held == null || held.Count == 0) continue;
             int3 c = _slotOwner[s];
             int d = ChebyshevXZ(c, cam);
-            if (d <= ViewEvictKeepRadius || !InMirrorBox(c)) continue;
+            if (d <= ViewEvictSafeRadius || !InMirrorBox(c)) continue;
             if (_dirtyChunks.Contains(c) || _fdWanted.Contains(c) || ViewTest(c)) continue;
             _victims.Add(((long)d << 32) | (uint)s);
         }
@@ -116,38 +119,56 @@ public partial class TerrainClipmap
         _victimEnd = _victims.Count;
     }
 
+    /// True when `victim` lies strictly behind the camera relative to an in-view requester `req`.
+    private static bool IsBehindCamera(int3 victim, int3 req, int3 cam)
+    {
+        int2 v = (victim - cam).xz;
+        int2 r = (req - cam).xz;
+        return (long)v.x * r.x + (long)v.y * r.y < 0L;
+    }
+
     /// Requester `c` is short of `shortfall` GPU bodies: evict out-of-view victims farther than
-    /// it, farthest first, if (and only if) they cover the whole shortfall. True = evicted (the
-    /// caller maps the requester now). False = nothing done (off, no view, not a requester,
-    /// not enough victims, or the pass's victim cap reached).
+    /// it, farthest first, and (for strictly in-view requesters) strictly behind-camera victims
+    /// outside the safe 3x3 ring (dist > 1) when farther victims alone cannot cover the shortfall.
+    /// Evicts if (and only if) the victims cover the whole shortfall. True = evicted (the caller
+    /// maps the requester now). False = nothing done.
     private bool TryEvictForView(int3 c, int3 cam, int shortfall, ref UploadStats stats)
     {
         if (!ViewEvictActive || shortfall <= 0 || !IsViewRequester(c, cam)) return false;
         EnsureVictims(cam);
         int minDist = math.max(ChebyshevXZ(c, cam), ViewEvictKeepRadius);
+        bool allowBehind = ViewTest(c);
 
         // Cover check first (victims may have changed since the scan: re-test them).
-        int sum = 0, k = _victimEnd, n = 0;
-        while (k > 0 && sum < shortfall)
+        // Because _victims is sorted ascending by distance, scanning from the far end visits
+        // all vd > minDist candidates first (farthest first), then behind-camera victims (farthest first).
+        _victimPick.Clear();
+        int sum = 0, n = 0;
+        for (int k = _victimEnd - 1; k >= 0 && sum < shortfall; k--)
         {
-            long v = _victims[k - 1];
-            if (v < 0) { k--; continue; }                     // found invalid by an earlier check
-            if ((int)(v >> 32) <= minDist) break;
+            long v = _victims[k];
+            if (v < 0) continue;                     // found invalid or already evicted
+            int vd = (int)(v >> 32);
+            if (vd <= minDist && !allowBehind) break;
             if (_victimsThisPass + n >= ViewEvictMaxPerPass) break;
             int s = (int)(uint)v;
-            k--;
-            if (!VictimStillValid(s)) { _victims[k] = -1; continue; }   // skipped below too
+            if (!VictimStillValid(s)) { _victims[k] = -1; continue; }
+            if (vd <= minDist && !IsBehindCamera(_slotOwner[s], c, cam)) continue;
+            _victimPick.Add(k);
             sum += _held[s].Count;
             n++;
         }
-        if (sum < shortfall) return false;
+        if (sum < shortfall) { _victimPick.Clear(); return false; }
 
-        while (_victimEnd > k)
+        for (int i = 0; i < _victimPick.Count; i++)
         {
-            long v = _victims[--_victimEnd];
-            if (v < 0) continue;
-            EvictSlotForView((int)(uint)v, ref stats);
+            int idx = _victimPick[i];
+            int s = (int)(uint)_victims[idx];
+            _victims[idx] = -1;
+            EvictSlotForView(s, ref stats);
         }
+        _victimPick.Clear();
+        while (_victimEnd > 0 && _victims[_victimEnd - 1] < 0) _victimEnd--;
         return true;
     }
 
@@ -178,12 +199,13 @@ public partial class TerrainClipmap
         MarkHeightDirty(c);
         _slotHeld[s] = false;
         int3 regionMax = baseBrick + new int3(15, 15, 15);
-        AirMip.RebuildRegion(_clipmapLocal, _mips, baseBrick, regionMax);
-        AirMip.PackRegion(_packed, _mips, baseBrick, regionMax);
+        UpdateAirMipRegion(baseBrick, regionMax);
         if (RecordUploadedChunks && UploadedChunks.Count < UploadedChunksCap) UploadedChunks.Add(c);
+        VoxelEngine.Rendering.SunCache.NotifyChunkUploaded(c);
 
+        int prevNeed = _gpuRefused.Contains(c) && _gpuRefusedNeed.TryGetValue(c, out int pn) ? pn : 0;
         _gpuRefused.Add(c);
-        _gpuRefusedNeed[c] = need;
+        _gpuRefusedNeed[c] = need + prevNeed;
         _victimsThisPass++;
         stats.viewEvicted++;
         stats.viewEvictBytes += EngineConfig.CLIPMAP_BYTES_PER_CHUNK;

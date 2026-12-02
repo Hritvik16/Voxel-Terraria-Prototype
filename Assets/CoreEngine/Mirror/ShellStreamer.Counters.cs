@@ -67,7 +67,7 @@ namespace VoxelEngine.Mirror
             var s = _counters[k]; s.Requested++; s.ReqRing[Ring(k, c)]++;
         }
 
-        private void CountGenerated(TerrainGenChunkSource.ShellChunk sc)
+        private void CountGenerated(TerrainGenChunkSource.ShellChunk sc, ShellBrickPack.PreClassified pre = null)
         {
             EnsureCounters();
             var s = _counters[sc.Shell]; s.Generated++;
@@ -79,7 +79,17 @@ namespace VoxelEngine.Mirror
                 for (int p = 0; p < TerrainGenChunkSource.FILL_PHASES; p++) s.FillMs[p] += sc.FillMs[p];
             }
             if (sc.IsUniformAir) { s.GenUniformAir++; return; }
-            ShellStore.UploadBytes(sc, out int dense, out bool uniform, out _);
+            int dense;
+            bool uniform;
+            if (pre != null && pre.Valid && pre.ClassifiedDisabled == ShellBrickPack.Disabled)
+            {
+                dense = pre.Bodies;
+                uniform = pre.Uniform;
+            }
+            else
+            {
+                ShellStore.UploadBytes(sc, out dense, out uniform, out _);
+            }
             if (uniform) s.GenUniformOther++; else { s.GenMixed++; s.GenDenseBricks += dense; }
         }
 

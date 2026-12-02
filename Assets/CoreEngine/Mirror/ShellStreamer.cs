@@ -125,9 +125,14 @@ namespace VoxelEngine.Mirror
         private readonly int3[] _lo, _hi;     // stored box (inclusive), world-clamped
         private readonly int3[] _pubLo, _pubHi, _pubCc;   // the box the GPU directory matches
         private readonly bool[] _pubValid;
+        private static readonly double MsPerTick = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         /// A missing chunk and its request-order key (header ORDER).
-        private struct Cand { public int3 C; public float Key, Dist; }
+        private struct Cand { public int3 C; public float Key, Dist; public bool Dead; }
         private readonly List<Cand>[] _cand;  // missing chunks, FARTHEST first (pop from the end)
+        private readonly int[] _candLive;     // live (non-tombstoned) entries per shell
+        private bool _lastAirMask, _lastColLeap, _lastHeightBound;
+        private readonly Dictionary<TerrainGenChunkSource.ShellChunk, ShellBrickPack.PreClassified> _preClass
+            = new Dictionary<TerrainGenChunkSource.ShellChunk, ShellBrickPack.PreClassified>();
         private static readonly Comparison<Cand> FarthestFirst = (a, b) =>
         {
             int r = b.Key.CompareTo(a.Key);
@@ -180,7 +185,10 @@ namespace VoxelEngine.Mirror
             _stores = new ShellStore[n];
             _cc = new int3[n]; _ccValid = new bool[n]; _lo = new int3[n]; _hi = new int3[n];
             _pubLo = new int3[n]; _pubHi = new int3[n]; _pubCc = new int3[n]; _pubValid = new bool[n];
-            _cand = new List<Cand>[n]; _refused = new Dictionary<long, int>[n]; _fullNeed = new int[n];
+            _cand = new List<Cand>[n]; _candLive = new int[n]; _refused = new Dictionary<long, int>[n]; _fullNeed = new int[n];
+            _lastAirMask = RaymarchFeature.ShellAirMask;
+            _lastColLeap = RaymarchFeature.ShellColumnLeap;
+            _lastHeightBound = RaymarchFeature.ShellHeightBound;
             int dirN = 0, pageN = 0, brickN = 0, heightN = 0;
             for (int k = FirstShell; k <= LastShell; k++)
             {
@@ -193,7 +201,12 @@ namespace VoxelEngine.Mirror
             for (int k = FirstShell; k <= LastShell; k++)
             {
                 var s = layout[k];
-                _stores[k] = new ShellStore(k, s.Ring, s.PoolCap, s.PageCap, Gpu, dirN, pageN, brickN, heightN);
+                _stores[k] = new ShellStore(k, s.Ring, s.PoolCap, s.PageCap, Gpu, dirN, pageN, brickN, heightN)
+                {
+                    BuildAirMask = _lastAirMask,
+                    BuildColumnTops = _lastColLeap,
+                    BuildHeightTable = _lastHeightBound
+                };
                 dirN += s.RingSlots; pageN += s.PageCap; brickN += s.PoolCap; heightN += s.Ring.x * s.Ring.z;
                 _cand[k] = new List<Cand>(); _refused[k] = new Dictionary<long, int>();
             }
@@ -205,6 +218,7 @@ namespace VoxelEngine.Mirror
             {
                 var sc = new TerrainGenChunkSource.ShellChunk();
                 _all.Add(sc); _free.Add(sc);
+                _preClass[sc] = new ShellBrickPack.PreClassified();
             }
             if (!synchronous)
             {
@@ -265,7 +279,7 @@ namespace VoxelEngine.Mirror
         }
 
         /// Chunks still missing (not stored, not refused) in shell k.
-        public int Missing(int k) => _cand[k] == null ? 0 : _cand[k].Count;
+        public int Missing(int k) => _candLive == null ? 0 : _candLive[k];
         public bool IsRefused(int k, int3 c) => _refused[k].ContainsKey(Key(k, c));
         public bool IsInFlight(int k, int3 c) => _inFlight.Contains(Key(k, c));
 
@@ -277,10 +291,33 @@ namespace VoxelEngine.Mirror
                 for (int k = FirstShell; k <= LastShell; k++)
                 {
                     if (_stores[k].DirectoryDirty) return false;
-                    if (ShellFull(k)) continue;
-                    foreach (var c in _cand[k]) if (!_stores[k].Holds(c.C) && !Blocked(k, Key(k, c.C))) return false;
+                    if (ShellFull(k) || _candLive[k] == 0) continue;
+                    foreach (var c in _cand[k]) if (!c.Dead && !_stores[k].Holds(c.C) && !Blocked(k, Key(k, c.C))) return false;
                 }
                 return true;
+            }
+        }
+
+        private void SyncShellFeatureFlags()
+        {
+            bool wantMask = RaymarchFeature.ShellAirMask;
+            bool wantCol = RaymarchFeature.ShellColumnLeap;
+            bool wantHeight = RaymarchFeature.ShellHeightBound;
+            if (wantMask == _lastAirMask && wantCol == _lastColLeap && wantHeight == _lastHeightBound) return;
+            bool needRedrawPages = (wantMask && !_lastAirMask) || (wantCol && !_lastColLeap);
+            _lastAirMask = wantMask;
+            _lastColLeap = wantCol;
+            _lastHeightBound = wantHeight;
+            for (int k = FirstShell; k <= LastShell; k++)
+            {
+                var st = _stores[k];
+                st.BuildAirMask = wantMask;
+                st.BuildColumnTops = wantCol;
+                st.BuildHeightTable = wantHeight;
+                if (!needRedrawPages) continue;
+                for (int slot = 0; slot < st.SlotCount; slot++)
+                    if (st.SlotTagged(slot, out int3 tag) && (st.DirectoryEntry(slot) & ShellStore.PAGE) != 0 && Wanted(k, tag))
+                        QueueRedraw(Key(k, tag));
             }
         }
 
@@ -289,6 +326,7 @@ namespace VoxelEngine.Mirror
         /// byte inside `budgetBytes`.
         public void Update(float3 camMetres, int budgetBytes)
         {
+            SyncShellFeatureFlags();
             int budget = math.max(0, budgetBytes);
             int start = budget;
             TrackVelocity(camMetres);
@@ -333,7 +371,7 @@ namespace VoxelEngine.Mirror
                     if (r.sc.Redraw) { _redrawOut--; r.sc.Redraw = false; }
                     Disown(r.sc); Recycle(r.sc); continue;
                 }
-                Generated++; GenMsTotal += r.ms; CountGenerated(r.sc);
+                Generated++; GenMsTotal += r.ms; CountGenerated(r.sc, _preClass[r.sc]);
                 if (_pending.Count > 0 || !Upload(r.sc, ref budget)) { _pending.Enqueue(r.sc); continue; }
                 Recycle(r.sc);
             }
@@ -346,14 +384,16 @@ namespace VoxelEngine.Mirror
             {
                 sc.Shell = k; sc.Coord = c; sc.Redraw = redraw;
                 sc.Summaries = _sumSnap.Count > 0 ? _sumSnap : null;   // task 93a: the summaries as of dispatch
+                _preClass[sc].Valid = false;
                 if (redraw) _redrawOut++;
                 _inFlight.Add(Key(k, c)); Requested++; CountRequest(k, c);
                 if (!Synchronous) { _jobs.Add(sc); continue; }
                 // Tests: generate here; it is stored from _done on the next Update.
-                var t = System.Diagnostics.Stopwatch.StartNew();
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 if (_syncScratch == null) _syncScratch = new TerrainGenChunkSource.ShellScratch();
                 _src.GenerateShellChunk(k, c, sc, Ops?.Snapshot, sc.Summaries, _syncScratch);
-                _done.Enqueue((sc, t.Elapsed.TotalMilliseconds, true));
+                ShellStore.PreClassify(sc, k, _preClass[sc]);
+                _done.Enqueue((sc, (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * MsPerTick, true));
                 made++;
                 avail -= (sc.ColumnReused ? 0f : SyncColumnCost) + (sc.IsUniformAir ? 0f : SyncVoxelCost);
             }
@@ -434,7 +474,8 @@ namespace VoxelEngine.Mirror
             }
             bool redrawAfter = CatchUp(sc);
             bool alias = !held && _stores[k].SlotTagged(_stores[k].Slot(sc.Coord), out int3 prev) && !prev.Equals(sc.Coord);
-            var res = _stores[k].Store(sc, ref budget, replace: held);
+            var pre = _preClass[sc];
+            var res = _stores[k].Store(sc, ref budget, replace: held, pre: pre);
             if (alias && (res == ShellStore.StoreResult.Stored || res == ShellStore.StoreResult.InProgress)) Counters(k).EvictAlias++;
             if (res == ShellStore.StoreResult.Refused && held)
             {
@@ -459,7 +500,9 @@ namespace VoxelEngine.Mirror
                     return true;
                 case ShellStore.StoreResult.Refused:
                     _inFlight.Remove(key); Counters(k).Refused++;
-                    ShellStore.UploadBytes(sc, out int dense, out _, out _);
+                    int dense;
+                    if (pre != null && pre.Valid && pre.ClassifiedDisabled == ShellBrickPack.Disabled) dense = pre.Bodies;
+                    else ShellStore.UploadBytes(sc, out dense, out _, out _);
                     _refused[k][key] = dense;
                     _fullNeed[k] = math.max(1, dense);
                     return true;
@@ -519,15 +562,31 @@ namespace VoxelEngine.Mirror
         private bool Requestable(int k, int3 c) =>
             Wanted(k, c) && !_stores[k].Holds(c) && !_inFlight.Contains(Key(k, c)) && !Blocked(k, Key(k, c));
 
+        /// O(1) removal from _cand[k] preserving exact sorted order of live elements:
+        /// marks index i dead and pops any contiguous dead tail entries.
+        private void RemoveCand(int k, int i)
+        {
+            var list = _cand[k];
+            if (!list[i].Dead)
+            {
+                var e = list[i];
+                e.Dead = true;
+                list[i] = e;
+                _candLive[k]--;
+            }
+            while (list.Count > 0 && list[list.Count - 1].Dead)
+                list.RemoveAt(list.Count - 1);
+        }
+
         /// Does the column `sc` owns have a requestable layer left?
         private bool FollowUpPeek(TerrainGenChunkSource.ShellChunk sc)
         {
             long col = _scratchCol[sc];
             int k = (int)(col >> 60); int3 cc = KeyCoord(col);
-            if (ShellFull(k)) return false;
+            if (ShellFull(k) || _candLive[k] == 0) return false;
             var list = _cand[k];
             for (int i = list.Count - 1; i >= 0; i--)
-                if (list[i].C.x == cc.x && list[i].C.z == cc.z && Requestable(k, list[i].C)) return true;
+                if (!list[i].Dead && list[i].C.x == cc.x && list[i].C.z == cc.z && Requestable(k, list[i].C)) return true;
             return false;
         }
 
@@ -536,13 +595,13 @@ namespace VoxelEngine.Mirror
         {
             long col = _scratchCol[sc];
             k = (int)(col >> 60); int3 cc = KeyCoord(col); c = default;
-            if (ShellFull(k)) return false;
+            if (ShellFull(k) || _candLive[k] == 0) return false;
             var list = _cand[k];
-            for (int i = list.Count - 1; i >= 0; i--)
+            for (int i = list.Count - 1; i >= 0; i = math.min(i - 1, list.Count - 1))
             {
                 var e = list[i];
-                if (e.C.x != cc.x || e.C.z != cc.z) continue;
-                list.RemoveAt(i);
+                if (e.Dead || e.C.x != cc.x || e.C.z != cc.z) continue;
+                RemoveCand(k, i);
                 if (!Requestable(k, e.C)) continue;
                 c = e.C;
                 return true;
@@ -619,6 +678,7 @@ namespace VoxelEngine.Mirror
             }
             VoxelEngine.Streaming.EditOpApply.ApplyToShell(sc, snap.Ops, sc.OpsApplied, snap.Count);
             sc.OpsApplied = snap.Count;
+            if (_preClass.TryGetValue(sc, out var pre)) ShellStore.PreClassify(sc, sc.Shell, pre);
             OpsCaughtUp++;
             return false;
         }
@@ -690,13 +750,14 @@ namespace VoxelEngine.Mirror
             bool skipOwned = ColumnAffinity && _colOwned.Count > 0;
             for (int j = FirstShell; j <= LastShell; j++)
             {
-                if (ShellFull(j)) continue;
+                if (ShellFull(j) || _candLive[j] == 0) continue;
                 var list = _cand[j];
                 int skipped = 0;
-                for (int i = list.Count - 1; i >= 0; i--)
+                for (int i = list.Count - 1; i >= 0; i = math.min(i - 1, list.Count - 1))
                 {
                     var top = list[i];
-                    if (!Requestable(j, top.C)) { list.RemoveAt(i); continue; }
+                    if (top.Dead) continue;
+                    if (!Requestable(j, top.C)) { RemoveCand(j, i); continue; }
                     // A chunk of a column another scratch owns is that scratch's follow-up.
                     if (skipOwned && skipped < MAX_OWNED_SKIP && _colOwned.ContainsKey(ColKey(j, top.C))) { skipped++; continue; }
                     if (best < 0 || FarthestFirst(top, bc) > 0) { best = j; bc = top; bestAt = i; }
@@ -704,7 +765,7 @@ namespace VoxelEngine.Mirror
                 }
             }
             if (best < 0) { k = -1; c = default; return false; }
-            _cand[best].RemoveAt(bestAt);
+            RemoveCand(best, bestAt);
             k = best; c = bc.C;
             return true;
         }
@@ -757,12 +818,16 @@ namespace VoxelEngine.Mirror
             for (int k = FirstShell; k <= LastShell; k++)
             {
                 var list = _cand[k];
+                int w = 0;
                 for (int i = 0; i < list.Count; i++)
                 {
                     var e = list[i];
+                    if (e.Dead) continue;
                     e.Key = OrderKey(Layout, k, e.C, camVox, velDir, out e.Dist);
-                    list[i] = e;
+                    list[w++] = e;
                 }
+                if (w < list.Count) list.RemoveRange(w, list.Count - w);
+                _candLive[k] = w;
                 list.Sort(FarthestFirst);
             }
         }
@@ -825,6 +890,7 @@ namespace VoxelEngine.Mirror
                 var c = new int3(x, y, z);
                 if (Wanted(k, c) && !st.Holds(c)) list.Add(new Cand { C = c });
             }
+            _candLive[k] = list.Count;
             return true;
         }
 
@@ -837,11 +903,15 @@ namespace VoxelEngine.Mirror
             {
                 foreach (var sc in _jobs.GetConsumingEnumerable())
                 {
-                    var t = System.Diagnostics.Stopwatch.StartNew();
+                    long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     bool ok = true;
-                    try { _src.GenerateShellChunk(sc.Shell, sc.Coord, sc, Ops?.Snapshot, sc.Summaries, scratch); }   // sets sc.OpsApplied
+                    try
+                    {
+                        _src.GenerateShellChunk(sc.Shell, sc.Coord, sc, Ops?.Snapshot, sc.Summaries, scratch);   // sets sc.OpsApplied
+                        ShellStore.PreClassify(sc, sc.Shell, _preClass[sc]);
+                    }
                     catch (Exception e) { ok = false; UnityEngine.Debug.LogError($"[ShellStreamer] shell {sc.Shell} chunk {sc.Coord}: {e}"); }
-                    _done.Enqueue((sc, t.Elapsed.TotalMilliseconds, ok));
+                    _done.Enqueue((sc, (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * MsPerTick, ok));
                 }
             }
             catch (InvalidOperationException) { }   // CompleteAdding during shutdown
@@ -856,6 +926,8 @@ namespace VoxelEngine.Mirror
                 foreach (var t in _threads) t.Join();
                 _jobs.Dispose();
             }
+            foreach (var pre in _preClass.Values) pre.Dispose();
+            _preClass.Clear();
             foreach (var sc in _all) sc.Dispose();
             _all.Clear();
             _syncScratch?.Dispose(); _syncScratch = null;
