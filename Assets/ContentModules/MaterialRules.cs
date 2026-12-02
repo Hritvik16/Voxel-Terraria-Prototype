@@ -63,7 +63,9 @@ public static class MaterialRules
         public byte otherProduct;
     }
 
-    private static readonly Reaction[] _reactions;
+    // O(1) two-level lookup indexed by [self][other] -> (selfProduct << 8) | otherProduct,
+    // or -1 for no reaction; null row means `self` participates in no reactions at all.
+    private static readonly int[][] _reactionLookup = new int[256][];
 
     static MaterialRules()
     {
@@ -177,7 +179,19 @@ public static class MaterialRules
             reactions.Add(new Reaction { self = (byte)m, other = Materials.Acid,
                                          selfProduct = Materials.Air, otherProduct = Materials.Air });
         }
-        _reactions = reactions.ToArray();
+        for (int i = 0; i < reactions.Count; i++)
+        {
+            Reaction r = reactions[i];
+            int[] row = _reactionLookup[r.self];
+            if (row == null)
+            {
+                row = new int[256];
+                for (int j = 0; j < 256; j++) row[j] = -1;
+                _reactionLookup[r.self] = row;
+            }
+            if (row[r.other] < 0)
+                row[r.other] = (r.selfProduct << 8) | r.otherProduct;
+        }
     }
 
     /// Both directions of one pair: `a` next to `b` makes (aProduct, bProduct)
@@ -482,15 +496,17 @@ public static class MaterialRules
 
     /// §7.6: does `self` react on contact with `other`? Order-independent --
     /// both directions are in the table, so whichever slot runs its neighbour
-    /// scan first produces the same two products.
+    /// scan first produces the same two products. O(1) direct table lookup.
     public static bool TryGetReaction(byte self, byte other, out byte selfProduct, out byte otherProduct)
     {
-        for (int i = 0; i < _reactions.Length; i++)
+        int[] row = _reactionLookup[self];
+        if (row != null)
         {
-            if (_reactions[i].self == self && _reactions[i].other == other)
+            int packed = row[other];
+            if (packed >= 0)
             {
-                selfProduct = _reactions[i].selfProduct;
-                otherProduct = _reactions[i].otherProduct;
+                selfProduct = (byte)(packed >> 8);
+                otherProduct = (byte)(packed & 0xFF);
                 return true;
             }
         }
@@ -499,12 +515,7 @@ public static class MaterialRules
         return false;
     }
 
-    public static bool HasAnyReaction(byte material)
-    {
-        for (int i = 0; i < _reactions.Length; i++)
-            if (_reactions[i].self == material) return true;
-        return false;
-    }
+    public static bool HasAnyReaction(byte material) => _reactionLookup[material] != null;
 }
 
 /// ==========================================================================

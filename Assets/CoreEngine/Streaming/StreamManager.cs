@@ -1064,12 +1064,12 @@ namespace VoxelEngine.Streaming
         private ScratchContext TakeScratchOnWorker()
         {
             ScratchContext s;
-            while (!_scratchPool.TryTake(out s))
+            while (true)
             {
-                _cancel.Token.ThrowIfCancellationRequested();
+                if (_cancel.IsCancellationRequested) _cancel.Token.ThrowIfCancellationRequested();
+                if (_scratchPool.TryTake(out s)) return s;
                 Thread.Sleep(1);
             }
-            return s;
         }
 
         private void WorkerLoop()
@@ -1081,6 +1081,11 @@ namespace VoxelEngine.Streaming
             {
                 foreach (WorkItem item in _jobs.GetConsumingEnumerable(_cancel.Token))
                 {
+                    if (_cancel.IsCancellationRequested)
+                    {
+                        _scratchPool.Add(item.scratch);
+                        break;
+                    }
                     GenerateOnWorker(item.coord, item.generation, item.scratch, pass);
                     if (item.mates != null)
                         for (int i = 0; i < item.mates.Length; i++)
@@ -2203,18 +2208,33 @@ namespace VoxelEngine.Streaming
             else ChunkGeneratorFull.GenerateChunkFull(in _samplerState, _meta, coord, chunk, allocator, pool, null);
         }
 
+        private bool _disposed;
+
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
             if (VerticalStreaming) ContentTopChunkY = MAX_GENERATED_CHUNK_Y;
+
+            // Stop and unconditionally join all chunk-gen worker threads BEFORE
+            // freeing _tgSource, _samplerState, or any scratch pools they read/write.
+            _cancel.Cancel();
+            _jobs?.CompleteAdding();
+            if (_workerThreads != null)
+                foreach (var t in _workerThreads) t?.Join();
+
+            if (_jobs != null)
+            {
+                while (_jobs.TryTake(out var wi)) wi.scratch?.pool?.Dispose();
+                _jobs.Dispose();
+            }
+            while (_completions.TryDequeue(out var c)) c.scratch?.pool?.Dispose();
+            while (_scratchPool.TryTake(out var s)) s.pool?.Dispose();
+
             _farQuery?.Dispose();
             SavedSummaries?.Dispose();
             _tgSource?.Dispose();
             _samplerState.Dispose();   // owns NativeArrays since the Burst port
-            _cancel.Cancel();
-            _jobs?.CompleteAdding();
-            if (_workerThreads != null)
-                foreach (var t in _workerThreads) t?.Join(100);
-            while (_scratchPool.TryTake(out var s)) s.pool?.Dispose();
             _cancel.Dispose();
         }
     }

@@ -101,7 +101,7 @@ public class EditService : IEditService
     public void AttachFluidSimulation(FluidGpuSimulation fluid, IWorldQuery world)
     {
         if (fluid != null && !_fluids.Contains(fluid)) _fluids.Add(fluid);
-        _world = world;
+        if (world != null || _writer == null) _world = world;
     }
 
     /// Detaches one simulation, or ALL of them when passed null.
@@ -109,7 +109,7 @@ public class EditService : IEditService
     {
         if (fluid == null) _fluids.Clear();
         else _fluids.Remove(fluid);
-        if (_fluids.Count == 0) _world = null;
+        if (_fluids.Count == 0 && _writer == null) _world = null;
     }
 
     public bool HasFluidSimulation => _fluids.Count > 0;
@@ -172,28 +172,8 @@ public class EditService : IEditService
                 "EditService.AttachWorld has not been called. The engine's terrain writer is " +
                 "ChunkStore.SetVoxel (§8.3); this class orchestrates it and cannot run alone.");
 
-        if (!_residency.IsResident(CoordMath.VoxelToChunk(worldVoxelCoord)))
-        {
-            EditsRejectedNotResident++;
-            return false;
-        }
+        if (!WriteOne(worldVoxelCoord, material, out _)) return false;
 
-        if (_world.GetVoxel(worldVoxelCoord) == material)
-        {
-            EditsNoOp++;
-            return false;                      // §8.3's two no-op fast paths, observed here too
-        }
-
-        byte previous = _world.GetVoxel(worldVoxelCoord);
-
-        _writer.SetVoxel(worldVoxelCoord, material);
-        _dirty?.MarkDirty(CoordMath.VoxelToChunk(worldVoxelCoord));
-        VoxelEngine.Rendering.SunCache.NotifyEditedVoxel(worldVoxelCoord);   // task 256: the sun cache's dirty box (no-op while off)
-        VoxelsWritten++;
-
-        NotifyLightingEdited(worldVoxelCoord, previous, material);
-        if ((previous == 0) != (material == 0))   // task 165: only an air <-> solid change can move light
-            VoxelEngine.Rendering.TorchFloodPool.NotifyVoxelChanged(worldVoxelCoord);   // task 158 (no-op while OFF)
         NotifyEdited(worldVoxelCoord);
         return true;
     }
@@ -299,17 +279,52 @@ public class EditService : IEditService
         WakeBox(minVoxel, maxVoxel);
     }
 
+    /// Shell-only form of NotifyEditedRegion: scans only the 1-voxel outer shell
+    /// (the 6 disjoint boundary faces of [minVoxel - 1, maxVoxel + 1]), skipping
+    /// the interior. Intended for huge blasts where the interior was cleared to
+    /// Air (DestructionReducer.Finish).
+    public void NotifyEditedShell(int3 minVoxel, int3 maxVoxel)
+    {
+        if (_fluids.Count == 0) return;
+        WakeScansRun++;
+        int3 lo = math.min(minVoxel, maxVoxel) - 1;
+        int3 hi = math.max(minVoxel, maxVoxel) + 1;
+
+        for (int y = lo.y; y <= hi.y; y++)
+        for (int x = lo.x; x <= hi.x; x++)
+        {
+            TryWakeCell(new int3(x, y, lo.z));
+            TryWakeCell(new int3(x, y, hi.z));
+        }
+
+        for (int z = lo.z + 1; z <= hi.z - 1; z++)
+        for (int x = lo.x; x <= hi.x; x++)
+        {
+            TryWakeCell(new int3(x, lo.y, z));
+            TryWakeCell(new int3(x, hi.y, z));
+        }
+
+        for (int z = lo.z + 1; z <= hi.z - 1; z++)
+        for (int y = lo.y + 1; y <= hi.y - 1; y++)
+        {
+            TryWakeCell(new int3(lo.x, y, z));
+            TryWakeCell(new int3(hi.x, y, z));
+        }
+    }
+
+    private void TryWakeCell(int3 n)
+    {
+        if (_world != null && !MaterialRules.IsMobile(_world.GetVoxel(n))) return;
+        for (int i = 0; i < _fluids.Count; i++) _fluids[i].RequestWake(n);
+    }
+
     /// NotifyEditedRegion's scan without the counter: the box plus a one-cell margin.
     private void WakeBox(int3 minVoxel, int3 maxVoxel)
     {
         for (int z = minVoxel.z - 1; z <= maxVoxel.z + 1; z++)
         for (int y = minVoxel.y - 1; y <= maxVoxel.y + 1; y++)
         for (int x = minVoxel.x - 1; x <= maxVoxel.x + 1; x++)
-        {
-            int3 n = new int3(x, y, z);
-            if (_world != null && !MaterialRules.IsMobile(_world.GetVoxel(n))) continue;
-            for (int i = 0; i < _fluids.Count; i++) _fluids[i].RequestWake(n);
-        }
+            TryWakeCell(new int3(x, y, z));
     }
 
     // =====================================================================
@@ -434,11 +449,12 @@ public class EditService : IEditService
                 byte old = _world.GetVoxel(v);
                 if (fillOnly && old != Materials.Air && !MaterialRules.IsFluidMaterial(old)) continue;
                 if (keep != null && keep[old]) { kept++; continue; }
-                if (WriteOne(v, material))
-                {
-                    changed++;
-                    if (removedByMaterial != null) removedByMaterial[old]++;
-                }
+                int3 chunkCoord = CoordMath.VoxelToChunk(v);
+                if (!_residency.IsResident(chunkCoord)) { EditsRejectedNotResident++; continue; }
+                if (old == material) { EditsNoOp++; continue; }
+                WriteOneCommitted(v, chunkCoord, old, material);
+                changed++;
+                if (removedByMaterial != null) removedByMaterial[old]++;
             }
             if (changed > before) _strokeChanged.Add(c);
         }
@@ -471,16 +487,29 @@ public class EditService : IEditService
 
     /// The per-voxel half of a batch: everything TrySetVoxel does EXCEPT the
     /// wake scan, which the batch does once at the end.
-    private bool WriteOne(int3 v, byte material)
-    {
-        if (!_residency.IsResident(CoordMath.VoxelToChunk(v))) { EditsRejectedNotResident++; return false; }
-        if (_world.GetVoxel(v) == material) { EditsNoOp++; return false; }
+    private bool WriteOne(int3 v, byte material) => WriteOne(v, material, out _);
 
-        _writer.SetVoxel(v, material);
-        _dirty?.MarkDirty(CoordMath.VoxelToChunk(v));
-        VoxelEngine.Rendering.SunCache.NotifyEditedVoxel(v);   // task 256
-        VoxelsWritten++;
+    private bool WriteOne(int3 v, byte material, out byte previous)
+    {
+        int3 chunkCoord = CoordMath.VoxelToChunk(v);
+        if (!_residency.IsResident(chunkCoord)) { EditsRejectedNotResident++; previous = 0; return false; }
+        previous = _world.GetVoxel(v);
+        if (previous == material) { EditsNoOp++; return false; }
+
+        WriteOneCommitted(v, chunkCoord, previous, material);
         return true;
+    }
+
+    private void WriteOneCommitted(int3 v, int3 chunkCoord, byte previous, byte material)
+    {
+        _writer.SetVoxel(v, material);
+        _dirty?.MarkDirty(chunkCoord);
+        VoxelEngine.Rendering.SunCache.NotifyEditedVoxel(v);   // task 256: the sun cache's dirty box (no-op while off)
+        VoxelsWritten++;
+
+        NotifyLightingEdited(v, previous, material);
+        if ((previous == 0) != (material == 0))   // task 165: only an air <-> solid change can move light
+            VoxelEngine.Rendering.TorchFloodPool.NotifyVoxelChanged(v);   // task 158 (no-op while OFF)
     }
 
     private void RequireWired()
@@ -565,29 +594,89 @@ public class EditService : IEditService
         return MineSphereCore(centre, radius, budget, Materials.Air, removedByMaterial);
     }
 
+    private readonly Dictionary<int, int3[]> _sphereOffsetCache = new Dictionary<int, int3[]>();
+    private int _lastLargeSphereRadius = -1;
+    private int3[] _lastLargeSphereOffsets;
+
+    /// Returns all offsets (x, y, z) within `radius` (x^2 + y^2 + z^2 <= radius^2),
+    /// ordered by ascending d2 and then ascending (z, y, x) within each shell.
+    /// Built in O(R^3) via counting sort by d2 and cached to avoid per-tick work/alloc.
+    private int3[] GetSphereOffsets(int radius)
+    {
+        if (radius <= 32)
+        {
+            if (!_sphereOffsetCache.TryGetValue(radius, out int3[] cached))
+            {
+                cached = BuildSphereOffsets(radius);
+                _sphereOffsetCache[radius] = cached;
+            }
+            return cached;
+        }
+        if (_lastLargeSphereRadius != radius)
+        {
+            _lastLargeSphereOffsets = BuildSphereOffsets(radius);
+            _lastLargeSphereRadius = radius;
+        }
+        return _lastLargeSphereOffsets;
+    }
+
+    private static int3[] BuildSphereOffsets(int radius)
+    {
+        int maxD2 = radius * radius;
+        int[] head = new int[maxD2 + 1];
+        int total = 0;
+        for (int z = -radius; z <= radius; z++)
+        {
+            int z2 = z * z;
+            for (int y = -radius; y <= radius; y++)
+            {
+                int yz2 = z2 + y * y;
+                if (yz2 > maxD2) continue;
+                for (int x = -radius; x <= radius; x++)
+                {
+                    int d2 = yz2 + x * x;
+                    if (d2 <= maxD2) { head[d2]++; total++; }
+                }
+            }
+        }
+
+        int acc = 0;
+        for (int d2 = 0; d2 <= maxD2; d2++)
+        {
+            int c = head[d2];
+            head[d2] = acc;
+            acc += c;
+        }
+
+        var offsets = new int3[total];
+        for (int z = -radius; z <= radius; z++)
+        {
+            int z2 = z * z;
+            for (int y = -radius; y <= radius; y++)
+            {
+                int yz2 = z2 + y * y;
+                if (yz2 > maxD2) continue;
+                for (int x = -radius; x <= radius; x++)
+                {
+                    int d2 = yz2 + x * x;
+                    if (d2 <= maxD2) offsets[head[d2]++] = new int3(x, y, z);
+                }
+            }
+        }
+        return offsets;
+    }
+
     private int MineSphereCore(int3 centre, int radius, int budget, byte material, int[] removed)
     {
         RequireWired();
-        if (budget <= 0) return 0;
+        if (budget <= 0 || radius < 0) return 0;
 
-        // ITERATE SQUARED DISTANCE, NOT RADIUS. Cell distances-squared run
-        // 0,1,2,3,4,5,6,... -- they are not perfect squares, so a loop matching
-        // `x*x+y*y+z*z == r*r` silently skips every cell at d^2 = 2, 3, 5, 6...
-        // For radius 2 that is most of the brush, and the tool would carve a
-        // sparse star instead of a hole while still reporting the voxels it did
-        // remove. Stepping d2 visits every covered cell exactly once, in
-        // nearest-first order.
+        // Visit every covered cell once in nearest-first (d2, z, y, x) order.
         int changed = 0;
-        int maxD2 = radius * radius;
-        for (int d2 = 0; d2 <= maxD2 && changed < budget; d2++)
-        for (int z = -radius; z <= radius && changed < budget; z++)
-        for (int y = -radius; y <= radius && changed < budget; y++)
-        for (int x = -radius; x <= radius && changed < budget; x++)
+        int3[] offsets = GetSphereOffsets(radius);
+        for (int i = 0; i < offsets.Length && changed < budget; i++)
         {
-            if (x * x + y * y + z * z != d2) continue;         // shell d2, nearest first
-            int3 v = centre + new int3(x, y, z);
-            byte before = removed != null ? _world.GetVoxel(v) : (byte)0;
-            if (WriteOne(v, material))
+            if (WriteOne(centre + offsets[i], material, out byte before))
             {
                 changed++;
                 if (removed != null) removed[before]++;
@@ -620,26 +709,23 @@ public class EditService : IEditService
             throw new ArgumentException("needs one counter per material id (256)", nameof(removedByMaterial));
         tooHard = 0;
         waiting = false;
+        if (radius < 0) return 0;
         int changed = 0;
-        int maxD2 = radius * radius;
-        for (int d2 = 0; d2 <= maxD2 && !waiting; d2++)          // shell d2, nearest first (see MineSphereCore)
-        for (int z = -radius; z <= radius && !waiting; z++)
-        for (int y = -radius; y <= radius && !waiting; y++)
-        for (int x = -radius; x <= radius && !waiting; x++)
+        int3[] offsets = GetSphereOffsets(radius);
+        for (int i = 0; i < offsets.Length; i++)
         {
-            if (x * x + y * y + z * z != d2) continue;
-            int3 v = centre + new int3(x, y, z);
+            int3 v = centre + offsets[i];
             byte before = _world.GetVoxel(v);
             if (before == Materials.Air) continue;
             int cost = costByMaterial[before];
             if (cost == 0) { tooHard++; continue; }
             if (cost > work) { waiting = true; break; }
-            if (WriteOne(v, Materials.Air))
-            {
-                work -= cost;
-                changed++;
-                removedByMaterial[before]++;
-            }
+            int3 chunkCoord = CoordMath.VoxelToChunk(v);
+            if (!_residency.IsResident(chunkCoord)) { EditsRejectedNotResident++; continue; }
+            WriteOneCommitted(v, chunkCoord, before, Materials.Air);
+            work -= cost;
+            changed++;
+            removedByMaterial[before]++;
         }
 
         if (changed > 0)

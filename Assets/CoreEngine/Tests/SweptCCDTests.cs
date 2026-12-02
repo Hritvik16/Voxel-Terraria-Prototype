@@ -415,4 +415,34 @@ public class SweptCCDTests
         Assert.AreEqual(5f, SweptCCD.SpeedClampMps(5f, 100), 1e-5f,
             "a body already slower than the clamp keeps its own speed");
     }
+
+    [Test]
+    public void Depenetration_ZeroesOnlyTheBlockingAxis_OnDiagonalContact()
+    {
+        var r = new AllResident();
+
+        // Fast along +X (dx=1.0) and slight descent into flat floor (dy=-0.2): floor blocks Y, not X.
+        var floorWorld = new FakeWorld();
+        floorWorld.Box(new int3(-50, 0, -50), new int3(100, 0, 50), Materials.Stone); // y = 0.0..0.1
+        var ccdFloor = new SweptCCD(floorWorld, r);
+        float3 from1 = new float3(5.0f, 0.25f, 0f);
+        float3 pos1 = new float3(6.0f, 0.05f, 0f);
+        float3 vel1 = new float3(60f, -12f, 0f);
+        Assert.IsTrue(ccdFloor.Depenetrate(from1, ref pos1, ref vel1, W, H));
+        Assert.IsFalse(VoxelCollision.OverlapsSolid(floorWorld, r, pos1, W, H));
+        Assert.AreEqual(0f, vel1.y, 1e-5f, "blocking floor axis (Y) must be zeroed");
+        Assert.AreEqual(60f, vel1.x, 1e-5f, "tangential X velocity must be preserved");
+
+        // Fast fall along -Y (dy=-1.0) and slight drift into vertical wall (dx=0.2): wall blocks X, not Y.
+        var wallWorld = new FakeWorld();
+        wallWorld.Box(new int3(100, 0, -50), new int3(101, 80, 50), Materials.Stone); // x = 10.0..10.2
+        var ccdWall = new SweptCCD(wallWorld, r);
+        float3 from2 = new float3(9.6f, 5.0f, 0f);
+        float3 pos2 = new float3(9.8f, 4.0f, 0f);
+        float3 vel2 = new float3(12f, -60f, 0f);
+        Assert.IsTrue(ccdWall.Depenetrate(from2, ref pos2, ref vel2, W, H));
+        Assert.IsFalse(VoxelCollision.OverlapsSolid(wallWorld, r, pos2, W, H));
+        Assert.AreEqual(0f, vel2.x, 1e-5f, "blocking wall axis (X) must be zeroed");
+        Assert.AreEqual(-60f, vel2.y, 1e-5f, "tangential Y velocity must be preserved");
+    }
 }

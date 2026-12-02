@@ -168,7 +168,7 @@ namespace VoxelEngine.Mirror
             {
                 uint h = _clipmapLocal[slotBase + i];
                 if ((h & 0x80000000u) == 0) { for (int k = 0; k < 512; k++) outBytes[i * 512 + k] = (byte)(h & 0xFFu); }
-                else { int idx = (int)(h & 0x7FFFFFFFu); for (int k = 0; k < 512; k++) outBytes[i * 512 + k] = raw[idx * 512 + k]; }
+                else { int idx = (int)(h & 0x3FFFFFFFu); for (int k = 0; k < 512; k++) outBytes[i * 512 + k] = raw[idx * 512 + k]; }
             }
             return outBytes;
         }

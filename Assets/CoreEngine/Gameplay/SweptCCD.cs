@@ -297,14 +297,33 @@ public sealed class SweptCCD
         }
 
         float3 corrected = math.lerp(from, to, lo);
+        float3 blocked = math.lerp(from, to, hi);
         float3 moved = to - from;
 
-        // Zero the velocity along the axis the body was moving furthest in --
-        // "the offending velocity component". Keeping it would drive the body
-        // straight back into the surface next frame.
-        float3 am = math.abs(moved);
-        int axis = am.x >= am.y && am.x >= am.z ? 0 : (am.y >= am.z ? 1 : 2);
-        velMps[axis] = 0f;
+        // Zero velocity along each axis that actually crosses into solid between
+        // `corrected` (last free) and `blocked` (first overlapping), preserving
+        // tangential velocity when grazing a floor or wall at a shallow angle.
+        bool zeroedAny = false;
+        for (int a = 0; a < 3; a++)
+        {
+            if (blocked[a] == corrected[a]) continue;
+            float3 probe = corrected;
+            probe[a] = blocked[a];
+            if (VoxelCollision.OverlapsSolidLeadingFace(_world, _residency, corrected, probe, a,
+                                                        widthM, heightM, out _))
+            {
+                velMps[a] = 0f;
+                zeroedAny = true;
+            }
+        }
+        if (!zeroedAny)
+        {
+            // Exact corner hit where no single axis alone overlaps: fall back to
+            // zeroing the dominant movement axis so the body does not re-penetrate.
+            float3 am = math.abs(moved);
+            int axis = am.x >= am.y && am.x >= am.z ? 0 : (am.y >= am.z ? 1 : 2);
+            velMps[axis] = 0f;
+        }
 
         posM = corrected;
         DepenetrationsApplied++;

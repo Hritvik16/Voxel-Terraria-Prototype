@@ -55,12 +55,16 @@ public static class MemoryLedger
             ("ChunkStore", Phase4Bootstrapper.Store, null),
             ("LODCascadeManager", Phase4Bootstrapper.Cascades, null),
             ("StreamManager (+TerrainGen map, workers)", Phase4Bootstrapper.Streamer, null),
+            ("ShellStreamer (LOD shells)", Phase4Bootstrapper.Shells ?? VoxelEngine.Mirror.ShellStreamer.Active, null),
             ("CoalesceScheduler", Phase4Bootstrapper.Coalescer, null),
             ("FarField (far band)", VoxelEngine.Rendering.FarField.Active, null),
             ("Fluid simulation", UnityEngine.Object.FindAnyObjectByType<Playground>()?.DebugFluid, null),
             ("LightingDriver", UnityEngine.Object.FindAnyObjectByType<VoxelEngine.Rendering.LightingDriver>(), null),
+            ("Trees2Library (world trees)", null, typeof(VoxelEngine.WorldGen.Trees2Library)),
             ("RaymarchFeature statics", null, typeof(RaymarchFeature)),
         };
+        var rootObjs = new HashSet<object>(new RefEq());
+        foreach (var r in roots) if (r.obj != null) rootObjs.Add(r.obj);
         var visited = new HashSet<object>(new RefEq());
         var lines = new List<string>();
         Totals all = default;
@@ -71,8 +75,11 @@ public static class MemoryLedger
             try
             {
                 if (staticsOf != null)
-                    foreach (var f in staticsOf.GetFields(STATIC)) Walk(SafeGet(f, null), f.FieldType, 0, visited, ref t);
-                else if (obj != null) Walk(obj, obj.GetType(), 0, visited, ref t);
+                {
+                    foreach (var f in staticsOf.GetFields(STATIC)) Walk(SafeGet(f, null), f.FieldType, 0, visited, rootObjs, ref t);
+                    if (staticsOf == typeof(VoxelEngine.WorldGen.Trees2Library)) t.native += VoxelEngine.WorldGen.Trees2Library.Bytes;
+                }
+                else if (obj != null) Walk(obj, obj.GetType(), 0, visited, rootObjs, ref t);
                 else { lines.Add($"  {name,-44}  (not present)"); continue; }
             }
             catch (Exception e) { lines.Add($"  {name,-44}  WALK FAILED: {e.GetType().Name}: {e.Message}"); continue; }
@@ -219,7 +226,7 @@ public static class MemoryLedger
         return asm == "CoreEngine" || asm == "TerrainGen" || asm == "ContentModules" || asm == "Assembly-CSharp";
     }
 
-    private static void Walk(object o, Type declared, int depth, HashSet<object> visited, ref Totals t)
+    private static void Walk(object o, Type declared, int depth, HashSet<object> visited, HashSet<object> rootObjs, ref Totals t)
     {
         if (o == null || depth > MAX_DEPTH) return;
         Type type = o.GetType();
@@ -239,11 +246,14 @@ public static class MemoryLedger
             if (IsOurs(type) && !type.IsPrimitive && !type.IsEnum)
                 foreach (var f in type.GetFields(ALL))
                     if (!f.FieldType.IsPrimitive && !f.FieldType.IsEnum && !f.FieldType.IsPointer)
-                        Walk(SafeGet(f, o), f.FieldType, depth + 1, visited, ref t);
+                        Walk(SafeGet(f, o), f.FieldType, depth + 1, visited, rootObjs, ref t);
             return;
         }
 
         if (o is string || o is Delegate || o is Type) return;
+        // Do not descend into another explicit root (e.g., ChunkStore.EditSink -> ShellStreamer):
+        // let that root attribute its own buffers when its turn comes.
+        if (depth > 0 && rootObjs.Contains(o)) return;
         if (!visited.Add(o)) return;
 
         switch (o)
@@ -274,11 +284,11 @@ public static class MemoryLedger
                     return;
                 }
                 t.managed += arr.LongLength * IntPtr.Size;
-                foreach (var e in arr) Walk(e, et, depth + 1, visited, ref t);
+                foreach (var e in arr) Walk(e, et, depth + 1, visited, rootObjs, ref t);
                 return;
             }
             case IDictionary dict:
-                foreach (DictionaryEntry e in dict) { Walk(e.Key, null, depth + 1, visited, ref t); Walk(e.Value, null, depth + 1, visited, ref t); }
+                foreach (DictionaryEntry e in dict) { Walk(e.Key, null, depth + 1, visited, rootObjs, ref t); Walk(e.Value, null, depth + 1, visited, rootObjs, ref t); }
                 // fall through to fields is unnecessary: the backing arrays are internal
                 return;
             case IList list when !IsOurs(type):
@@ -293,7 +303,7 @@ public static class MemoryLedger
                     t.managed += backing.LongLength * (flat ? UnsafeUtility.SizeOf(bt) : IntPtr.Size);
                     if (flat) return;
                 }
-                foreach (var e in list) Walk(e, null, depth + 1, visited, ref t);
+                foreach (var e in list) Walk(e, null, depth + 1, visited, rootObjs, ref t);
                 return;
             }
         }
@@ -304,7 +314,7 @@ public static class MemoryLedger
             {
                 Type ft = f.FieldType;
                 if (ft.IsPrimitive || ft.IsEnum || ft.IsPointer) continue;
-                Walk(SafeGet(f, o), ft, depth + 1, visited, ref t);
+                Walk(SafeGet(f, o), ft, depth + 1, visited, rootObjs, ref t);
             }
     }
 }

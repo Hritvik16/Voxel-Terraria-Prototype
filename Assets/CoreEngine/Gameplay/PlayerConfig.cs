@@ -466,10 +466,13 @@ public sealed class PlayerConfig
     // The live instance + hot reload
     // =====================================================================
 
+    private static readonly DateTime MissingFileUtc = DateTime.FromFileTimeUtc(0);
+    private const float PollIntervalS = 0.5f;
+
     private static PlayerConfig _active;
     private static string _path;
     private static DateTime _lastWriteUtc;
-    private static long _lastLength = -1;
+    private static float _nextPollTime = -1f;
 
     /// The config every PlayerController reads. Never null after startup.
     public static PlayerConfig Active => _active ?? (_active = new PlayerConfig());
@@ -492,6 +495,7 @@ public sealed class PlayerConfig
     {
         try
         {
+            _nextPollTime = -1f;
             _path = Path.Combine(Application.persistentDataPath, "PlayerConfig.json");
             if (!File.Exists(_path))
             {
@@ -528,20 +532,26 @@ public sealed class PlayerConfig
         }
     }
 
-    /// Cheap per-frame check: reload only when the file's timestamp or length
-    /// actually moved. Polling beats FileSystemWatcher here -- the watcher is
-    /// notoriously unreliable across editors and network volumes on macOS, and
-    /// two stat() calls a frame is nothing next to a terrain probe.
+    /// Throttled zero-alloc file poll: checks at most once every PollIntervalS
+    /// during Play Mode (unthrottled in EditMode tests) using File.GetLastWriteTimeUtc
+    /// so no FileInfo is allocated and no per-frame stat() syscall runs.
+    /// Kept active in standalone BuildOptions.None builds because Phase6PlayerRig
+    /// and run-play.sh rely on live JSON hot-reload there.
     /// Returns true if a reload happened.
     public static bool ReloadIfChanged()
     {
         if (string.IsNullOrEmpty(_path)) return false;
+        if (Application.isPlaying)
+        {
+            float now = Time.realtimeSinceStartup;
+            if (now < _nextPollTime) return false;
+            _nextPollTime = now + PollIntervalS;
+        }
         try
         {
-            var info = new FileInfo(_path);
-            if (!info.Exists) return false;
-            if (info.LastWriteTimeUtc == _lastWriteUtc && info.Length == _lastLength) return false;
-            StampFile();
+            DateTime writeUtc = File.GetLastWriteTimeUtc(_path);
+            if (writeUtc == MissingFileUtc || writeUtc == _lastWriteUtc) return false;
+            _lastWriteUtc = writeUtc;
             return ReloadNow();
         }
         catch (Exception e)
@@ -580,10 +590,8 @@ public sealed class PlayerConfig
     {
         try
         {
-            var info = new FileInfo(_path);
-            if (!info.Exists) return;
-            _lastWriteUtc = info.LastWriteTimeUtc;
-            _lastLength = info.Length;
+            DateTime writeUtc = File.GetLastWriteTimeUtc(_path);
+            if (writeUtc != MissingFileUtc) _lastWriteUtc = writeUtc;
         }
         catch { /* stamping is best-effort */ }
     }

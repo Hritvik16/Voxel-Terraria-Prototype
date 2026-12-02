@@ -19,7 +19,8 @@ using System.Linq;
 // (Unity forces a domain reload on any script recompile), so this is redundancy for
 // convenience, not a correctness fix - whichever transition you remember to wait for,
 // the file is current.
-[InitializeOnLoad]
+// Manual export only (via Voxel Engine/Generate Context menu item). Automatic
+// export on every Play Mode enter/exit was removed to avoid Editor transition stalls.
 public static class ContextBundler
 {
     // The name of the file to generate in the root of your Unity project
@@ -42,19 +43,6 @@ public static class ContextBundler
     };
 
     private static readonly string[] TrackedExtensions = new string[] { ".cs", ".compute", ".hlsl" };
-
-    static ContextBundler()
-    {
-        EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
-    }
-
-    private static void OnPlayModeStateChanged(PlayModeStateChange state)
-    {
-        if (state == PlayModeStateChange.ExitingEditMode || state == PlayModeStateChange.EnteredEditMode)
-        {
-            GenerateContextFile();
-        }
-    }
 
     [MenuItem("Voxel Engine/Generate Context")]
     public static void GenerateContextFile()

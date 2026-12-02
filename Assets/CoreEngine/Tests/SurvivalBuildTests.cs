@@ -363,4 +363,22 @@ public class SurvivalBuildTests
         CollectionAssert.AreEqual(new[] { Materials.Water, Materials.Sand, Materials.Lava, Materials.Stone },
                                   new[] { brushes[0], brushes[1], brushes[2], brushes[3] });
     }
+
+    [Test]
+    public void Place_ReusableScratchBuffer_HandlesVariedEdgesAndPartialOverlap()
+    {
+        var inv = new Inventory();
+        inv.Add(Limestone, 5000);
+        // Fill edges 1, 2, 4, 8 in sequence, then place a 4-cube partially overlapping solid ground
+        // so stale non-Air entries in the scratch buffer must be cleared cleanly.
+        Assert.AreEqual(1, SurvivalBuild.Place(_edits, _store, inv, 0, new int3(2, Ground + 10, 2), 1).Placed);
+        Assert.AreEqual(8, SurvivalBuild.Place(_edits, _store, inv, 0, new int3(4, Ground + 10, 4), 2).Placed);
+        Assert.AreEqual(64, SurvivalBuild.Place(_edits, _store, inv, 0, new int3(16, Ground + 10, 16), 4).Placed);
+        Assert.AreEqual(512, SurvivalBuild.Place(_edits, _store, inv, 0, new int3(32, Ground + 10, 32), 8).Placed);
+
+        var partial = SurvivalBuild.Place(_edits, _store, inv, 0, new int3(16, Ground + 1, 16), 4);
+        Assert.AreEqual(SurvivalBuild.PlaceOutcome.Placed, partial.Outcome);
+        Assert.AreEqual(48, partial.Placed, "16 grass cells at y=Ground must remain untouched");
+        Assert.AreEqual(16, CountIn(partial.Lo, 4, Tg2Grass), "existing grass cells not overwritten by stale scratch");
+    }
 }

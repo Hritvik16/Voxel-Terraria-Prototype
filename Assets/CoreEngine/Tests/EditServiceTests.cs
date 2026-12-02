@@ -11,6 +11,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Unity.Mathematics;
+using VoxelEngine.Rendering;
 using VoxelEngine.Simulation;   // FluidGpuSimulation.SphereCovers -- the one brush shape
 
 public class EditServiceTests
@@ -21,8 +22,9 @@ public class EditServiceTests
         public readonly Dictionary<int3, byte> Cells = new Dictionary<int3, byte>();
         public readonly HashSet<int3> NotResidentChunks = new HashSet<int3>();
         public readonly List<int3> Writes = new List<int3>();
+        public int GetVoxelCalls;
 
-        public byte GetVoxel(int3 v) => Cells.TryGetValue(v, out byte m) ? m : Materials.Air;
+        public byte GetVoxel(int3 v) { GetVoxelCalls++; return Cells.TryGetValue(v, out byte m) ? m : Materials.Air; }
         public bool IsResident(int3 c) => !NotResidentChunks.Contains(c);
 
         public void SetVoxel(int3 v, byte m)
@@ -356,5 +358,261 @@ public class EditServiceTests
         Assert.AreEqual(1000, e.VoxelsWritten, "every voxel is written");
         Assert.LessOrEqual(e.WakeScansRun, 1,
             "but the neighbourhood is scanned at most once for the whole box");
+    }
+
+    // =====================================================================
+    // Wave 1A: lighting/flood notifications in batch edits, detach safety,
+    // and O(R^3) MineSphere exactness
+    // =====================================================================
+
+    [Test]
+    public void BatchEdits_SetBox_SetSphere_PlacePrefab_RegisterAndUnregisterTorches()
+    {
+        FakeStore s; FakeDirty d;
+        var e = Wired(out s, out d);
+        using (var lights = new LightSourceBuffer())
+        {
+            e.AttachLightBuffer(lights);
+
+            // SetBox: place and remove torches
+            Assert.AreEqual(2, e.SetBox(new int3(10, 10, 10), new int3(11, 10, 10), Materials.Torch));
+            Assert.AreEqual(2, lights.RegisteredCount);
+            Assert.IsTrue(lights.IsRegistered(new int3(10, 10, 10)));
+            Assert.IsTrue(lights.IsRegistered(new int3(11, 10, 10)));
+            Assert.AreEqual(2, e.LightsRegistered);
+
+            Assert.AreEqual(2, e.SetBox(new int3(10, 10, 10), new int3(11, 10, 10), Materials.Air));
+            Assert.AreEqual(0, lights.RegisteredCount);
+            Assert.AreEqual(2, e.LightsUnregistered);
+
+            // SetSphere: place (r=1 => 7 voxels) and overwrite with stone
+            Assert.AreEqual(7, e.SetSphere(new int3(30, 30, 30), 1, Materials.Torch));
+            Assert.AreEqual(7, lights.RegisteredCount);
+            Assert.IsTrue(lights.IsRegistered(new int3(30, 30, 30)));
+            Assert.IsTrue(lights.IsRegistered(new int3(31, 30, 30)));
+            Assert.AreEqual(9, e.LightsRegistered);
+
+            Assert.AreEqual(7, e.SetSphere(new int3(30, 30, 30), 1, Materials.Stone));
+            Assert.AreEqual(0, lights.RegisteredCount);
+            Assert.AreEqual(9, e.LightsUnregistered);
+
+            // PlacePrefab: stamp torch + air silhouette, then overwrite torch with stone
+            Assert.AreEqual(1, e.PlacePrefab(new int3(50, 50, 50), new int3(2, 1, 1),
+                new byte[] { Materials.Torch, Materials.Air }));
+            Assert.AreEqual(1, lights.RegisteredCount);
+            Assert.IsTrue(lights.IsRegistered(new int3(50, 50, 50)));
+            Assert.IsFalse(lights.IsRegistered(new int3(51, 50, 50)));
+            Assert.AreEqual(10, e.LightsRegistered);
+
+            Assert.AreEqual(1, e.PlacePrefab(new int3(50, 50, 50), new int3(2, 1, 1),
+                new byte[] { Materials.Stone, Materials.Air }));
+            Assert.AreEqual(0, lights.RegisteredCount);
+            Assert.AreEqual(10, e.LightsUnregistered);
+        }
+    }
+
+    [Test]
+    public void BatchEdits_SetBox_SetSphere_PlacePrefab_NotifyTorchFloodPool()
+    {
+        bool prevEnabled = TorchFloodPool.Enabled;
+        try
+        {
+            TorchFloodPool.Shutdown();
+            var pool = TorchFloodPool.Instance;
+            pool.Gpu = false;
+            TorchFloodPool.Enabled = true;
+
+            FakeStore s; FakeDirty d;
+            var e = Wired(out s, out d);
+
+            // SetBox air -> solid must notify TorchFloodPool
+            Assert.IsFalse(pool.Busy);
+            Assert.AreEqual(2, e.SetBox(new int3(10, 10, 10), new int3(11, 10, 10), Materials.Stone));
+            Assert.IsTrue(pool.Busy, "SetBox air->solid must notify TorchFloodPool");
+
+            // Solid -> solid does not change openness, so it must not notify
+            pool.ResetAll(null);
+            Assert.IsFalse(pool.Busy);
+            Assert.AreEqual(2, e.SetBox(new int3(10, 10, 10), new int3(11, 10, 10), Materials.Sand));
+            Assert.IsFalse(pool.Busy, "solid->solid change cannot move light");
+
+            // SetBox solid -> air must notify
+            Assert.AreEqual(2, e.SetBox(new int3(10, 10, 10), new int3(11, 10, 10), Materials.Air));
+            Assert.IsTrue(pool.Busy, "SetBox solid->air must notify TorchFloodPool");
+
+            // SetSphere air -> solid must notify
+            pool.ResetAll(null);
+            Assert.AreEqual(7, e.SetSphere(new int3(30, 30, 30), 1, Materials.Stone));
+            Assert.IsTrue(pool.Busy, "SetSphere air->solid must notify TorchFloodPool");
+
+            // PlacePrefab air -> solid must notify
+            pool.ResetAll(null);
+            Assert.AreEqual(1, e.PlacePrefab(new int3(50, 50, 50), new int3(1, 1, 1), new byte[] { Materials.Stone }));
+            Assert.IsTrue(pool.Busy, "PlacePrefab air->solid must notify TorchFloodPool");
+        }
+        finally
+        {
+            TorchFloodPool.Enabled = prevEnabled;
+            TorchFloodPool.Shutdown();
+        }
+    }
+
+    [Test]
+    public void DetachFluidSimulation_PreservesWorldEdits_WhileWorldIsAttached()
+    {
+        FakeStore s; FakeDirty d;
+        var e = Wired(out s, out d);
+
+        Assert.IsTrue(e.TrySetVoxel(new int3(1, 1, 1), Materials.Stone));
+
+        // Detaching fluids (all or null) must not clear _world while AttachWorld is active.
+        e.DetachFluidSimulation();
+        e.AttachFluidSimulation(null, s);
+        e.DetachFluidSimulation(null);
+
+        Assert.IsTrue(e.IsWired);
+        Assert.IsFalse(e.HasFluidSimulation);
+        Assert.IsTrue(e.TrySetVoxel(new int3(2, 2, 2), Materials.Stone),
+            "TrySetVoxel must keep working after DetachFluidSimulation");
+        Assert.AreEqual(2, e.SetBox(new int3(3, 3, 3), new int3(4, 3, 3), Materials.Sand),
+            "SetBox must keep working after DetachFluidSimulation");
+        Assert.AreEqual(1, e.MineSphereBudgeted(new int3(2, 2, 2), 0, 10),
+            "MineSphereBudgeted must keep working after DetachFluidSimulation");
+    }
+
+    private static List<int3> ReferenceSphereOrder(int3 centre, int radius)
+    {
+        var list = new List<int3>();
+        int maxD2 = radius * radius;
+        for (int d2 = 0; d2 <= maxD2; d2++)
+        for (int z = -radius; z <= radius; z++)
+        for (int y = -radius; y <= radius; y++)
+        for (int x = -radius; x <= radius; x++)
+            if (x * x + y * y + z * z == d2)
+                list.Add(centre + new int3(x, y, z));
+        return list;
+    }
+
+    [Test]
+    public void MineSphereBudgeted_MatchesExactNearestFirstVisitOrder_AndAvoidsDuplicateGetVoxel()
+    {
+        int3 centre = new int3(20, 20, 20);
+        int[] radii = { 0, 1, 2, 3, 5 };
+
+        foreach (int r in radii)
+        {
+            FakeStore s; FakeDirty d;
+            var e = Wired(out s, out d);
+            e.SetBox(centre - new int3(r, r, r), centre + new int3(r, r, r), Materials.Stone);
+            s.Writes.Clear();
+            s.GetVoxelCalls = 0;
+
+            var expected = ReferenceSphereOrder(centre, r);
+            var removed = new int[256];
+            int count = e.MineSphereBudgeted(centre, r, int.MaxValue, removed);
+
+            Assert.AreEqual(expected.Count, count, $"radius {r}: total mined");
+            Assert.AreEqual(expected.Count, removed[Materials.Stone], $"radius {r}: removed tally");
+            CollectionAssert.AreEqual(expected, s.Writes, $"radius {r}: exact (d2, z, y, x) visit order");
+            Assert.AreEqual(expected.Count, s.GetVoxelCalls, $"radius {r}: one GetVoxel per cell, no duplicates");
+        }
+
+        // Partial budget mines the exact prefix of the reference order
+        {
+            FakeStore s; FakeDirty d;
+            var e = Wired(out s, out d);
+            e.SetBox(centre - new int3(3, 3, 3), centre + new int3(3, 3, 3), Materials.Stone);
+            s.Writes.Clear();
+
+            var expected = ReferenceSphereOrder(centre, 3).GetRange(0, 15);
+            Assert.AreEqual(15, e.MineSphereBudgeted(centre, 3, 15));
+            CollectionAssert.AreEqual(expected, s.Writes);
+            Assert.AreEqual(0, e.MineSphereBudgeted(centre, -1, 10), "negative radius mines nothing");
+        }
+    }
+
+    [Test]
+    public void TrySetVoxel_ReadsWorldOnlyOnce()
+    {
+        FakeStore s; FakeDirty d;
+        var e = Wired(out s, out d);
+        s.GetVoxelCalls = 0;
+
+        Assert.IsTrue(e.TrySetVoxel(new int3(4, 5, 6), Materials.Stone));
+        Assert.AreEqual(1, s.GetVoxelCalls, "TrySetVoxel must not double-read _world.GetVoxel");
+    }
+
+    [Test]
+    public void MineSphereCosted_MatchesExactOrder_CostTooHardWaiting_AndSingleGetVoxel()
+    {
+        FakeStore s; FakeDirty d;
+        var e = Wired(out s, out d);
+        int3 centre = new int3(40, 40, 40);
+        const int r = 2;
+
+        // Fill sphere with a deterministic mix of stone (cost 1), sand (cost 3), snow (too hard = 0).
+        var expectedOrder = ReferenceSphereOrder(centre, r);
+        for (int i = 0; i < expectedOrder.Count; i++)
+        {
+            byte m = (i % 5 == 2) ? Materials.Snow : ((i % 3 == 1) ? Materials.Sand : Materials.Stone);
+            s.Cells[expectedOrder[i]] = m;
+        }
+
+        var costs = new byte[256];
+        costs[Materials.Stone] = 1;
+        costs[Materials.Sand] = 3;
+        costs[Materials.Snow] = 0;
+
+        var expectedPass1 = new List<int3>();
+        int simWork = 8;
+        int simTooHard = 0;
+        for (int i = 0; i < expectedOrder.Count; i++)
+        {
+            byte m = s.Cells[expectedOrder[i]];
+            int c = costs[m];
+            if (c == 0) { simTooHard++; continue; }
+            if (c > simWork) break;
+            simWork -= c;
+            expectedPass1.Add(expectedOrder[i]);
+        }
+
+        var removed = new int[256];
+        int work = 8;
+        s.Writes.Clear();
+        s.GetVoxelCalls = 0;
+        int mined1 = e.MineSphereCosted(centre, r, ref work, costs, removed, out int tooHard1, out bool waiting1);
+
+        Assert.AreEqual(expectedPass1.Count, mined1);
+        Assert.AreEqual(simWork, work);
+        Assert.AreEqual(simTooHard, tooHard1);
+        Assert.IsTrue(waiting1);
+        CollectionAssert.AreEqual(expectedPass1, s.Writes, "costed dig must follow exact (d2, z, y, x) order");
+        Assert.AreEqual(mined1 + tooHard1 + 1, s.GetVoxelCalls, "one GetVoxel per inspected cell until waiting");
+
+        // Second pass with ample work finishes every remaining diggable cell in exact order
+        var expectedPass2 = new List<int3>();
+        int totalTooHard = 0;
+        for (int i = 0; i < expectedOrder.Count; i++)
+        {
+            byte m = s.Cells[expectedOrder[i]];
+            if (m == Materials.Air) continue;
+            if (costs[m] == 0) { totalTooHard++; continue; }
+            expectedPass2.Add(expectedOrder[i]);
+        }
+
+        s.Writes.Clear();
+        int work2 = 1000;
+        int mined2 = e.MineSphereCosted(centre, r, ref work2, costs, removed, out int tooHard2, out bool waiting2);
+        Assert.AreEqual(expectedPass2.Count, mined2);
+        Assert.AreEqual(totalTooHard, tooHard2);
+        Assert.IsFalse(waiting2);
+        CollectionAssert.AreEqual(expectedPass2, s.Writes);
+
+        // Negative radius returns 0 without spending work
+        int workNeg = 10;
+        Assert.AreEqual(0, e.MineSphereCosted(centre, -1, ref workNeg, costs, removed, out int thNeg, out bool wNeg));
+        Assert.AreEqual(10, workNeg);
+        Assert.AreEqual(0, thNeg);
+        Assert.IsFalse(wNeg);
     }
 }

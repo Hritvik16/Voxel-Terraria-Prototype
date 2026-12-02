@@ -193,7 +193,7 @@ namespace VoxelEngine.Mirror
             {
                 uint h = chunk.bricks[i].data;
                 if ((h & 0x80000000u) == 0) { ctx.chunk.bricks[i].data = h; continue; }
-                int from = (int)(h & 0x7FFFFFFFu), to = ctx.pool.Alloc();
+                int from = (int)(h & 0x3FFFFFFFu), to = ctx.pool.Alloc();
                 NativeArray<byte>.Copy(src, from * EngineConfig.BRICK_BODY_BYTES, dst, to * EngineConfig.BRICK_BODY_BYTES, EngineConfig.BRICK_BODY_BYTES);
                 ctx.chunk.bricks[i].data = 0x80000000u | (uint)to;
             }
@@ -347,9 +347,11 @@ namespace VoxelEngine.Mirror
         {
             if (_asyncStarted)
             {
+                _asyncStarted = false;
                 _asyncCancel.Cancel();
                 _asyncJobs.CompleteAdding();
-                _asyncThread?.Join(200);
+                _asyncThread?.Join();
+                _asyncJobs.Dispose();
                 foreach (var ctx in _allContexts) ctx.pool.Dispose();
                 _asyncCancel.Dispose();
             }

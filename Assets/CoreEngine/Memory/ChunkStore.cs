@@ -64,6 +64,8 @@ public class ChunkStore : IWorldQuery, IEditService, IVoxelResidency
         new System.Collections.Generic.List<int>(EngineConfig.BRICKS_PER_CHUNK);
 
     private Chunk[] _residentWindow;
+    private int[] _residentListIndex;
+    private readonly List<Chunk> _residentList = new List<Chunk>();
     private int3 _windowMask;
     private int3 _windowDims;
 
@@ -150,7 +152,10 @@ public class ChunkStore : IWorldQuery, IEditService, IVoxelResidency
 
         _windowDims = windowChunks;
         _windowMask = windowChunks - new int3(1, 1, 1);
-        _residentWindow = new Chunk[windowChunks.x * windowChunks.y * windowChunks.z];
+        int slots = windowChunks.x * windowChunks.y * windowChunks.z;
+        _residentWindow = new Chunk[slots];
+        _residentListIndex = new int[slots];
+        _residentList.Clear();
         _residentCount = 0;
         _denseBricksHeld = 0;
     }
@@ -221,8 +226,17 @@ public class ChunkStore : IWorldQuery, IEditService, IVoxelResidency
                 "inserted -- if the caller has its own window size, pass it to the constructor or " +
                 "ConfigureWindow instead of inheriting EngineConfig's.");
 
-        if (existing == null) _residentCount++;
-        else _denseBricksHeld -= CountDenseBricks(existing); // same coord: re-insert, old accounting drops
+        if (existing == null)
+        {
+            _residentCount++;
+            _residentListIndex[flat] = _residentList.Count;
+            _residentList.Add(chunk);
+        }
+        else
+        {
+            _denseBricksHeld -= CountDenseBricks(existing); // same coord: re-insert, old accounting drops
+            _residentList[_residentListIndex[flat]] = chunk;
+        }
 
         _residentWindow[flat] = chunk;
         _denseBricksHeld += CountDenseBricks(chunk);
@@ -309,23 +323,32 @@ public class ChunkStore : IWorldQuery, IEditService, IVoxelResidency
             chunk.bricks = null;
         }
 
-        _residentWindow[GetFlatIndex(chunkCoord)] = null;
+        int flat = GetFlatIndex(chunkCoord);
+        int idx = _residentListIndex[flat];
+        int lastIdx = _residentList.Count - 1;
+        if (idx != lastIdx)
+        {
+            Chunk moved = _residentList[lastIdx];
+            _residentList[idx] = moved;
+            _residentListIndex[GetFlatIndex(moved.coord)] = idx;
+        }
+        _residentList.RemoveAt(lastIdx);
+
+        _residentWindow[flat] = null;
         _residentCount--;
         _denseBricksHeld -= freed;
         return freed;
     }
 
-    /// Iterates every resident chunk. Used by the coalesce scheduler, the LRU
-    /// scan, and the rig's census. Yields slots in ring order, which is NOT
-    /// spatial order -- callers needing distance ordering must sort.
-    public IEnumerable<Chunk> ResidentChunks()
-    {
-        for (int i = 0; i < _residentWindow.Length; i++)
-        {
-            Chunk c = _residentWindow[i];
-            if (c != null) yield return c;
-        }
-    }
+    /// Compact read-only list of all currently resident chunks (zero-alloc indexing).
+    public IReadOnlyList<Chunk> ResidentList => _residentList;
+
+    /// Iterates every resident chunk directly from the compact resident list
+    /// (zero heap allocation in foreach via List<Chunk>.Enumerator, O(ResidentCount)
+    /// instead of scanning empty ring slots). Order is NOT spatial -- callers
+    /// needing distance ordering must sort, and callers mutating residency must
+    /// copy coordinates first.
+    public List<Chunk> ResidentChunks() => _residentList;
 
     // =========================================================================
     // Pool pressure (§3.6's LRU valve)

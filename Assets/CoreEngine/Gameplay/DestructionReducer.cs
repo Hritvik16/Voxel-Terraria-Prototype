@@ -237,9 +237,13 @@ public sealed class DestructionReducer
     {
         // ONE wake scan for the whole blast, and it is not optional: without it
         // fluid at the edge of a breach never re-promotes and a detonation that
-        // opens a lake does nothing. Per-voxel scanning would be ~27 probes x
-        // 400K cells for one event.
-        _edits.NotifyEditedRegion(_lo, _hi);
+        // opens a lake does nothing. Wake only the 1-voxel outer shell of the
+        // expanded AABB when clearing to a non-mobile material (skipping the
+        // ~800K interior cells of a 400K blast).
+        if (MaterialRules.IsMobile(_replaceWith))
+            _edits.NotifyEditedRegion(_lo, _hi);
+        else
+            _edits.NotifyEditedShell(_lo, _hi);
 
         byte dominant = Materials.Air;
         int best = 0;
@@ -281,20 +285,38 @@ public sealed class DestructionReducer
     /// extent.
     public static int SphereVoxelCount(int radius)
     {
-        int n = 0;
-        for (int z = -radius; z <= radius; z++)
-        for (int y = -radius; y <= radius; y++)
-        for (int x = -radius; x <= radius; x++)
-            if (FluidGpuSimulation.SphereCovers(x, y, z, radius)) n++;
-        return n;
+        if (radius < 0) return 0;
+        long r2 = (long)radius * radius;
+        long n = 0;
+        for (int z = 0; z <= radius; z++)
+        {
+            long z2 = (long)z * z;
+            long wz = z == 0 ? 1 : 2;
+            for (int y = 0; y <= radius; y++)
+            {
+                long rem = r2 - z2 - (long)y * y;
+                if (rem < 0) break;
+                int maxX = (int)Math.Sqrt(rem);
+                while ((long)(maxX + 1) * (maxX + 1) <= rem) maxX++;
+                while ((long)maxX * maxX > rem) maxX--;
+                long wy = y == 0 ? 1 : 2;
+                n += wz * wy * (2L * maxX + 1L);
+            }
+        }
+        return (int)n;
     }
 
     /// The smallest radius whose sphere covers at least `voxels` cells. Used to
     /// build §13's 400K event without hardcoding a magic radius.
     public static int RadiusForAtLeast(int voxels)
     {
-        for (int r = 1; r < 512; r++)
-            if (SphereVoxelCount(r) >= voxels) return r;
-        return 511;
+        int lo = 1, hi = 511;
+        while (lo < hi)
+        {
+            int mid = lo + ((hi - lo) >> 1);
+            if (SphereVoxelCount(mid) >= voxels) hi = mid;
+            else lo = mid + 1;
+        }
+        return lo;
     }
 }

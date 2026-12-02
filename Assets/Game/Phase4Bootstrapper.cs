@@ -605,9 +605,10 @@ public class Phase4Bootstrapper : MonoBehaviour
         // Task 208: the valve evicts out-of-view chunks first (the camera frustum, no alloc).
         if (Camera.main != null) { GeometryUtility.CalculateFrustumPlanes(Camera.main, _valvePlanes); Streamer.SetViewFrustum(_valvePlanes); }
         else Streamer.ClearViewFrustum();
-        var sw = System.Diagnostics.Stopwatch.StartNew();
+        double toMs = 1000.0 / Stopwatch.Frequency;
+        long tStart = Stopwatch.GetTimestamp();
         Streamer.Update(RefTier0Centre ?? camPos);
-        double streamMs = sw.Elapsed.TotalMilliseconds;
+        double streamMs = (Stopwatch.GetTimestamp() - tStart) * toMs;
         Coalescer.Update();
         FrameGapProbe.LastStreamerMs = streamMs;
         ApplyBandToRenderer();
@@ -624,13 +625,13 @@ public class Phase4Bootstrapper : MonoBehaviour
         {
             // The shells share the 3 MiB/frame cap (8.14 row 14): what the 0.1 m
             // mirror and the cascades left of it this frame.
-            double shT0 = sw.Elapsed.TotalMilliseconds;   // task 115: -spikelog's shells_ms
+            long shT0 = Stopwatch.GetTimestamp();   // task 115: -spikelog's shells_ms
             Shells.Update(camPos, UploadRing.FrameBudget(EngineConfig.MAX_CLIPMAP_UPLOAD_BYTES_PER_FRAME) - Streamer.LastUploadBytes);
             UploadRing.FlushShared();   // task 168e: the shells' staged writes, in one flush
-            FrameGapProbe.LastShellsMs = sw.Elapsed.TotalMilliseconds - shT0;
+            FrameGapProbe.LastShellsMs = (Stopwatch.GetTimestamp() - shT0) * toMs;
             if (_shellsDebugAt >= 0f && Time.realtimeSinceStartup >= _shellsDebugAt) { WriteShellsDebug("t"); _shellsDebugAt = -1f; }
         }
-        double farT0 = sw.Elapsed.TotalMilliseconds;
+        long farT0 = Stopwatch.GetTimestamp();
         if (_far != null)
         {
             if (!DebugHoldShellsFar) _far.Update(camPos);
@@ -641,8 +642,9 @@ public class Phase4Bootstrapper : MonoBehaviour
             _far.UpdateResidency(_store, Clipmap.WindowOriginBricks / EngineConfig.CHUNK_EDGE_BRICKS, Clipmap.WindowDimsChunks, lo, hi,
                                  Shells != null || Clipmap.GpuPoolRefusedNow > 0 ? Clipmap : null, Shells != null ? _shellHolds : null);
         }
-        FrameGapProbe.LastFarMs = sw.Elapsed.TotalMilliseconds - farT0;
-        FrameGapProbe.LastCoalescerMs = sw.Elapsed.TotalMilliseconds - streamMs;
+        long tEnd = Stopwatch.GetTimestamp();
+        FrameGapProbe.LastFarMs = (tEnd - farT0) * toMs;
+        FrameGapProbe.LastCoalescerMs = (tEnd - tStart) * toMs - streamMs;
     }
 
     private static Func<int3, bool> _shellHolds;   // task 197: cached (no per-frame delegate allocation)
@@ -743,10 +745,12 @@ public class Phase4Bootstrapper : MonoBehaviour
         _far?.Dispose();
         _far = null;
         if (IsTg2World) { RaymarchFeature.ContentFloorVoxelY = 0; RaymarchFeature.ContentCeilingVoxelY = 128; }
-        Streamer?.Dispose();
-        Clipmap?.Dispose();
+        // Dispose Shells BEFORE Streamer so ShellGen worker threads finish and join
+        // before Streamer.Dispose() frees _tgSource's native WorldMap/Trees2Shared arrays.
         if (ShellStreamer.Active == Shells) ShellStreamer.Active = null;
         Shells?.Dispose(); Shells = null;
+        Streamer?.Dispose();
+        Clipmap?.Dispose();
         Cascades?.Dispose();
         _pool?.Dispose();
         Clipmap = null; Cascades = null; Store = null; Pool = null; Meta = null; SmallMirror = false;

@@ -1483,7 +1483,8 @@ public partial class Playground : MonoBehaviour
         _status = "went to the fluid arena";
     }
 
-    /// Voxel DDA from the camera, stopping at the first solid cell.
+    /// Voxel DDA from the camera, stopping at the first solid cell (skipping air,
+    /// fluids, and passable grass fringe via VoxelCollision.IsSolidMaterial).
     private void UpdateTarget()
     {
         _hasTarget = false;
@@ -1491,23 +1492,30 @@ public partial class Playground : MonoBehaviour
         if (cam == null || _store == null) return;
 
         float3 originM = new float3(cam.transform.position.x, cam.transform.position.y, cam.transform.position.z);
-        float3 dir = math.normalize(new float3(cam.transform.forward.x, cam.transform.forward.y, cam.transform.forward.z));
+        float3 dir = math.normalizesafe(new float3(cam.transform.forward.x, cam.transform.forward.y, cam.transform.forward.z),
+                                        new float3(0f, 0f, 1f));
 
         const float reachM = 12f;
-        const float stepM = 0.05f;
-        int3 prev = CoordMath.WorldToVoxel(originM);
-        for (float t = 0.15f; t < reachM; t += stepM)
+        var w = VoxelRayWalker.Create(originM, originM + dir * reachM);
+        bool hasPrev = false;
+        int3 prev = default;
+        while (w.MoveNext())
         {
-            int3 v = CoordMath.WorldToVoxel(originM + dir * t);
-            if (v.Equals(prev)) continue;
+            int3 v = w.Voxel;
+            if (!hasPrev)
+            {
+                prev = v;
+                hasPrev = true;
+                continue;
+            }
             byte m = _store.GetVoxel(v);
-            if (m != Materials.Air)
+            if (VoxelCollision.IsSolidMaterial(m))
             {
                 _hasTarget = true;
                 _targetVoxel = v;
                 _targetAdjacent = prev;
                 _targetMaterial = m;
-                _targetDistM = t;
+                _targetDistM = w.TEnter;
                 return;
             }
             prev = v;
@@ -2325,33 +2333,35 @@ public partial class Playground : MonoBehaviour
     private void DrawVoxelHighlight(Camera cam, int3 v, Color c, float width, int edge = 1)
         => DrawBoxHighlight(cam, v, new int3(edge, edge, edge), c, width);
 
+    private readonly Vector3[] _boxWorld = new Vector3[8];
+    private readonly Vector2[] _boxScreen = new Vector2[8];
+    private static readonly int[,] BoxEdges =
+    {
+        { 0, 1 }, { 1, 3 }, { 3, 2 }, { 2, 0 },
+        { 4, 5 }, { 5, 7 }, { 7, 6 }, { 6, 4 },
+        { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 },
+    };
+
     /// The wire box [v, v + size) in voxels (BLD2's big pull previews).
     private void DrawBoxHighlight(Camera cam, int3 v, int3 size, Color c, float width)
     {
         Vector3 lo = new Vector3(v.x, v.y, v.z) * 0.1f - Vector3.one * 0.002f;
         Vector3 hi = lo + new Vector3(size.x, size.y, size.z) * 0.1f + Vector3.one * 0.004f;
 
-        Vector3[] w = new Vector3[8];
         for (int i = 0; i < 8; i++)
-            w[i] = new Vector3((i & 1) == 0 ? lo.x : hi.x,
-                               (i & 2) == 0 ? lo.y : hi.y,
-                               (i & 4) == 0 ? lo.z : hi.z);
+            _boxWorld[i] = new Vector3((i & 1) == 0 ? lo.x : hi.x,
+                                       (i & 2) == 0 ? lo.y : hi.y,
+                                       (i & 4) == 0 ? lo.z : hi.z);
 
-        Vector2[] p = new Vector2[8];
         for (int i = 0; i < 8; i++)
         {
-            Vector3 sp = cam.WorldToScreenPoint(w[i]);
+            Vector3 sp = cam.WorldToScreenPoint(_boxWorld[i]);
             if (sp.z <= 0f) return;
-            p[i] = new Vector2(sp.x, Screen.height - sp.y);
+            _boxScreen[i] = new Vector2(sp.x, Screen.height - sp.y);
         }
 
-        int[,] edges = {
-            {0,1},{1,3},{3,2},{2,0},
-            {4,5},{5,7},{7,6},{6,4},
-            {0,4},{1,5},{2,6},{3,7},
-        };
         for (int e = 0; e < 12; e++)
-            DrawLine(p[edges[e, 0]], p[edges[e, 1]], c, width);
+            DrawLine(_boxScreen[BoxEdges[e, 0]], _boxScreen[BoxEdges[e, 1]], c, width);
     }
 
     private static Color MaterialSwatch(byte m)

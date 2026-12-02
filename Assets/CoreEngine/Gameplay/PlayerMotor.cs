@@ -330,8 +330,12 @@ public sealed class PlayerMotor
                                         Config.bodyWidthM, Config.bodyHeightM, out nonResident);
 
     /// Is there support within GroundProbeM below the feet?
+    /// Tests only the thin GroundProbeM slice beneath the feet rather than
+    /// re-scanning the entire 1.8 m body volume.
     public bool IsGroundedAt(float3 feetCentre)
-        => OverlapsSolid(feetCentre - new float3(0f, GroundProbeM, 0f));
+        => VoxelCollision.OverlapsSolid(_world, _residency,
+                                        feetCentre - new float3(0f, GroundProbeM, 0f),
+                                        Config.bodyWidthM, GroundProbeM);
 
     // =====================================================================
     // Stepping
@@ -438,8 +442,7 @@ public sealed class PlayerMotor
             if (Climbing) ReleaseHook();
             if (Climbing)
             {
-                if (StepClimb(dt, input)) return;
-                jumpPressed = false;              // Space let go; it is not also a jump
+                if (StepClimb(dt, input, ref jumpPressed)) return;
             }
 
             // Hooked: held = reel in; in the air = swing; on the ground the
@@ -620,8 +623,7 @@ public sealed class PlayerMotor
                 if (VoxelCollision.AboveGeneratedContent(v)) continue;   // sky the generator never fills
                 break;                                                    // not loaded: a miss, never an anchor
             }
-            byte m = _world.GetVoxel(v);
-            if (m == Materials.Air || MaterialRules.IsFluidMaterial(m)) continue;
+            if (!VoxelCollision.IsBlocking(_world, _residency, v)) continue;
             voxel = v;
             distM = w.TEnter;
             pointM = originM + dir * w.TEnter;
@@ -911,19 +913,24 @@ public sealed class PlayerMotor
         LastSubstepCount = steps;
 
         float3 per = delta / steps;
+        int activeAxes = (per.y != 0f ? 1 : 0) + (per.x != 0f ? 1 : 0) + (per.z != 0f ? 1 : 0);
+        // When taking multiple axis moves, check once whether PositionM starts free;
+        // MoveAxis and MoveAxisWithStepUp preserve !OverlapsSolid(PositionM), so
+        // every substep only needs to test the newly entered leading-face slab.
+        bool posFree = (steps > 1 || activeAxes > 1) && !OverlapsSolid(PositionM);
         for (int i = 0; i < steps; i++)
         {
             // Y first, so Grounded is meaningful when the horizontal pass asks
             // whether a step-up is allowed.
-            MoveAxis(1, per.y);
-            MoveAxisWithStepUp(0, per.x);
-            MoveAxisWithStepUp(2, per.z);
+            MoveAxis(1, per.y, posFree);
+            MoveAxisWithStepUp(0, per.x, posFree);
+            MoveAxisWithStepUp(2, per.z, posFree);
         }
     }
 
     /// Moves along one axis, snapping exactly to the blocking voxel's face.
     /// Returns true if the full amount was travelled.
-    private bool MoveAxis(int axis, float amount)
+    private bool MoveAxis(int axis, float amount, bool posFree = false)
     {
         if (amount == 0f) return true;
 
@@ -931,7 +938,11 @@ public sealed class PlayerMotor
         candidate[axis] += amount;
 
         bool nonResident;
-        if (!OverlapsSolid(candidate, out nonResident))
+        bool blocked = posFree
+            ? VoxelCollision.OverlapsSolidLeadingFace(_world, _residency, PositionM, candidate, axis,
+                                                      Config.bodyWidthM, Config.bodyHeightM, out nonResident)
+            : OverlapsSolid(candidate, out nonResident);
+        if (!blocked)
         {
             PositionM = candidate;
             return true;
@@ -968,7 +979,14 @@ public sealed class PlayerMotor
         bool movingForward = amount > 0f
             ? snapped >= PositionM[axis]
             : snapped <= PositionM[axis];
-        if (movingForward && !OverlapsSolid(snapPos)) PositionM = snapPos;
+        if (movingForward)
+        {
+            bool snapBlocked = posFree
+                ? VoxelCollision.OverlapsSolidLeadingFace(_world, _residency, PositionM, snapPos, axis,
+                                                          Config.bodyWidthM, Config.bodyHeightM, out _)
+                : OverlapsSolid(snapPos);
+            if (!snapBlocked) PositionM = snapPos;
+        }
 
         if (axis == 1)
         {
@@ -990,12 +1008,12 @@ public sealed class PlayerMotor
     /// one: lift by the step height, retry the move, then settle back down onto
     /// whatever is under the new position. Every stage is checked for overlap,
     /// so a step-up can never end inside geometry or under a low ceiling.
-    private void MoveAxisWithStepUp(int axis, float amount)
+    private void MoveAxisWithStepUp(int axis, float amount, bool posFree = false)
     {
         if (amount == 0f) return;
 
         float3 before = PositionM;
-        if (MoveAxis(axis, amount)) return;          // wasn't blocked
+        if (MoveAxis(axis, amount, posFree)) return;          // wasn't blocked
         if (Config.stepHeightVoxels <= 0) return;
 
         // Only from the ground. Without this the player can climb a wall in
@@ -1395,8 +1413,9 @@ public sealed class PlayerMotor
 
     /// One climbing frame. Returns false when the climber let go (keys no
     /// longer into the face, Space, or stamina out): the caller then runs
-    /// the walk physics for this frame.
-    private bool StepClimb(float dt, in MotorInput input)
+    /// the walk physics for this frame. Clears `jumpPressed` only when Space
+    /// itself was what exited the climb.
+    private bool StepClimb(float dt, in MotorInput input, ref bool jumpPressed)
     {
         PlayerConfig c = Config;
         float2 d = new float2(ClimbDir.x, ClimbDir.y);
@@ -1404,9 +1423,15 @@ public sealed class PlayerMotor
         float2 w = input.WishXZ;
         float wl = math.length(w);
         if (wl > 1f) w /= wl;
-        if (math.dot(w, d) < 0.2f || input.JumpPressed || StaminaS <= 0f)
+        if (math.dot(w, d) < 0.2f || StaminaS <= 0f)
         {
             Climbing = false;
+            return false;
+        }
+        if (jumpPressed)
+        {
+            Climbing = false;
+            jumpPressed = false;              // Space let go; it is not also a jump
             return false;
         }
 

@@ -279,4 +279,55 @@ public class ToolTierTests
         var bad = Inventory.FromJson("{\"version\":1,\"pick\":99}", out _);
         Assert.AreEqual(Tools.Picks.Length - 1, bad.pick, "out of range clamps");
     }
+
+    [Test]
+    public void PickTables_StageChange_InvalidatesCachedCostsAndTooHard()
+    {
+        byte cobaltTwin = Materials.FromTg2(LatentOres.TwinCode(0)); // cobalt in shale
+        try
+        {
+            LatentOres.SetStage(0);
+            var pick = new SurvivalBuild.PickTables(StonePick);
+            Assert.IsFalse(pick.TooHard[cobaltTwin], "stage 0: latent cobalt digs as host shale");
+            Assert.AreEqual(Tools.Cost(cobaltTwin, Tools.Picks[StonePick].Tier), pick.Cost[cobaltTwin]);
+
+            LatentOres.SetStage(LatentOres.CobaltStage);
+            pick.Set(StonePick); // same pick index must still rebuild when stage changes
+            Assert.IsTrue(pick.TooHard[cobaltTwin], "stage 1: Set(sameIndex) must invalidate cache and refuse cobalt");
+            Assert.AreEqual(0, pick.Cost[cobaltTwin]);
+
+            // DigWithPick also refreshes stale PickTables automatically if stage changed mid-session
+            LatentOres.SetStage(0);
+            pick.Set(StonePick);
+            Assert.IsFalse(pick.TooHard[cobaltTwin]);
+
+            int3 pos = new int3(20, 20, 20);
+            _store.SetVoxel(pos, cobaltTwin);
+            LatentOres.SetStage(LatentOres.CobaltStage);
+            int work = 100;
+            var r = SurvivalBuild.DigWithPick(_edits, _store, new Inventory(), pos, pick, ref work, _scratch);
+            Assert.IsTrue(r.Refused, "DigWithPick must refresh stale PickTables after stage unlock");
+            Assert.AreEqual(cobaltTwin, r.RefusedMaterial);
+            Assert.AreEqual(cobaltTwin, _store.GetVoxel(pos), "too-hard latent ore untouched");
+        }
+        finally
+        {
+            LatentOres.SetStage(0);
+        }
+    }
+
+    [Test]
+    public void RiverLipAndFringe_AreSoft_AndNamed()
+    {
+        byte lip = T(TerrainGen.GenMat.RiverLip);
+        byte savFringe = T(TerrainGen.GenMat.SavannaFringe);
+        byte grassFringe = T(TerrainGen.GenMat.GrassFringe);
+
+        Assert.AreEqual(0, Tools.Hardness(lip));
+        Assert.AreEqual(0, Tools.Hardness(savFringe));
+        Assert.AreEqual(0, Tools.Hardness(grassFringe));
+        Assert.AreEqual("river lip", Items.Name(lip));
+        Assert.AreEqual("savanna fringe", Items.Name(savFringe));
+        Assert.AreEqual("grass fringe", Items.Name(grassFringe));
+    }
 }

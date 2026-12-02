@@ -9,6 +9,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Unity.Mathematics;
+using VoxelEngine.Rendering;
 using VoxelEngine.Simulation;
 
 public class DestructionReducerTests
@@ -314,5 +315,72 @@ public class DestructionReducerTests
         Assert.GreaterOrEqual(DestructionReducer.SphereVoxelCount(r), 400000);
         Assert.Less(DestructionReducer.SphereVoxelCount(r - 1), 400000,
             "and it is the SMALLEST such radius, not merely a big one");
+    }
+
+    [Test]
+    public void SphereVoxelCount_MatchesBruteForceSphereCovers_AcrossRadii()
+    {
+        int[] radii = { -1, 0, 1, 2, 3, 5, 10, 20, 46 };
+        foreach (int r in radii)
+        {
+            int brute = 0;
+            for (int z = -r; z <= r; z++)
+            for (int y = -r; y <= r; y++)
+            for (int x = -r; x <= r; x++)
+                if (FluidGpuSimulation.SphereCovers(x, y, z, r)) brute++;
+
+            Assert.AreEqual(brute, DestructionReducer.SphereVoxelCount(r), $"radius {r}");
+        }
+    }
+
+    [Test]
+    public void RadiusForAtLeast_MatchesExactSmallestRadius_AcrossBoundaries()
+    {
+        // Inputs at or below r=1 (7 voxels) all return 1, matching the original loop starting at r=1.
+        Assert.AreEqual(1, DestructionReducer.RadiusForAtLeast(-10));
+        Assert.AreEqual(1, DestructionReducer.RadiusForAtLeast(0));
+        Assert.AreEqual(1, DestructionReducer.RadiusForAtLeast(1));
+        Assert.AreEqual(1, DestructionReducer.RadiusForAtLeast(7));
+
+        // Exact step transitions around specific radii
+        int[] checkRadii = { 1, 2, 3, 4, 10, 46 };
+        foreach (int r in checkRadii)
+        {
+            int count = DestructionReducer.SphereVoxelCount(r);
+            Assert.AreEqual(r, DestructionReducer.RadiusForAtLeast(count), $"exact count at r={r}");
+            Assert.AreEqual(r + 1, DestructionReducer.RadiusForAtLeast(count + 1), $"count+1 steps to r={r + 1}");
+            if (r > 1)
+            {
+                int prev = DestructionReducer.SphereVoxelCount(r - 1);
+                Assert.AreEqual(r, DestructionReducer.RadiusForAtLeast(prev + 1), $"prev+1 steps to r={r}");
+            }
+        }
+
+        // Upper bound clamps at 511
+        int maxCount = DestructionReducer.SphereVoxelCount(511);
+        Assert.AreEqual(511, DestructionReducer.RadiusForAtLeast(maxCount));
+        Assert.AreEqual(511, DestructionReducer.RadiusForAtLeast(int.MaxValue));
+    }
+
+    [Test]
+    public void Detonation_UnregistersTorchesInsideBlast_AndKeepsTorchesOutside()
+    {
+        FakeStore s; EditService e;
+        var d = Wired(out s, out e);
+        using (var lights = new LightSourceBuffer())
+        {
+            e.AttachLightBuffer(lights);
+            int3 inside = new int3(1, 0, 0);
+            int3 outside = new int3(5, 0, 0);
+            Assert.IsTrue(e.TrySetVoxel(inside, Materials.Torch));
+            Assert.IsTrue(e.TrySetVoxel(outside, Materials.Torch));
+            Assert.AreEqual(2, lights.RegisteredCount);
+
+            d.DetonateNow(int3.zero, 3);
+
+            Assert.IsFalse(lights.IsRegistered(inside), "torch destroyed by blast must be unregistered");
+            Assert.IsTrue(lights.IsRegistered(outside), "torch outside blast must stay registered");
+            Assert.AreEqual(1, lights.RegisteredCount);
+        }
     }
 }

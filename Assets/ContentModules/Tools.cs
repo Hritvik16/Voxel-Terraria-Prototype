@@ -115,8 +115,8 @@ public static class Tools
         H(Materials.Deepstone, 2); H(Materials.CooledStone, 2);
         H(Materials.Obsidian, 3);
 
-        // ---- tg2: surfaces and soils (and the river lip, drawn as water) ----
-        T(8, 0);
+        // ---- tg2: surfaces, soils, river lip, and grass fringe ----
+        T(8, 0); T(9, 0); T(18, 0);
         T(10, 0); T(11, 0); T(12, 0); T(13, 0); T(14, 0); T(15, 0); T(16, 0); T(17, 0);   // 17 gravel (task 177)
         T(20, 0); T(21, 0); T(23, 0); T(24, 0); T(32, 0);
         T(22, 1); T(25, 1);                                    // packed ice, hardpan

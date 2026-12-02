@@ -72,15 +72,18 @@ public static class VoxelCollision
     public static bool AboveGeneratedContent(int3 voxel)
         => CoordMath.VoxelToChunk(voxel).y > VoxelEngine.Streaming.StreamManager.ContentTopChunkY;
 
+    /// True if `m` is a solid, blocking material (not air, not fluid, not grass fringe).
+    public static bool IsSolidMaterial(byte m)
+        => m != Materials.Air
+           && m != Materials.TG2_BASE + 18 && m != Materials.TG2_BASE + 9   // task 250: grass fringe (-fringe 1 only) never blocks
+           && !MaterialRules.IsFluidMaterial(m);           // rule 2
+
     public static bool IsBlocking(IWorldQuery world, IVoxelResidency residency, int3 voxel)
     {
         if (residency != null && !residency.IsResident(CoordMath.VoxelToChunk(voxel)))
             return !AboveGeneratedContent(voxel);          // rule 1, see the header
 
-        byte m = world.GetVoxel(voxel);
-        if (m == Materials.Air) return false;
-        if (m == Materials.TG2_BASE + 18 || m == Materials.TG2_BASE + 9) return false;   // task 250: grass fringe (-fringe 1 only) never blocks
-        return !MaterialRules.IsFluidMaterial(m);           // rule 2
+        return IsSolidMaterial(world.GetVoxel(voxel));
     }
 
     public static bool IsNonResident(IVoxelResidency residency, int3 voxel)
@@ -131,6 +134,56 @@ public static class VoxelCollision
     public static bool OverlapsSolid(IWorldQuery world, IVoxelResidency residency,
                                      float3 feetCentre, float widthM, float heightM)
         => OverlapsSolid(world, residency, feetCentre, widthM, heightM, out _);
+
+    /// Incremental axis-aligned overlap test: given a body known to be non-overlapping
+    /// at `prevFeetCentre` and translated strictly along `axis` (0=X, 1=Y, 2=Z) to
+    /// `nextFeetCentre`, tests ONLY the newly entered leading-face voxel slab
+    /// B(next) \ B(prev). Mathematically equivalent to OverlapsSolid(nextFeetCentre)
+    /// whenever !OverlapsSolid(prevFeetCentre), avoiding scanning interior voxels.
+    public static bool OverlapsSolidLeadingFace(IWorldQuery world, IVoxelResidency residency,
+                                                float3 prevFeetCentre, float3 nextFeetCentre, int axis,
+                                                float widthM, float heightM, out bool nonResident)
+    {
+        nonResident = false;
+        float delta = nextFeetCentre[axis] - prevFeetCentre[axis];
+        if (delta == 0f) return false;
+
+        float half = widthM * 0.5f;
+        float3 lo = new float3(nextFeetCentre.x - half, nextFeetCentre.y, nextFeetCentre.z - half);
+        float3 hi = new float3(nextFeetCentre.x + half, nextFeetCentre.y + heightM, nextFeetCentre.z + half);
+
+        int3 vlo = CoordMath.WorldToVoxel(lo);
+        int3 vhi = CoordMath.WorldToVoxel(hi - SkinM);
+
+        float prevAxisLo = axis == 1 ? prevFeetCentre.y : prevFeetCentre[axis] - half;
+        float prevAxisHi = axis == 1 ? prevFeetCentre.y + heightM : prevFeetCentre[axis] + half;
+        int prevLoA = (int)math.floor(prevAxisLo * 10.0f);
+        int prevHiA = (int)math.floor((prevAxisHi - SkinM) * 10.0f);
+
+        if (delta > 0f)
+        {
+            int slabLo = math.max(vlo[axis], prevHiA + 1);
+            if (slabLo > vhi[axis]) return false;
+            vlo[axis] = slabLo;
+        }
+        else
+        {
+            int slabHi = math.min(vhi[axis], prevLoA - 1);
+            if (slabHi < vlo[axis]) return false;
+            vhi[axis] = slabHi;
+        }
+
+        for (int z = vlo.z; z <= vhi.z; z++)
+        for (int y = vlo.y; y <= vhi.y; y++)
+        for (int x = vlo.x; x <= vhi.x; x++)
+        {
+            int3 v = new int3(x, y, z);
+            if (!IsBlocking(world, residency, v)) continue;
+            nonResident = IsNonResident(residency, v);
+            return true;
+        }
+        return false;
+    }
 
     /// Is any part of the body standing in fluid?
     ///

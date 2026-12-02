@@ -66,10 +66,11 @@ public static class SurvivalBuild
     // =====================================================================
 
     /// The held pick's per-material tables (Tools.Cost / Tools.TooHard),
-    /// rebuilt only when the pick changes.
+    /// rebuilt only when the pick or world stage changes.
     public sealed class PickTables
     {
         public int Index { get; private set; } = -1;
+        private int _stage = -1;
         public readonly byte[] Cost = new byte[256];
         public readonly bool[] TooHard = new bool[256];
         public Tools.Pick Pick => Tools.Picks[Index];
@@ -79,8 +80,10 @@ public static class SurvivalBuild
         public void Set(int index)
         {
             index = Tools.ClampPick(index);
-            if (index == Index) return;
+            int stage = LatentOres.Stage;
+            if (index == Index && stage == _stage) return;
             Index = index;
+            _stage = stage;
             Tools.FillCosts(Tools.Picks[index].Tier, Cost);
             for (int m = 0; m < 256; m++) TooHard[m] = Cost[m] == 0;
         }
@@ -94,6 +97,7 @@ public static class SurvivalBuild
     public static DigResult DigWithPick(EditService edits, IWorldQuery world, Inventory inv, int3 centre,
                                         PickTables pick, ref int work, int[] scratch)
     {
+        pick.Set(pick.Index);
         var r = new DigResult();
         byte aimed = world.GetVoxel(centre);
         if (pick.TooHard[aimed]) { r.Refused = true; r.RefusedMaterial = aimed; work = 0; return r; }
@@ -150,6 +154,18 @@ public static class SurvivalBuild
     /// Cells of the cube at `lo` that placing would fill: Air or fluid.
     public static bool Fillable(byte m) => m == Materials.Air || MaterialRules.IsFluidMaterial(m);
 
+    /// Reusable per-thread scratch buffers for Place() (exact lengths 1^3, 2^3, 4^3, 8^3
+    /// matching EditService.PlacePrefab's length requirement with zero per-place GC).
+    [ThreadStatic] private static byte[][] s_placeScratch;
+
+    private static byte[] GetPlaceScratch(int n)
+    {
+        int idx = n == 1 ? 0 : n == 2 ? 1 : n == 4 ? 2 : n == 8 ? 3 : -1;
+        if (idx < 0) return new byte[n * n * n];
+        var cache = s_placeScratch ?? (s_placeScratch = new byte[4][]);
+        return cache[idx] ?? (cache[idx] = new byte[n * n * n]);
+    }
+
     /// Places a cube of the slot's item at the grid cell containing `at`.
     public static PlaceResult Place(EditService edits, IWorldQuery world, Inventory inv, int slot, int3 at, int edge)
     {
@@ -160,13 +176,17 @@ public static class SurvivalBuild
         r.Edge = EdgeFor(r.Item, edge);
         r.Lo = SnapToGrid(at, r.Edge);
         int n = r.Edge;
-        var cells = new byte[n * n * n];          // PlacePrefab's order: x within y within z
+        byte[] cells = GetPlaceScratch(n);        // PlacePrefab's order: x within y within z
         int i = 0;
         for (int z = 0; z < n; z++)
         for (int y = 0; y < n; y++)
         for (int x = 0; x < n; x++, i++)
         {
-            if (!Fillable(world.GetVoxel(r.Lo + new int3(x, y, z)))) continue;   // Air = skipped by PlacePrefab
+            if (!Fillable(world.GetVoxel(r.Lo + new int3(x, y, z))))
+            {
+                cells[i] = Materials.Air;         // Air = skipped by PlacePrefab
+                continue;
+            }
             cells[i] = r.Item;
             r.Needed++;
         }
@@ -373,7 +393,13 @@ public static class SurvivalBuild
             bool any = false;
             for (int i = 0; i < count; i++) any |= _set.Remove(cubes[i]);
             if (!any) return;
-            Cubes.RemoveAll(c => !_set.Contains(c));
+            int write = 0;
+            for (int read = 0; read < Cubes.Count; read++)
+            {
+                int3 c = Cubes[read];
+                if (_set.Contains(c)) Cubes[write++] = c;
+            }
+            if (write < Cubes.Count) Cubes.RemoveRange(write, Cubes.Count - write);
             if (Cubes.Count == 0) Clear(); else Bounds();
         }
 

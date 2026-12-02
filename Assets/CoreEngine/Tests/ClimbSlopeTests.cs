@@ -294,4 +294,31 @@ public class ClimbSlopeTests
         Assert.GreaterOrEqual(m.PositionM.y, 0.3f, "legacy auto-steps onto 45 deg ground the walk band refuses");
         Assert.IsFalse(m.Climbing || m.Sliding);
     }
+
+    [Test]
+    public void ClimbExit_ConsumesJumpOnlyWhenSpaceExitedClimb()
+    {
+        var w = new HeightWorld { Height = (x, z) => x >= RampStartX && x < RampStartX + 10 ? 200 : 0 };
+
+        // Case 1: still pressing into the wall + Space -> Space exits climb and is NOT also a jump
+        var a = Motor(w, new float3(1.5f, 0f, 0.05f));
+        for (int i = 0; i < 120; i++) a.Step(Dt, East());
+        Assert.IsTrue(a.Climbing && !a.Grounded, "setup: clinging off the ground");
+        float aVyBefore = a.VelocityMps.y;
+        a.Step(Dt, East(jump: true));
+        Assert.IsFalse(a.Climbing, "Space lets go of climb");
+        Assert.IsFalse(a.LastWallJump || a.LastDoubleJump, "Space consumed to release climb, not also a jump");
+        Assert.AreEqual(aVyBefore - a.Config.gravityMps2 * Dt, a.VelocityMps.y, 1e-3f,
+            "no upward jump impulse when Space let go of climb");
+
+        // Case 2: release directional key AND press Space on the same frame -> climb exits from key release,
+        // so Space is NOT swallowed and fires the jump / wall-jump
+        var b = Motor(w, new float3(1.5f, 0f, 0.05f));
+        for (int i = 0; i < 120; i++) b.Step(Dt, East());
+        Assert.IsTrue(b.Climbing && !b.Grounded, "setup: clinging off the ground");
+        b.Step(Dt, new MotorInput { JumpPressed = true });
+        Assert.IsFalse(b.Climbing, "releasing directional key exits climb");
+        Assert.IsTrue(b.LastWallJump || b.LastDoubleJump, "jump must not be swallowed when directional release ended climb");
+        Assert.Greater(b.VelocityMps.y, b.Config.jumpImpulseMps * 0.8f, "player receives upward jump velocity");
+    }
 }

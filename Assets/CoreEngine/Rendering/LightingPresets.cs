@@ -331,7 +331,7 @@ namespace VoxelEngine.Rendering
                 if (!string.IsNullOrEmpty(LightingConfig.ActivePath))
                 {
                     File.WriteAllText(LightingConfig.ActivePath, cfg.ToJson());
-                    LightingConfig.ReloadIfChanged();
+                    LightingConfig.ReloadFromDisk();
                     return $"{p.Name} — {p.Note}";
                 }
             }

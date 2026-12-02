@@ -711,4 +711,43 @@ public class PlayerMotorTests
         Assert.IsFalse(m.ResolveSpawn(8),
             "with nowhere to go it must report failure rather than pretending");
     }
+
+    [Test]
+    public void OverlapsSolidLeadingFace_MatchesFullOverlapsSolid_AcrossAxesAndResidency()
+    {
+        var w = new FakeWorld();
+        w.Floor(9);
+        w.Box(new int3(25, 10, -5), new int3(25, 30, 5));     // 1-voxel wall at x=2.5..2.6
+        w.Box(new int3(-5, 30, -5), new int3(5, 30, 5));      // ceiling at y=3.0..3.1
+        w.Box(new int3(-5, 10, 20), new int3(5, 25, 20));     // wall at z=2.0..2.1
+
+        var r = new ResidentExcept();
+        r.Missing.Add(new int3(1, 0, 0));                     // non-resident starting at x=12.8 m
+
+        const float W = 0.6f, H = 1.8f;
+        float3[] starts =
+        {
+            new float3(0f, 1.05f, 0f),
+            new float3(2.18f, 1.05f, 0f),
+            new float3(0f, 1.18f, 0f),
+            new float3(0f, 1.05f, 1.68f),
+            new float3(12.48f, 1.05f, 0f),                    // just shy of non-resident chunk (1,0,0)
+        };
+        float[] deltas = { -0.25f, -0.1f, -0.05f, -0.01f, 0.01f, 0.05f, 0.1f, 0.25f };
+
+        foreach (float3 prev in starts)
+        {
+            Assert.IsFalse(VoxelCollision.OverlapsSolid(w, r, prev, W, H), $"precondition: {prev} must be free");
+            for (int axis = 0; axis < 3; axis++)
+            foreach (float d in deltas)
+            {
+                float3 next = prev;
+                next[axis] += d;
+                bool full = VoxelCollision.OverlapsSolid(w, r, next, W, H, out bool nrFull);
+                bool lead = VoxelCollision.OverlapsSolidLeadingFace(w, r, prev, next, axis, W, H, out bool nrLead);
+                Assert.AreEqual(full, lead, $"overlap mismatch prev={prev} axis={axis} d={d}");
+                Assert.AreEqual(nrFull, nrLead, $"nonResident mismatch prev={prev} axis={axis} d={d}");
+            }
+        }
+    }
 }

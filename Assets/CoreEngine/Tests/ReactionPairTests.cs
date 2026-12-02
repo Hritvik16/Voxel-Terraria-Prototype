@@ -237,4 +237,45 @@ public class ReactionPairTests
             if (sim.GetVoxel(x, y, z) == m) return y;
         return -1;
     }
+
+    [Test]
+    public void O1Lookup_HasAnyReactionAndTryGetReaction_MatchExhaustively()
+    {
+        Assert.IsFalse(MaterialRules.HasAnyReaction(Materials.Air));
+        Assert.IsFalse(MaterialRules.HasAnyReaction(Materials.Obsidian));
+        Assert.IsFalse(MaterialRules.HasAnyReaction(Materials.Glass));
+        Assert.IsTrue(MaterialRules.HasAnyReaction(Materials.Water));
+        Assert.IsTrue(MaterialRules.HasAnyReaction(Materials.Lava));
+        Assert.IsTrue(MaterialRules.HasAnyReaction(Materials.Acid));
+
+        for (int a = 0; a < 256; a++)
+        {
+            bool any = false;
+            for (int b = 0; b < 256; b++)
+            {
+                bool hit = MaterialRules.TryGetReaction((byte)a, (byte)b, out byte sp, out byte op);
+                if (!hit)
+                {
+                    Assert.AreEqual(0, sp, $"miss ({a},{b}) must clear selfProduct");
+                    Assert.AreEqual(0, op, $"miss ({a},{b}) must clear otherProduct");
+                    continue;
+                }
+                any = true;
+                Assert.IsTrue(MaterialRules.TryGetReaction((byte)b, (byte)a, out byte rsp, out byte rop),
+                    $"symmetric entry ({b},{a}) missing");
+                Assert.AreEqual(op, rsp);
+                Assert.AreEqual(sp, rop);
+            }
+            Assert.AreEqual(any, MaterialRules.HasAnyReaction((byte)a), $"HasAnyReaction mismatch for {a}");
+        }
+
+        // Acid dissolves flagged materials and leaves acid-proof ones alone
+        for (int m = 0; m < 256; m++)
+        {
+            bool dissolves = (MaterialRules.Flags((byte)m) & MaterialRules.Dissolves) != 0u;
+            bool hit = MaterialRules.TryGetReaction(Materials.Acid, (byte)m, out byte sp, out byte op);
+            Assert.AreEqual(dissolves, hit, $"acid vs material {m}");
+            if (dissolves) { Assert.AreEqual(Materials.Air, sp); Assert.AreEqual(Materials.Air, op); }
+        }
+    }
 }
