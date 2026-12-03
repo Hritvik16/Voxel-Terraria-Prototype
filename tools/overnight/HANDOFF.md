@@ -1,45 +1,39 @@
-270b sky fill settles: DONE, **ON by default in play** (`-skyfillsettle 0` / PlaySettings.skyFillSettle = today's behaviour). Shade flicker at walk_near 16 deg is down 49 %
-(> 5 % changes) and 65 % (> 10 % changes); after an edit the light is right 2.6-5 x sooner than today. No owner decision needed; two notes for the owner below.
+270b1 gemini crash / lighting / out-of-bounds: DONE, commit 635b0b4. Quit crash root-caused and fixed, torches placed or mined through batches light / go dark, two FluidCA bugs fixed. No owner decision needed.
 
-## Outcome check (written before the runs)
-- Flicker: rel5 26.4 -> 13.4 %, rel10 12.6 -> 4.4 % at walk_near 16 deg = past the 30 % bar. It holds in the repeat launch (26.6 -> 13.4, 12.7 -> 4.5).
-- Edits: dig one voxel over a shaded face. Frames until right, OFF vs ON (2 launches): walk_near 16 deg 29/37 -> 7/11, walk_near noon 12/20 -> 6/4, forest 16 deg 10/10 -> 1/0.
-  Seconds depend on frame time (capture frames are ~80 ms): ON 0.0-0.9 s, OFF 0.8-2.9 s. The 0.5 s bar holds at 30 fps (11 frames = 0.37 s). **In capture seconds it is missed at
-  walk_near 16 deg** (0.59 / 0.88 s). I kept ON because a wider reset radius cannot help there: the probed face is already in the core (count 1), so what is left is 1/n
-  convergence noise, and OFF is 3-5 x slower on the same face.
-## Two notes for the owner
-1. **A brief mottle around a dig (ON only)**: about 2-10 frames after a dig, faces near it show blotchy brightness while S re-converges; it is gone by 30 frames. Pictures:
-   `pair_edit_walk_near_noon.png` and `pair_edit_forest_eye_16deg.png` (bottom row, 2nd and 3rd panel). Whole-frame jump share is not worse than OFF (dark px > 25 % at +2 frames:
-   1.0 vs 1.3 % at walk_near 16 deg; the first version, before the reset was narrowed, was 18 %). **Not measured: holding the dig button** (repeated digs, or 0.8 m cubes whose reset
-   reaches 3.2 m); the shade there may look noisier while you dig. Worth one look in play.
-2. Fluid flow and stream arrivals do not reset faces (they bypass EditService, same as the sun cache): a face lit by a pond draining follows in ~64 frames (was ~16).
+## The quit crash, proven by a crash report of TODAY (before the fix)
+`~/Library/Logs/DiagnosticReports/Voxel Terraria 1 Byte BrickMap-2026-12-03-143747.ips` (270b's capture, at its quit; 270b's HANDOFF did not mention it): SIGSEGV on ShellGen2 in `ShellVoxelJob` <-
+`GenerateShellChunkRaw`, main thread in `Phase4Bootstrapper.OnDestroy` -> `ShellStreamer.Dispose` -> `Thread.Join`. `Streamer.Dispose` had already freed the TerrainGen source the shell workers read. Task 243's
+crash is **not** proven to be this one: 2 of its 3 were just after the last shot (fits), 1 was between two poses and in another job (does not). KNOWN_ISSUES entry updated; `-crowncore 2` stays out of play until rerun.
 
 ## What changed
-- `Raymarch.compute` (block SKY FILL SETTLES: fold 1/32 and skip every other ray when settled; edit reset), `RaymarchFeature.cs`, `SkyFillSettle.cs` (new), `SkyFillReference.cs` (CPU twin),
-  hooks in `EditService.cs` / `TerrainClipmap.cs`, `PlaySettings.cs` + test, `SettingsMenu.cs`, `play-flags.sh`, `Playground.ShimmerDemo.cs` (arms, `edit` cond, rel5/rel10),
-  `SkyFillSettleTests.cs` (new), `tools/shimmer270b.py`, TASKS.md. Reviewed as someone else's work (the task's earlier runs); I changed no code in this session. Commit 934be49.
-- **The stash was NOT applied**: the tree already held a newer version (Dec 3 morning: radius rework). Stash `b6ca3595...` is kept; `Logs/overnight/270b/wip_20261203_1411.patch` too.
-  `Playground.unity` put back to HEAD; the Phase 7 rig's scene churn too. Other dirty files (Logs/TerrainGen, queue moves) are not mine and not committed.
+1. `StreamManager.Dispose`: cancel, join ALL workers (no timeout), free every scratch pool, then the sources; idempotent. A column batch stops before its next layer on cancel (WorkerLoop, 1 line).
+   `LODCascadeManager.Dispose`: join without a timeout. `Phase4Bootstrapper.OnDestroy`: Shells before Streamer. Can the join hang? Read through: a worker only waits in two places, both honour cancel; otherwise
+   it is generating one chunk (no lock held by main, `.Run()` jobs only). Shell workers drain their queue first (at most 2 x workers + 2 chunks), as before. The unfixed Dispose also never freed the 14 scratch pools in flight.
+2. `EditService.WriteOne` (all batches, digs, WriteVoxelDeferred) notifies lights + TorchFloodPool as TrySetVoxel does. I first merged both into one helper; `SunCacheGpuTests` counts two calls, so I went back to two copies (test not touched).
+3. `FluidCA.compute`: DebugSlots 18 -> 19 (+ a name); radius tests reject per axis first. **Differs from Gemini's:** integer instead of float3 (coordinate rule), exact.
+Not taken (not listed): EditService attach / detach null guard, MineSphere offset cache, `LODCascadeManager` handle mask. **Worth a look in a later piece:** that mask (`0x7FFFFFFF` at the async copy) is the only
+place I saw using 31 bits; `ChunkStore` and the others use 30 (`0x3FFFFFFF`). I did not check whether bit 30 is ever set on a CPU handle.
 ## Evidence
-- Fast suite `PASS 1152 FAIL 0 SKIP 24` (`Logs/overnight/270b/fast.out`); 4 new tests in SkyFillSettleTests. `./run-phase7-rig.sh` green, PASS 37 FAIL 0 (`Logs/overnight/270b/phase7.out`; it runs
-  with sky fill off-path flags as before, so it proves the OFF path and that the shader builds; the ON path is proven by the tests and the captures).
-- Full matrix launch 2 (`ShimmerDemo/2026-12-03_103448`, before the reset rework; still/clock/walk unaffected by resets), final code still+edit `_113938`, memory + repeat `_142828` / `_143801`
-  under `~/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/`. Logs: `Logs/overnight/270b/`.
-- Table `Screenshots/270b/shimmer270b.txt`, repeat `mem_and_repeat.txt`. Walk is unchanged (-0 to -4 %; that is aliasing, the next look task); town is ~0 (2 % dark pixels).
-- **P1 memory (rule 11), OFF vs ON, same harness, final code:** process peak 2,673 -> 2,665 MB; GPU body pool peak 254,400 = 254,400 (full); refusals 1,202 -> 1,322 (the same config varies
-  1,202-3,362 between launches, and the change never touches that pool); CPU pool peak 493,316 -> 492,520. One mixed-arm launch peaked at 2,895 MB; the OFF/ON pair did not reproduce it.
-- **P2 pass card:** no new pass, no new buffer. Sky-fill trace/fold (existing): +a few ALU per hit; a settled sky half traces every 2nd sample. GPU bytes 0. Slice: sky fill's own (0 ms / 0 MB added, est.).
-- **P5:** sky rays: settled S traces half as often by design (test asserts < 0.6 x). Not counted live. No frame-time claim.
-- Efficient because: uses the record's 4 count bits, 16 float4 uniforms, nothing per frame when no edit is live.
+- Bugs shown on the unfixed code first: 12 of my new tests failed (`Logs/overnight/270b1/before.out`, `before_shutdown.out`: "a torch it placed never lit", "a removed torch left its light behind", "writes past the end", "scratch pools never freed (of 14)",
+  "Dispose returned while a worker was still running"). The radius test passes before too: it transcribes the new shader arithmetic, and asserts the old arithmetic wraps. It does not run the shader.
+- Final fast suite `PASS 1165 FAIL 0 SKIP 24` (`fast2.out`; `fast.out` had 1 FAIL = the SunCacheGpuTests count above). +13 new tests; SUITE=all not run (no TerrainGen change).
+- Player, 3 launches (2 planned extra: the torch shot was too dark twice): each ended with Application.Quit, 81 / 82 / 98 chunk loads in flight, exit 0, **no new crash report**. 3 clean quits do not by themselves prove a race is gone; the stack + order + tests do.
+- GPU: FluidCA compiled and ran (0 shader errors; the uninitialized-variable warnings at `SampleVoxel` lines are in code I did not touch). 2,925 water voxels dropped, 46,894 fluid writes applied 5 s later; `promote.rej_poolfull` (slot 18) = 0, so slot 18's
+  write itself was not exercised, and the far-from-player radius neither. Survival torch: lights 0 -> 1 (Place) -> 0 (dig).
+- In launch 2 `Place` and `TrySetVoxel` torches were byte-identical at 2880x1800 (both files checked: separate captures 10 s apart). Launch 3's pair differs because the dig also took the post's top voxel.
+- The build tested had the earlier one-helper form of EditService (same calls, same order); the committed form was proven by the fast suite only. `Builds/Playground.app` is that 15:2x build: `BUILD=1` before relying on it.
+- Memory (rule 11): no new stored data (+4 bytes GPU for one counter); quit now frees the scratch pools. No ledger pair taken: nothing to compare. Efficient because: no extra read, only the notifies TrySetVoxel already does; the flood still coalesces per brick.
+- Pass card (P2): no new pass, 0 taps, 0 rays. Slice: none (0 ms, 0 MB; est.). Not timed (rule 10).
+## Note for the owner
+- Batch-placed lava (e.g. SetBox) now adds lava glow like a single placed voxel; the fluid sim's own moves still do not move that glow (already so for TrySetVoxel lava). No play path I found places lava through a batch, but I did not check every caller.
+- In the pictures a torch's own wall / floor plane stays black (its light is grazing there). TrySetVoxel shows the same, so it is not from this task; it makes a torch on the ground look odd.
 ## Next
-270b1 (gemini-crash-lighting-oob) is next in the queue; 270c (P2 grain) requires this. `Builds/Playground.app` is the 11:39 build of this code (DIRTY stamp).
+270b2 onward per the queue. `Screenshots/270b1/` and all other dirty files in the tree are not committed.
 
 ## For the doc
-- Shade flicker, walk_near 16 deg (share of dark pixels changing over 4 frames, OFF -> ON): > 5 %: 26.4 -> 13.4 %; > 10 %: 12.6 -> 4.4 %. Noon: 16.9 -> 9.9, 6.6 -> 3.1.
-  forest_eye 16 deg 10.1 -> 8.6, 3.9 -> 3.4. With the clock running at walk_near 16 deg: 28.1 -> 15.9, 14.1 -> 6.5. Walking: unchanged.
-- All poses together, still: > 5 % down 32 %, > 10 % down 44 %, mean change down 19 %. Sky rays on settled faces: half. GPU memory 0. Process peak 2,673 -> 2,665 MB.
-- After a dig, the light is right after: 29/37 -> 7/11 frames (walk_near 16 deg), 12/20 -> 6/4 (noon), 10/10 -> 1/0 (forest). `Screenshots/270b/shimmer270b.txt`, `mem_and_repeat.txt`.
-- Verdict: ON in play. Cost to see: a faint mottle for a moment around each dig.
-- `Screenshots/270b/pair_walk_near_16deg_still.png`: heat of frame-to-frame change, OFF left, ON right. The red on the shaded ground in the lower half mostly disappears.
-- `Screenshots/270b/pair_edit_walk_near_noon.png`: OFF top, ON bottom, 5 moments of a dig (red box = measured face; the dug block hangs above it). Bottom row panels 2-3 = the brief mottle.
-- Full-size flip viewer `Screenshots/270b/viewer.html` (left/right = image, up/down = pose group, Z = zoom); well-lit stills `walk_near_noon_play_ref.jpg` / `walk_near_noon_settle1_ref.jpg` (look the same).
+- Player quit: crash report of 14:37 today shows the shell worker reading freed memory -> 3 launches quit clean with 81-98 chunk loads in flight (`Logs/overnight/270b1/player*.log`).
+- Torch placed by the survival path: 0 lights registered -> 1; mined with the dig: 1 left over -> 0. Scratch pools never freed at quit: 14 of 14 -> 0.
+- FluidCA debug write past the buffer: index 18 of 18 -> 18 of 19; radius test right past 2.68 km (before: wrapped negative).
+- Fast suite 1152 -> 1165 passed, 0 failed. Memory +4 bytes GPU.
+- `Screenshots/270b1/fluid_later.png`: the GPU water (blue voxels, centre) falling and piling into the stone basin; noon, sun behind the camera.
+- `Screenshots/270b1/torch_lit.png`: the survival-placed torch on its post lights all walls; look at the bright left wall. `torch_mined.png` is the same view after digging it: black, the light is gone.
