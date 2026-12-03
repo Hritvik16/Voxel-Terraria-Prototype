@@ -1,42 +1,39 @@
-# Session handoff -- 2026-11-22 ~23:05 (supervisor; queue 266 nightly suite running, then empty; two owner questions open)
+# Session handoff -- 2026-12-03 ~15:45 (supervisor; voxel queue running 270b2, Noita waiting on two owner answers)
 
 ## For the owner
-Why: this supervisor handled 4 finished tasks (the size rule: hand off after 3-4), so a fresh session takes over.
-Covered (22 Nov 11:05 to 23:05):
-- You said yes to the towns-and-routes question batch: **Q-T1..Q-T4** are in "Questions for you" (visible roads, town size/streets, building order, waymarks), each with seed-42 pictures.
-- **263** done: full test run 38 -> 14.5 min. **262** (R3) stopped for you: sun hits 70 -> 84 %, no frame-time gain; recorded as "G-262 going ahead: keep R3 OFF".
-- **265** done: the 2 red nightly checks were stale tests (since task 186), now green. **264** done: cached sunlight cuts the worst forest view 128-143 -> 95 ms; asks **Q-264: turn it ON by default?** (pictures in the doc).
-Running now: 266 (nightly suite, ~90 min, Sonnet, no code). Queue behind it is EMPTY: everything left needs your answers (Q-264, Q-T1..T4).
-Open for you: Q-264 and Q-T1..Q-T4. Old supervisor windows: close `voxel-sup-1628` and `voxel-sup-1105` (this one) with `! tmux kill-session -t <name>` once the new window is up (never `overnight`).
+Why: this chat grew to ~11 MB (your hand-off rule). Nothing is lost. What you asked and what happened:
+- **Gemini's voxel work** (branch `agy/improvements`, 5 commits, SUITE=all 1282/0/38): you chose to land it in pieces, without its three reversals
+  (valve hysteresis, torch buffer growth, 3x3 view eviction), after finishing 270b.
+- **Queue resumed** on `engine-phase`: **270b done** (shade flicker halved, ON in play), **270b1 done** (quit crash, torches, fluid bounds). Running: 270b2. Then 270b3-b6, 270c, 271b, 271c.
+- **Noita prototype** (`~/Desktop/3D Noita Prototype`, Rust; Sonnet workers): slabs, "spells do nothing", falling through floors, smooth motion, double damage,
+  fluid edges all fixed and tested (118 passed, 0 failed, 3 ignored). You played it: slabs and spells confirmed fixed. Open: fluids are hard to read in motion.
+- **Your rules from today:** Noita gets priority if the usage limit is tight, but keep both running in parallel. Direct hits must not do double damage.
+Open for you (asked in chat, unanswered): **N1** use "no gliding" for Noita fluids (recommended yes; pictures `~/Desktop/3D Noita Prototype/captures/noglide/glide_*.png`)?
+**N2** then pick motion options again on the new clips (recommended yes)? Batches D (chunks sleep, Opus) and E (enemies ignore terrain) wait for your play.
+New to mention: a black square stays under torches (older torch-light flaw, seen in 270b1's picture).
+Close the old supervisor window (this chat, tmux session `0`) once the new one is up. Never close `overnight`.
 
 ## Next supervisor
-- First: `tmux ls`, `tail -5 Logs/overnight/runner.log`, `ls tools/overnight/queue tools/overnight/later`. Arm `tools/overnight/wait-task-end.sh` (Bash run_in_background; re-arm after every event).
-- If the owner answered Q-264 (a): queue a task = flip `-suncache` default ON (one line) + `run-budget-check.sh --rebaseline` (timed, idle Mac; release with `release-when-idle.sh`, 264 pattern). Move Q-264 to Answered.
-- If the owner answered Q-T1..T4: write a placement planning task (streets/square, building variety) per the answers; terrain carving (Q-T1 a) needs the owner's OK already given by answering.
-- Blocked files: 262 (answered by G-262: leave blocked or move to done by hand), 264 handoff is in blocked/ too (its result is in the doc).
-- Runner: tmux `overnight:0`. If it ended: `tmux send-keys -t overnight:0 "IDLE_MIN=0 caffeinate -ims nice -n 10 tools/overnight/run-queue.sh" Enter`.
-  `release-when-idle.sh` windows: `gate262` is waiting (262 is in `later/`). The older windows `idlegate`, `gate257`, `gate258` are finished/stale (not Claude sessions).
-  The runner picks done tasks by `done/<timestamp>_<name>.md` -- a done file WITHOUT the timestamp prefix does not satisfy a `Requires:` (bit me with 257).
-- 262 = R3 behind `-reusesub 0|1` (off by default), then owner looks at off | on | diff stills; 264 = timed cache on/off ABBA + widen memory tolerances in
-  PERF_BUDGET.json. 263 outcome: `SUITE=all` <= 15 min; it queues `later/NIGHTLY-suite-nightly.md` (release after the timing tasks, a night run of `SUITE=nightly`).
-- Owner-independent work is THIN after these: later/ has only old/owner-gated items (79, 106, 107, 37c, 170, 239). If the queue would run dry, ask in the doc
-  rather than invent work. BUDGET_COUNT is 0 (261).
-- Doc (Queue decisions, https://claude.ai/artifact/DrfR6aQJHYmhnQ2Syu33Hq, container {kind:"project",id:"DrfR6aQJHYmhnQ2Syu33Hq"}):
-  Now node 5b31b670-4acc (table `mk2vq5dkmp6.14562`: label paragraphs .14595/.14800/.14901 hold "Running / Next / After"; their cells .14618/.14677, .14806/.14830/.14884,
-  .14912/.14963/.15057; Done row .15214; waiting paragraph .619; perf table cells .987/.1028/.1069/.1161; updated-line .4);
-  Questions node e733c3c0-08fd (empty of open questions: new ones go right after the intro paragraph `mk2vq5dkmp6.18`; "Going ahead unless you object" heading `.8727`);
-  Task reports node bf8cb8f4-1d14 (newest heading 261 `mk2vq5dkmp6.27358`, insert before it); Answered node 4e4a30eb-dbfc (newest heading `mk2vq5dkmp6.7412`).
-  Edits: `update(ref {object:"node",id}, engine "prose", container, payload {ops:[...]})`. A whole-block `replace`/`delete` needs `ifHash`+`ifRev` or `"force": true`
-  (fine for blocks I wrote). A table cell's id is a cell; replace its PARAGRAPH. Images: Artifact publish {url: doc, asset:true, file_path} -> docs
-  `create` object "blob", engine "blob", payload {asset:id} -> `![alt](blob/<id>)`.
-- Archive vol 2 (https://claude.ai/artifact/WJup96K4oCyyktm2VhDqsf; recipe `tools/archive/README.md`): 254, 255, 40 were added; 256-261 and folders 210-249
-  (except 238) are NOT archived yet (backfill when idle).
-- NOT committed by me: `Assets/Scenes/Playground.unity`, `Logs/TerrainGen/*`, `Screenshots/*` (git-ignored).
-- Tool gotcha: auto mode blocks `tmux kill-session` for me (give the owner a one-line `!` command) and blocks a whole shell command that contains it.
+- First: `tail -5 Logs/overnight/runner.log`; arm `tools/overnight/wait-task-end.sh` (Bash run_in_background; re-arm after every event).
+  On each done event: doc report + images you looked at + Now tab, at once.
+- Doc `https://claude.ai/artifact/DrfR6aQJHYmhnQ2Syu33Hq` (container {kind:"project",id:"DrfR6aQJHYmhnQ2Syu33Hq"}): Task reports node `bf8cb8f4-1d14`
+  (insert the next report before the newest heading, 270b1; find it with a `search` read for "270b1:"); Now node `5b31b670-4acc`, cells: Running .23496/.23519,
+  Next .23604/.23621, Then .23708/.23740, Done .23974/.23999, updated line .4 (prefix `mk2vq5dkmp6`; replace with as "markdown" + force true; "text" keeps old code style).
+  Images: Artifact publish asset:true -> docs create object "blob" engine "blob" payload {asset:id} -> `![alt](blob/<id>)`. Load the docs skill first.
+- Gemini tasks: each file lists what not to take. 270b5 and 270b6 carry the hard warnings (ABA in PruneRecordIfClean, paused-sun `next` slot). Gemini's audit:
+  `~/.gemini/antigravity-cli/brain/fc6a0f8e-51d1-41aa-994d-6158bae3649e/project_analysis.md`. Wave 6 ideas are parked in `later/272`, `later/273`.
+- `git stash@{0}` (270b WIP) is obsolete (committed 934be49) but keep it until the owner says drop. Never `git stash drop` yourself.
+- Auto mode blocked removing PAUSE + starting the queue in one command; the owner runs `! tools/overnight/start.sh --resume` if the queue ended.
+- "Pause builds" = `tools/heavy.sh pause` + `touch tools/overnight/PAUSE`; resume = reverse.
+- **Noita**: not part of the queue; you run Sonnet subagents for it when the owner approves (one editor at a time, aim ~150k tokens). HEAD `cba7778`, tree clean.
+  If N1 = yes: the experiment patch is `captures/noglide/noglide.patch` (pass3_ca.wgsl: thin cells move only to a drop). One test then fails
+  (`liquid_settle::thin_liquid_reaches_a_drop_several_voxels_away`); task = land it, keep nearby draining (decide the reach with the owner's answer), smooth the sheet's
+  dark lines and the uneven basin edge, measure the 270-moving-voxel scene at rest, re-shoot `captures/motion` (opts 0 and the four bits) -> then N2. Sim is not bit-deterministic run to run (noted, unchecked).
+  Test command: `nice cargo test --workspace --no-fail-fast`; the 1500 ms world-gen test fails only when the Mac is loaded (passed at 11:03 and 15:05).
+- Not committed by me, leave alone: dirty Logs/TerrainGen, Screenshots, tools/overnight moves.
 
 ## Ready-to-paste prompt
-> Read tools/overnight/SUPERVISOR.md and SESSION_HANDOFF.md, then supervise the overnight queue. You do no engineering yourself.
-> Arm tools/overnight/wait-task-end.sh in the background so each finished task wakes you. After every finished task, update the
-> "Queue decisions" doc right away (short report with pictures you looked at, rewrite the Now tab), keep one owner-independent task
-> queued, and put any question for me in the "Questions for you" tab in plain words. Q-264 and Q-T1..Q-T4 are open; handle any
-> answers I gave first. Start by telling me why this new session started and what the previous chat covered (SESSION_HANDOFF.md, "For the owner").
+> Read tools/overnight/SUPERVISOR.md and SESSION_HANDOFF.md, then supervise the overnight queue. You do no voxel engineering yourself; the Noita prototype
+> (in SESSION_HANDOFF.md) is worked by Sonnet subagents only when I approve a step. Arm tools/overnight/wait-task-end.sh in the background so each finished
+> task wakes you. After every finished task, update the "Queue decisions" doc right away (short report with pictures you looked at, rewrite the Now tab). Start by
+> telling me why this new session started, what the previous chat covered (SESSION_HANDOFF.md, "For the owner"), and the two Noita questions N1 and N2 that wait for me.
