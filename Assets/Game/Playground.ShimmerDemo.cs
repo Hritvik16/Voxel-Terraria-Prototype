@@ -23,6 +23,9 @@
 // red -> yellow at 12/255, over the darkened frame), <pose>_<sun>_<arm>_ref.jpg (the still's first
 // frame, full size), play still frames 0-3 as PNG. Report: shimmer.txt (one SHIMMER line per case).
 // Sheets, ranking, viewer: python3 -I tools/shimmer270.py <dir> Screenshots/270
+// Task 270b: arms settle1 / settle0 (RaymarchFeature.SkyFillSettleOn), condition `edit` (EditCase: dig one voxel above a
+// shaded up face, frames until the face's luma is right again), and on every SHIMMER line rel5 / rel10 = % of DARK pixels
+// (luma 6-64 of 255 four frames back) whose luma changed > 5 % / > 10 % over 4 frames; dark = their share of the grid.
 
 using System;
 using System.Collections;
@@ -53,10 +56,16 @@ public partial class Playground
         [NativeDisableParallelForRestriction] public NativeArray<int> rowHot;
         public int fullW, w;
         public bool first;
+        // Task 270b: 270's RELATIVE shade metric. ring = the last 4 frames' luma (slot = frame & 3); lag4: ring holds the
+        // frame 4 back. A dark pixel (luma 6..64 of 255 four frames back) counts in rowDark, and in rowRel5 / rowRel10 when
+        // |L - L(t-4)| / L(t-4) > 5 % / 10 %.
+        [NativeDisableParallelForRestriction] public NativeArray<float> ring;
+        [NativeDisableParallelForRestriction] public NativeArray<int> rowDark, rowRel5, rowRel10;
+        public int slot; public bool lag4;
 
         public void Execute(int y)
         {
-            float s = 0f, s2 = 0f; int hot = 0, hot2 = 0;
+            float s = 0f, s2 = 0f; int hot = 0, hot2 = 0, dark = 0, rel5 = 0, rel10 = 0;
             int src = (2 * y) * fullW * 4;
             for (int x = 0; x < w; x++)
             {
@@ -78,8 +87,22 @@ public partial class Playground
                 }
                 prev2[i] = prev[i];
                 prev[i] = L;
+                int ri = slot * (w * (rowDark.Length)) + i;
+                if (lag4)
+                {
+                    float L4 = ring[ri];
+                    if (L4 >= 6f && L4 <= 64f)
+                    {
+                        dark++;
+                        float rel = math.abs(L - L4) / L4;
+                        if (rel > 0.05f) rel5++;
+                        if (rel > 0.10f) rel10++;
+                    }
+                }
+                ring[ri] = L;
             }
             rowSum[y] = s; rowHot[y] = hot; rowSum2[y] = s2; rowHot2[y] = hot2;
+            rowDark[y] = dark; rowRel5[y] = rel5; rowRel10[y] = rel10;
         }
     }
 
@@ -88,6 +111,12 @@ public partial class Playground
         public int fullW, fullH, w, h, frames, pairs, failed, outOfOrder, next;
         public NativeArray<float> prev, heat, rowSum, prev2, heat2, rowSum2;
         public NativeArray<int> rowHot, rowHot2;
+        public NativeArray<float> ring;                       // task 270b
+        public NativeArray<int> rowDark, rowRel5, rowRel10;
+        public long dark, rel5, rel10;
+        // Task 270b: the edit case's probe: mean luma of a full-res box (rx, ry = readback row/col centre, rh = half size) per frame.
+        public int rx = -1, ry = -1, rh = 12;
+        public readonly List<float> region = new List<float>();
         public double sum2; public long hot2; public int pairs2;
         public double[] thirdSum = new double[3];
         public double sum; public long hot;
@@ -107,14 +136,19 @@ public partial class Playground
             heat2 = new NativeArray<float>(w * h, Allocator.Persistent);
             rowSum2 = new NativeArray<float>(h, Allocator.Persistent);
             rowHot2 = new NativeArray<int>(h, Allocator.Persistent);
+            ring = new NativeArray<float>(w * h * 4, Allocator.Persistent);
+            rowDark = new NativeArray<int>(h, Allocator.Persistent);
+            rowRel5 = new NativeArray<int>(h, Allocator.Persistent);
+            rowRel10 = new NativeArray<int>(h, Allocator.Persistent);
         }
         public void Reset()
         {
             frames = pairs = failed = outOfOrder = next = 0; sum = 0; hot = 0; sum2 = 0; hot2 = 0; pairs2 = 0;
+            dark = rel5 = rel10 = 0; region.Clear();
             for (int i = 0; i < heat.Length; i++) { heat[i] = 0f; heat2[i] = 0f; }
             Array.Clear(thirdSum, 0, 3); pairMean.Clear(); firstRgba = null; keep.Clear(); keepIdx.Clear();
         }
-        public void Dispose() { prev.Dispose(); heat.Dispose(); rowSum.Dispose(); rowHot.Dispose(); prev2.Dispose(); heat2.Dispose(); rowSum2.Dispose(); rowHot2.Dispose(); }
+        public void Dispose() { prev.Dispose(); heat.Dispose(); rowSum.Dispose(); rowHot.Dispose(); prev2.Dispose(); heat2.Dispose(); rowSum2.Dispose(); rowHot2.Dispose(); ring.Dispose(); rowDark.Dispose(); rowRel5.Dispose(); rowRel10.Dispose(); }
 
         public void Add(int idx, NativeArray<byte> data)
         {
@@ -124,8 +158,21 @@ public partial class Playground
             if (frames == 0) firstRgba = data.ToArray();
             if (keepIdx.Contains(idx)) keep[idx] = data.ToArray();
             var job = new ShimmerAccumJob { rgba = data, prev = prev, heat = heat, rowSum = rowSum, rowHot = rowHot, fullW = fullW, w = w, first = frames == 0,
-                                       prev2 = prev2, heat2 = heat2, rowSum2 = rowSum2, rowHot2 = rowHot2, second = frames >= 2 };
+                                       prev2 = prev2, heat2 = heat2, rowSum2 = rowSum2, rowHot2 = rowHot2, second = frames >= 2,
+                                       ring = ring, rowDark = rowDark, rowRel5 = rowRel5, rowRel10 = rowRel10, slot = frames & 3, lag4 = frames >= 4 };
             job.Schedule(h, 8).Complete();
+            if (frames >= 4) for (int y = 0; y < h; y++) { dark += rowDark[y]; rel5 += rowRel5[y]; rel10 += rowRel10[y]; }
+            if (rx >= 0)
+            {
+                double rs = 0; int rn = 0;
+                for (int yy = Math.Max(0, ry - rh); yy <= Math.Min(fullH - 1, ry + rh); yy++)
+                for (int xx = Math.Max(0, rx - rh); xx <= Math.Min(fullW - 1, rx + rh); xx++)
+                {
+                    int o = (yy * fullW + xx) * 4;
+                    rs += 0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]; rn++;
+                }
+                region.Add(rn > 0 ? (float)(rs / rn) : -1f);
+            }
             if (frames > 0)
             {
                 double fs = 0; long fh = 0;
@@ -168,6 +215,19 @@ public partial class Playground
         var cam = Camera.main;
         IEnumerator Wait(float s) { float ts = Time.unscaledTime; while (Time.unscaledTime - ts < s) yield return null; }
         yield return Wait(3f);
+        // Task 270b: macOS may snap a window leaving a fullscreen space back to the native size (2026-12-03: 2880x1800 mid-run).
+        bool resOk = true;
+        IEnumerator HoldRes()
+        {
+            for (int tries = 0; tries < 6 && (Screen.width != 1920 || Screen.height != 1080); tries++)
+            {
+                L($"  resolution is {Screen.width}x{Screen.height} {Screen.fullScreenMode}, not 1920x1080: setting it again ({tries + 1})");
+                Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
+                yield return Wait(4f);
+            }
+            resOk = Screen.width == 1920 && Screen.height == 1080;
+        }
+        yield return HoldRes();
 
         int nFrames = Mathf.Clamp(TryArgFloat("-shimmerframes", out float nf) ? (int)nf : 60, 8, 240);
         string armArg = ArgValueLocal("-shimmerarms");
@@ -191,8 +251,9 @@ public partial class Playground
         bool playSoft = LightingConfig.Active.kSoft > 0f, playCache = RaymarchFeature.SunCacheOn, playTs = RaymarchFeature.TemporalShadows;
         bool playShells = RaymarchFeature.DrawShells, playFar = VoxelEngine.Rendering.FarField.RenderEnabled;
         int playSky = RaymarchFeature.SkyFill;
+        bool playSettle = RaymarchFeature.SkyFillSettleOn;   // task 270b
         L($"SHIMMER DEMO (task 270): screen {Screen.width}x{Screen.height}, {UpscalerSelect.Describe()}, soft {playSoft}, suncache {playCache}, " +
-          $"skyfill {playSky}, tshadow {playTs}, shells {playShells}, far band {playFar}, torch flood {VoxelEngine.Rendering.TorchFloodPool.Enabled}, " +
+          $"skyfill {playSky}, settle {playSettle}, tshadow {playTs}, shells {playShells}, far band {playFar}, torch flood {VoxelEngine.Rendering.TorchFloodPool.Enabled}, " +
           $"(saved file soft {fileSoft}), day {SunCycle.DayLengthSeconds:F0} s; {nFrames} frames per case; arms {string.Join(",", arms)}; conds {string.Join(",", conds)}");
         L("metric: frame-to-frame |dL| on the 960x540 grid (Rec.709 luma 0-255), mean over pairs; hot = % px > 24; thirds = mean |dL| top/mid/bottom of the frame");
 
@@ -212,6 +273,7 @@ public partial class Playground
             if ((LightingConfig.Active.kSoft > 0f) != playSoft) SetSoftShadows(playSoft);
             if (RaymarchFeature.SunCacheOn != playCache) RaymarchFeature.SetSunCacheLive(playCache);
             RaymarchFeature.SkyFill = playSky;
+            RaymarchFeature.SkyFillSettleOn = playSettle;
             RaymarchFeature.TemporalShadows = playTs;
             RaymarchFeature.DrawShells = playShells;
             VoxelEngine.Rendering.FarField.RenderEnabled = playFar;
@@ -234,6 +296,8 @@ public partial class Playground
                 case "hard": SetSoftShadows(false); return "hard shadows (K)";
                 case "suncache0": RaymarchFeature.SetSunCacheLive(false); return "sun cache off";
                 case "skyfill0": RaymarchFeature.SkyFill = 0; return "sky fill off (vertical probe)";
+                case "settle1": RaymarchFeature.SkyFillSettleOn = true; return "sky fill settles ON (task 270b)";
+                case "settle0": RaymarchFeature.SkyFillSettleOn = false; return "sky fill settles OFF (task 270b)";
                 case "tshadow0": RaymarchFeature.TemporalShadows = false; return "temporal sun reuse off";
                 case "shells0": RaymarchFeature.DrawShells = false; return "LOD shells not drawn";
                 case "farband0": VoxelEngine.Rendering.FarField.RenderEnabled = false; return "far band off (C)";
@@ -333,7 +397,10 @@ public partial class Playground
             double maxPair = 0; foreach (double v in acc.pairMean) maxPair = Math.Max(maxPair, v);
             double n2 = (double)acc.w * acc.h * Math.Max(1, acc.pairs2);
             L($"SHIMMER {caseName} mean {mean:F3} hot {hotPct:F3} d2 {acc.sum2 / n2:F3} hot2 {100.0 * acc.hot2 / n2:F3} thirds {acc.thirdSum[0] / third:F3}/{acc.thirdSum[1] / third:F3}/{acc.thirdSum[2] / third:F3} " +
-              $"maxpair {maxPair:F3} pairs {acc.pairs} failed {acc.failed} ooo {acc.outOfOrder} {RowsLine()} clock {SunCycle.ClockString()} | {desc}");
+              $"maxpair {maxPair:F3} pairs {acc.pairs} failed {acc.failed} ooo {acc.outOfOrder} " +
+              $"rel5 {(acc.dark > 0 ? 100.0 * acc.rel5 / acc.dark : 0):F2} rel10 {(acc.dark > 0 ? 100.0 * acc.rel10 / acc.dark : 0):F2} dark {100.0 * acc.dark / Math.Max(1.0, (double)acc.w * acc.h * Math.Max(1, acc.frames - 4)):F1} " +
+              $"{RowsLine()} clock {SunCycle.ClockString()} | {desc}");
+            if (Screen.width != 1920 || Screen.height != 1080) L($"INVALID {caseName}: resolution {Screen.width}x{Screen.height} at the end of the case");
         }
 
         IEnumerator HoldWait(Vector3 eye, float yaw, float pitch, float minS, float capS)
@@ -367,6 +434,104 @@ public partial class Playground
                 if (log != null) { rows.Add(UpscalerSelect.Active ? UpscalerSelect.Rows : -1); ms.Add(Time.unscaledDeltaTime * 1000f); }
             }
             if (log != null) L($"  settle {log} ({frames} frames, NO capture): {RowsLine()}");
+        }
+
+        // Task 270b: a voxel DDA (Playground.UpdateTarget's: 0.05 m steps) against the CPU store.
+        bool DdaHit(float3 o, float3 dir, float reachM, out int3 hit, out int3 before, out float tHit)
+        {
+            hit = before = default; tHit = 0f;
+            int3 prev = CoordMath.WorldToVoxel(o);
+            for (float t = 0.05f; t < reachM; t += 0.05f)
+            {
+                int3 v = CoordMath.WorldToVoxel(o + dir * t);
+                if (v.Equals(prev)) continue;
+                if (_store.GetVoxel(v) != Materials.Air) { hit = v; before = prev; tHit = t; return true; }
+                prev = v;
+            }
+            return false;
+        }
+
+        // Task 270b: the EDIT case (-shimmerconds ...,edit). Camera still, clock paused. Picks the shaded up face 2-6 m away in the
+        // lower 60 % of the frame (sun ray blocked within 30 m, CPU DDA) whose sky half S is largest (quadrature on the CPU store:
+        // the largest change a lid can make). EDIT_REPS times: place one stone voxel 0.1 m above it, settle 100 frames, DIG it at
+        // frame 10 of a 100-frame burst. The face's luma (a box inside the face) is averaged over the repeats per frame, so the
+        // dig's step stands out of the noise; right = frames until the 5-frame mean of that stays within a third of the step of
+        // its final value (frames 80-99). final must be the SAME light in both arms: compare it.
+        IEnumerator EditCase(string cn, Vector3 eye, float yaw, float pitch, float hours, string desc)
+        {
+            cam.transform.position = eye; _cam?.SetLook(yaw, pitch);
+            yield return null;
+            float3 sun = SunCycle.DirectionAt(hours);
+            bool found = false; int3 g = default, a = default; float best = 0f, bestS = -1f;
+            float3 camM = eye;
+            var up = new int3(0, 1, 0);
+            for (int sy = 1; sy <= 12; sy++)
+            for (int sx = 2; sx <= 18; sx++)
+            {
+                var ray = cam.ViewportPointToRay(new Vector3(sx / 20f, sy / 20f, 0f));
+                if (!DdaHit(ray.origin, math.normalize((float3)ray.direction), 6f, out int3 hg, out int3 ha, out float t)) continue;
+                if (t < 2f || ha.y != hg.y + 1 || ha.x != hg.x || ha.z != hg.z) continue;   // an up face
+                if (_store.GetVoxel(ha + up) != Materials.Air || _store.GetVoxel(ha + up * 2) != Materials.Air) continue;
+                if (!DdaHit((new float3(ha) + 0.5f) * 0.1f, sun, 30f, out _, out _, out _)) continue;   // sunlit
+                float S = SkyFillReference.SkyQuadrature(_store, hg, up, camM, 40f);
+                if (S > bestS) { found = true; bestS = S; best = t; g = hg; a = ha; }
+            }
+            if (!found) { L($"EDIT {cn}: no shaded up face 2-6 m in view -- skipped | {desc}"); yield break; }
+            int3 pv = a + up;
+            Vector3 fc = new Vector3((g.x + 0.5f) * 0.1f, (g.y + 1f) * 0.1f, (g.z + 0.5f) * 0.1f);
+            Vector3 sp = cam.WorldToViewportPoint(fc);
+            float pxPerVox = acc.fullH / (2f * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad)) * 0.1f / best;
+            acc.rh = Mathf.Clamp((int)(0.22f * pxPerVox), 2, 12);
+            const int REPS = 4, DIG = 10, N = 100;
+            var mean = new float[N];
+            int made0 = VoxelEngine.Rendering.SkyFillSettle.BoxesMadeLive, got = 0; float msMean = 0f; float sLid = -1f;
+            int px = Mathf.Clamp((int)(sp.x * acc.fullW), 0, acc.fullW - 1), py = (int)(sp.y * acc.fullH);
+            for (int rep2 = 0; rep2 < REPS; rep2++)
+            {
+                if (!_edits.TrySetVoxel(pv, Materials.Stone)) { L($"EDIT {cn}: place at {pv} refused -- skipped"); yield break; }
+                sLid = SkyFillReference.SkyQuadrature(_store, g, up, camM, 40f);
+                yield return Settle(100, eye, yaw, pitch);
+                acc.rx = px; acc.ry = Mathf.Clamp(flip == 1 ? acc.fullH - 1 - py : py, 0, acc.fullH - 1);
+                yield return Shoot(N, i =>
+                {
+                    if (i == DIG) _edits.TrySetVoxel(pv, Materials.Air);
+                    cam.transform.position = eye; _cam?.SetLook(yaw, pitch);
+                }, rep2 == 0 ? new[] { DIG - 1, DIG + 2, DIG + 10, DIG + 30, N - 1 } : null);
+                if (_store.GetVoxel(pv) != Materials.Air) _edits.TrySetVoxel(pv, Materials.Air);
+                if (rep2 == 0) foreach (var kv in acc.keep) SaveRgba(kv.Value, $"{cn}_f{kv.Key}.png", false);
+                if (acc.region.Count == N)
+                {
+                    got++;
+                    for (int k = 0; k < N; k++) mean[k] += acc.region[k];
+                    float m0 = 0f; for (int k = 0; k < ms.Count; k++) m0 += ms[k] / Mathf.Max(1, ms.Count);
+                    msMean += m0;
+                }
+                acc.rx = -1;
+            }
+            if (got == 0) { L($"EDIT {cn}: no full readback -- skipped"); yield break; }
+            for (int k = 0; k < N; k++) mean[k] /= got;
+            msMean /= got;
+            float before = 0f, fin = 0f;
+            for (int k = 0; k < DIG; k++) before += mean[k] / DIG;
+            for (int k = 80; k < N; k++) fin += mean[k] / (N - 80);
+            float tol = Mathf.Abs(fin - before) / 3f;
+            int right = -1;
+            for (int k = DIG; k + 10 <= N && right < 0; k++)
+            {
+                bool ok = true;
+                for (int j = k; j < k + 10 && ok; j++)
+                {
+                    float m5 = 0f; int c5 = 0; for (int q = j; q < Mathf.Min(N, j + 5); q++) { m5 += mean[q]; c5++; }
+                    if (Mathf.Abs(m5 / c5 - fin) > tol) ok = false;
+                }
+                if (ok) right = k - DIG;
+            }
+            var ser = new StringBuilder();
+            for (int k = 0; k < N; k++) ser.Append(k == 0 ? "" : " ").Append(mean[k].ToString("F1"));
+            L($"EDIT {cn} face {g.x},{g.y},{g.z} up at {best:F1} m, S lid {sLid:F2} open {bestS:F2}, dug {pv.x},{pv.y},{pv.z} at frame {DIG} x {got}; probe {2 * acc.rh + 1} px at {px},{py}: before {before:F1} " +
+              $"final {fin:F1} -> right after {(right < 0 ? "NEVER" : right.ToString())} frames ({(right < 0 ? -1f : right * msMean / 1000f):F2} s at {msMean:F0} ms/frame, tol {tol:F1}); " +
+              $"settle boxes made live {VoxelEngine.Rendering.SkyFillSettle.BoxesMadeLive - made0} | {desc}");
+            L($"  series {cn}: {ser}");
         }
 
         float yawAway(float hours) { float2 d = math.normalizesafe(SunCycle.DirectionAt(hours).xz, new float2(0f, 1f)); return math.degrees(math.atan2(-d.x, -d.y)); }
@@ -412,6 +577,8 @@ public partial class Playground
                 L($"== {pose} {sunTag}: eye {eye.x:F1},{eye.y:F1},{eye.z:F1} yaw {yaw:F0} pitch {pitch:F0}, sun {SunCycle.ElevationDegreesAt(hours):F1} deg ({SunCycle.ClockString()})");
                 RestorePlay();
                 dynRestarted = false;
+                yield return HoldRes();
+                if (!resOk) { L($"INVALID: resolution {Screen.width}x{Screen.height} will not stay 1920x1080 -- stopping"); Application.Quit(); yield break; }
                 yield return Settle(150, eye, yaw, pitch, "play");   // the dyn rows and every history settle at play's state
                 dynRows = UpscalerSelect.Rows;
                 if (flip < 0)
@@ -452,6 +619,7 @@ public partial class Playground
                     {
                         if (cond == "flip" && arm != "play") continue;
                         string cn = $"{pose}_{sunTag}_{arm}_{cond}";
+                        if (cond == "edit") { yield return EditCase(cn, eye, yaw, pitch, hours, desc); continue; }   // task 270b
                         if (cond == "flip")
                         {
                             UpscalerSelect.Apply(UpscalerSelect.Kind.Fsr3, flipFrom, false);
@@ -460,7 +628,7 @@ public partial class Playground
                         Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
                         // clock: stepped per FRAME at play's rate at 30 fps (-daylength), so the step does not grow with slow capture frames
                         float dh = 24f / (Mathf.Max(60f, SunCycle.DayLengthSeconds) * 30f);
-                        int[] keep = arm == "play" && cond == "still" ? new[] { 0, 1, 2, 3 } : null;
+                        int[] keep = (arm == "play" || arm == "settle1" || arm == "settle0") && cond == "still" ? new[] { 0, 1, 2, 3 } : null;
                         yield return Shoot(nFrames, i =>
                         {
                             if (cond == "clock") SunCycle.SetHours(hours + dh * i);

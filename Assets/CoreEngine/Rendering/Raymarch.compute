@@ -5277,6 +5277,63 @@ float SkyFillOpen(int3 n, float s, uint cs, float b, uint cb)
     return w > 1e-6 ? (ws * s + wb * b) / w : (n.y > 0 ? s : b);
 }
 
+// ---- TASK 270b (look, owner 2026-11-28: 270's P1): SKY FILL SETTLES, `-skyfillsettle 1` (RaymarchFeature.SkyFillSettle) ----
+// 270 found the shade "breathing" on a still frame: after 16 samples the running mean keeps a 1/16 weight forever, so a
+// face's ambient wanders ~+-9 % even when nothing moves. The SKY half S depends on geometry only, so once it has 16
+// samples (count 15, the record's existing 4 bits) it SETTLES: it is traced on every other sample index only (a face-keyed
+// parity, so the traced indices are the R2 sequence at step 2) and folded with weight 1/SKY_SETTLE_W (1/32) -- the same
+// 64-frame time constant as a 1/64 window every frame, half the noise steps, half the settled sky rays. The ground half
+// B (depends on the sun) keeps 1/16 every time, as before. An EDIT resets S: the CPU (SkyFillSettle.cs) passes up to
+// SKY_SETTLE_BOXES voxel boxes (each edit box the mirror now holds, grown by its reset radius) for a few frames; a face
+// inside one caps its sky count -- 1 in the box's core (the edit's own surroundings: the light really changed, right again
+// in ~12 samples), SKY_SETTLE_RESET_N (4) in the outer part (a small change at most: no pop, still no slower than 1/16) --
+// and re-converges at 1/n. 0 = task 193/227's fold byte for byte. No memory.
+#define SKY_SETTLE_W 32.0
+#define SKY_SETTLE_BOXES 8
+#define SKY_SETTLE_RESET_N 4u
+int _SkyFillSettle;                               // 1 = on (uniform)
+int _SkySettleBoxN;                               // live reset boxes (0 almost always)
+float4 _SkySettleBoxLo[SKY_SETTLE_BOXES];         // xyz = min voxel (inclusive), w = core depth
+float4 _SkySettleBoxHi[SKY_SETTLE_BOXES];         // xyz = max voxel (exclusive)
+
+// The sky half's fold: settled (count 15 = 16+ samples) -> weight 1/SKY_SETTLE_W, else SkyFillFold.
+void SkyFillFoldS(inout float v, inout uint c, float sample)
+{
+    if (_SkyFillSettle != 0 && c >= 15u)
+    {
+        v += (sample - v) / SKY_SETTLE_W;
+        v = (float)(uint)round(saturate(v) * 4095.0) / 4095.0;
+    }
+    else SkyFillFold(v, c, sample);
+}
+
+// A settled sky half skips this frame's sample (no ray): every other sample index, parity from the face key.
+// idx = SkyFillDirection's R2 index (a mode-2 side face samples its sky half on even frames: idx = frame >> 1).
+// 1 = skip. Integer arithmetic only (no bool returns: see SkyShareBad's note on HLSLcc / Metal).
+uint SkySettleSkip(int3 n, uint key, uint frame, uint half, uint cs)
+{
+    uint on = (_SkyFillSettle != 0 && half == 0u && cs >= 15u) ? 1u : 0u;
+    uint idx = (_SkyFill == 2 && n.y == 0) ? (frame >> 1) : frame;
+    return on & ((idx + key) & 1u);
+}
+
+// The sky count cap of this face's voxel: 15 = outside every live edit-reset box, 1 = in a box's core, else SKY_SETTLE_RESET_N.
+// lo.w = how deep inside the grown box the core starts (voxels).
+uint SkySettleReset(int3 v)
+{
+    uint r = 15u;
+    int nb = min(_SkySettleBoxN, SKY_SETTLE_BOXES);
+    [loop]
+    for (int i = 0; i < nb; i++)
+    {
+        int3 lo = (int3)_SkySettleBoxLo[i].xyz, hi = (int3)_SkySettleBoxHi[i].xyz;
+        int3 inLo = v - lo, inHi = hi - 1 - v;   // both >= 0 inside
+        int m = min(min(min(inLo.x, inLo.y), inLo.z), min(min(inHi.x, inHi.y), inHi.z));
+        r = min(r, m < 0 ? 15u : (m >= (int)_SkySettleBoxLo[i].w ? 1u : SKY_SETTLE_RESET_N));
+    }
+    return r;
+}
+
 // What lies behind the fluid, lit with the light that got through it (lightT):
 // the far band's combine (no AO, no point lights), then haze at its own
 // distance, grade and the output transform -- the same space `color` is in.
@@ -6675,9 +6732,12 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
                 cs = (hv.v >> 24) & 0xFu;
                 cb = (hv.v >> 28) & 0xFu;
                 if (hk == 2u) { cs = min(cs, SKY_PRIOR_N); cb = min(cb, SKY_PRIOR_N); }
+                if (_SkyFillSettle != 0) cs = min(cs, SkySettleReset(voxel));   // task 270b: an edit nearby
             }
         }
         bool traceHere = fillTrace && (_SkyFill == 0 || _SkyFillLow == 0 || (cs == 0u && cb == 0u));
+        // Task 270b: a settled sky half skips every other sample (inline path; the low-res path skips in CSSkyFillTrace).
+        if (traceHere && _SkyFill != 0 && SkySettleSkip(normal, fillKey, (uint)_SkyFrame, fillHalf, cs) != 0u) traceHere = false;
         // Task 262 (R3, -reusesub 1): an orphan takes the 4x4 block's value for this frame's shade; its own sample is
         // folded into its (still empty) record by CSReuseSubTrace instead of here. _ReuseSub is uniform.
         uint r3SkyQ = 0u;
@@ -6705,7 +6765,7 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
         {
             if (traceHere)
             {
-                if (fillHalf == 0u) SkyFillFold(hs, cs, fillSample);
+                if (fillHalf == 0u) SkyFillFoldS(hs, cs, fillSample);   // task 270b
                 else                SkyFillFold(hb, cb, fillSample);
             }
             if (fillTrace)
@@ -7694,6 +7754,7 @@ void SkyFillTraceBody(uint3 tid)
     SkyReqUnpack(rep.a, rep.b, v, n);
     uint key = ShadowOriginKey(v + n);
     uint hf = SkyFillHalf(n, frame);
+    if (SkySettleSkip(n, key, frame, hf, (rep.v >> 24) & 0xFu) != 0u) return;   // task 270b: settled sky half, no ray this frame
     float smp = SkyFillTraceSample(v, n, SkyFillDirection(n, SkyFillHash(key), frame, hf), hf);
     float shareT = SkyShareT(v, (float)bw);
     [loop]
@@ -7712,7 +7773,7 @@ void SkyFillTraceBody(uint3 tid)
                 {
                     float hs = (float)(r.v & 0xFFFu) / 4095.0, hb = (float)((r.v >> 12) & 0xFFFu) / 4095.0;
                     uint cs = (r.v >> 24) & 0xFu, cb = (r.v >> 28) & 0xFu;
-                    if (hf == 0u) SkyFillFold(hs, cs, smp);
+                    if (hf == 0u) SkyFillFoldS(hs, cs, smp);   // task 270b
                     else          SkyFillFold(hb, cb, smp);
                     SkyHistW[idx].v = (uint)round(hs * 4095.0) | ((uint)round(hb * 4095.0) << 12) | (cs << 24) | (cb << 28);
                 }
@@ -7877,7 +7938,7 @@ void CSReuseSubTrace(uint3 tid : SV_DispatchThreadID)
         float smp = SkyFillTraceSample(v, n, SkyFillDirection(n, SkyFillHash(key), frame, hf), hf);
         float hs = (float)(r.v & 0xFFFu) / 4095.0, hb = (float)((r.v >> 12) & 0xFFFu) / 4095.0;
         uint cs = (r.v >> 24) & 0xFu, cb = (r.v >> 28) & 0xFu;
-        if (hf == 0u) SkyFillFold(hs, cs, smp);
+        if (hf == 0u) SkyFillFoldS(hs, cs, smp);   // task 270b (an orphan's record: never settled, kept for one fold)
         else          SkyFillFold(hb, cb, smp);
         SkyRec o;
         o.v = (uint)round(hs * 4095.0) | ((uint)round(hb * 4095.0) << 12) | (cs << 24) | (cb << 28);

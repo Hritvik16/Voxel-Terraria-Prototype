@@ -2519,3 +2519,11 @@ entry. Tests: `Spur_Adversarial_RidgeGap_RiverFord` (fast: coast-to-coast Climb 
 with one ford; negative control without the gap climbs), `Prototype_Seeds42And7_Maps_TownViews` (Slow: table + building rules + pictures).
 Table `Screenshots/271/table271.txt` (copy of `Logs/TerrainGen/roads271/table.txt`), marks `marks_<seed>.txt`; pictures
 `Screenshots/271/island_<seed>_off|on.png`, `town_<seed>_off|on.png`, `village_42_off|on.png`, side-by-side `pair_*.png`. Result: HANDOFF 271.
+
+**Task 270b (look, owner 2026-11-28, 270's P1): SKY FILL SETTLES, `-skyfillsettle 0|1` (engine bare default 0 = task 193/227's fold byte for byte; play default ON, `PlaySettings.skyFillSettle`, `tools/play-flags.sh`).**
+Raymarch.compute block SKY FILL SETTLES + `SkyFillSettle.cs` (CPU edit boxes; hooks beside SunCache's in EditService / TerrainClipmap). A face's sky half S with 16 samples (count 15, the
+record's own 4 bits) is traced on every other sample index (no ray in between, inline and low-res paths) and folded at 1/32; the ground half B keeps 1/16. An edit, once the mirror holds
+its chunk, resets S for 2 frames inside its box grown by 4 x its size (0.4-3.2 m): core (size + 3 voxels) count 1, rest 4, at most 8 boxes (then merged). Not reset: fluid CA and stream writes
+(they bypass EditService, same as SunCache; S follows them in ~64 frames, B in ~16). 0 bytes of GPU memory, no new pass. Tests: `SkyFillSettleTests` (contract, still face under a lattice, dig reset, boxes).
+`-shimmerdemo` arms `settle1` / `settle0`, cond `edit` (dig 1 voxel over a shaded up face, frames until right), and `rel5` / `rel10` / `dark` on every SHIMMER line (% of dark pixels changing > 5 / 10 % over 4 frames).
+Sheets + viewer: `python3 -I tools/shimmer270b.py <run dir> Screenshots/270b`. Numbers: `Screenshots/270b/shimmer270b.txt`, `mem_and_repeat.txt`. Result: HANDOFF 270b.

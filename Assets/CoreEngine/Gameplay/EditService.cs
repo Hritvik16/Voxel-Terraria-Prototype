@@ -189,6 +189,7 @@ public class EditService : IEditService
         _writer.SetVoxel(worldVoxelCoord, material);
         _dirty?.MarkDirty(CoordMath.VoxelToChunk(worldVoxelCoord));
         VoxelEngine.Rendering.SunCache.NotifyEditedVoxel(worldVoxelCoord);   // task 256: the sun cache's dirty box (no-op while off)
+        VoxelEngine.Rendering.SkyFillSettle.NotifyEditedVoxel(worldVoxelCoord);   // task 270b: sky fill's reset box (no-op while off)
         VoxelsWritten++;
 
         NotifyLightingEdited(worldVoxelCoord, previous, material);
@@ -479,6 +480,7 @@ public class EditService : IEditService
         _writer.SetVoxel(v, material);
         _dirty?.MarkDirty(CoordMath.VoxelToChunk(v));
         VoxelEngine.Rendering.SunCache.NotifyEditedVoxel(v);   // task 256
+        VoxelEngine.Rendering.SkyFillSettle.NotifyEditedVoxel(v);   // task 270b
         VoxelsWritten++;
         return true;
     }

@@ -1,57 +1,45 @@
-STOP_FOR_OWNER
-271 towns + roads PLAN: done, prototype as map renders (test-side, nothing in the world). **4 look questions, Q-R1..Q-R4 below; (a) is recommended for each.**
+270b sky fill settles: DONE, **ON by default in play** (`-skyfillsettle 0` / PlaySettings.skyFillSettle = today's behaviour). Shade flicker at walk_near 16 deg is down 49 %
+(> 5 % changes) and 65 % (> 10 % changes); after an edit the light is right 2.6-5 x sooner than today. No owner decision needed; two notes for the owner below.
 
-## Questions (each with its picture)
-- **Q-R1 path and street colour.** (a) paths are 3 m of worn dirt in the biome's own soil (forest Loam brown, jungle Mud, savanna RedEarth, desert PackedSand,
-  snow PackedIce, badlands Hardpan), and streets + square are Gravel in every biome; (b) Gravel everywhere; (c) biome soil everywhere.
-  Picture `Screenshots/271/pair_town_42.png`. Left = today. Right = the plan: the dark brown path comes in from the SW and N, the light streets and square are in the middle.
-- **Q-R2 square size.** (a) keep the prototype's: town 24 m, frontier town 20 m, village 12 m; (b) smaller, 16 / 14 / 10 m; (c) a 32 m town square (room for a well or market later).
-  Pictures `pair_town_42.png` and `pair_village_42.png` (right half, the light square in the middle; the red hall faces it).
-- **Q-R3 waymarks where a spur leaves a route.** You said "junctions + entries". A village's spur leaving a route is also a junction: seed 42 has
-  4 route x route junctions + 8 spur turn-offs + 17 settlement entries. (a) a cairn at route x route junctions, and a SIGNPOST (pointing to the village) at turn-offs;
-  (b) a cairn at both; (c) route x route only, turn-offs unmarked. Picture `pair_island_42.png` (right half: white dots = route x route, yellow = turn-offs, magenta = entry signposts).
-- **Q-R4 waymark style.** (a) cairn 0.8 m wide x 1.2 m tall of stacked biome rock; signpost a 2.2 m wood post with 1 board per direction; (b) bigger cairns (2 m, visible from far);
-  (c) signposts only. No picture yet: the kit parts are step 4 (a QA shot comes with them).
-
-## The plan (build order; every step behind `-roads 1`, default OFF until you approve the look)
-1. **Paths in the world.** Move `RoadPlan` into `Assets/TerrainGen/Roads.cs`; it runs in `WorldMap.EnsureTowns` (managed, once per world, 0.2-0.25 s).
-   The segments go into a new section of the TOWN PLANE, which already reaches every consumer (LOD 0, shells, point query, far band), plus a 64 m grid index.
-   Carve: a new GroundRules "path" slot (material, Q-R1) out to 1.5 m +-0.3 m worn-edge noise, plus a 1-voxel (0.1 m) dip on the middle 2 m (in `Towns.Apply`).
-   Slopes: route lines are already eased (pass slope 22 deg). Spurs avoid Climb (x5 cost). On > 30 deg the steep slot wins, so the path shows as bare rock there (2 % of seed 42's path).
-   Trees: a tree whose trunk is within 2.5 m of a path centre line is dropped (per tree, not per 8 m cell, so no wide cut lanes). 48-73 % of the path runs through tree cells.
-   Water: no path material under water. River crossings are fords (step 3).
-2. **Square + streets** (this prototype's layout): Gravel streets / square, buildings re-placed along the streets, the same programs (Q-T2).
-3. **Crossings:** at river cells, stepping stones of biome rock where the water is <= 0.6 m deep; otherwise a plank bridge (kit wood).
-   Seed 42: 36 sampled river crossings, seed 7: 31. These are 2 m samples, so a path running beside a river counts more than once. Step 3 dedups them.
-4. **Waymarks** (Q-R3 / Q-R4): 2 new kit shapes in the building section, under 50 voxels each, ~30 per island.
-5. **More building shapes** (Q-T3, after streets). Interiors and biome looks later.
-**Cost (rule 11, est.; measured from step 1's launch):** CPU: about 2 k segments x 5 ints + the grid, under 0.2 MB. GPU: 0 MB and no new pass (generated voxels,
-existing GenMats). Bricks: a path recolours or dips surface bricks that already have a body, so pool refusals are not expected to rise. Streaming: one grid lookup per
-column. Slice (rule 14): world-gen content, no draw slice. P4: buildings 102 -> 104 (seed 42), 96 -> 96 (seed 7); fewer trees along paths (counted in step 1).
-**Tests for step 1:** OFF byte-identical (FNV pins as in TownTests). LOD 0 / shell / point agree on path voxels. The ridge+river test below. Forest: no trunk within 2.5 m.
-Steep: no path material on a > 30 deg cell. `SUITE=all`.
-**Risks:** streets are axis-aligned (the kit has 4 rotations), so a path meets them at an angle at the disc edge.
-Seed 7 keeps 2 parallel ways ~60 m apart: kept on purpose, your "several options" route rule.
-The far band (8 m map) shows no path. Cairn count depends on Q-R3.
+## Outcome check (written before the runs)
+- Flicker: rel5 26.4 -> 13.4 %, rel10 12.6 -> 4.4 % at walk_near 16 deg = past the 30 % bar. It holds in the repeat launch (26.6 -> 13.4, 12.7 -> 4.5).
+- Edits: dig one voxel over a shaded face. Frames until right, OFF vs ON (2 launches): walk_near 16 deg 29/37 -> 7/11, walk_near noon 12/20 -> 6/4, forest 16 deg 10/10 -> 1/0.
+  Seconds depend on frame time (capture frames are ~80 ms): ON 0.0-0.9 s, OFF 0.8-2.9 s. The 0.5 s bar holds at 30 fps (11 frames = 0.37 s). **In capture seconds it is missed at
+  walk_near 16 deg** (0.59 / 0.88 s). I kept ON because a wider reset radius cannot help there: the probed face is already in the core (count 1), so what is left is 1/n
+  convergence noise, and OFF is 3-5 x slower on the same face.
+## Two notes for the owner
+1. **A brief mottle around a dig (ON only)**: about 2-10 frames after a dig, faces near it show blotchy brightness while S re-converges; it is gone by 30 frames. Pictures:
+   `pair_edit_walk_near_noon.png` and `pair_edit_forest_eye_16deg.png` (bottom row, 2nd and 3rd panel). Whole-frame jump share is not worse than OFF (dark px > 25 % at +2 frames:
+   1.0 vs 1.3 % at walk_near 16 deg; the first version, before the reset was narrowed, was 18 %). **Not measured: holding the dig button** (repeated digs, or 0.8 m cubes whose reset
+   reaches 3.2 m); the shade there may look noisier while you dig. Worth one look in play.
+2. Fluid flow and stream arrivals do not reset faces (they bypass EditService, same as the sun cache): a face lit by a pond draining follows in ~64 frames (was ~16).
 
 ## What changed
-Commit `51a34da`: `Assets/TerrainGen/Tests/RoadPlanTests.cs` (new; `RoadPlan` + 2 tests). TASKS.md paragraph. `Screenshots/271/table271.txt`, `marks_42.txt`, `marks_7.txt`.
-No generator file was touched, so `SUITE=all` was not needed. Fast suite PASS 1148 FAIL 0 SKIP 24 (`Logs/overnight/271/suite_fast.out`). Filter runs: `Logs/overnight/271/filter*.out`.
-Prototype fixes found on the way (all now in the plan's rules):
-- spur points landing exactly on a disc edge recorded no entry;
-- a spur climbed a ridge rather than take a 100 m detour (now Climb x5);
-- diagonal steps and smoothing grazed ridge corners;
-- braided routes made 9 fake junctions (now snap 30 m + hysteresis + no chords);
-- route ends in one easy area were not joined (seed 7 had 4 separate networks; now 1).
-**No in-world eye-level shot:** carving in-world IS step 1 (generator code, GroundRules slot, tree rejection, agreement tests, SUITE=all, a launch), so it was not "cheap".
-Today's eye-level town for comparison: `Screenshots/195a/town_eye_default.png`.
+- `Raymarch.compute` (block SKY FILL SETTLES: fold 1/32 and skip every other ray when settled; edit reset), `RaymarchFeature.cs`, `SkyFillSettle.cs` (new), `SkyFillReference.cs` (CPU twin),
+  hooks in `EditService.cs` / `TerrainClipmap.cs`, `PlaySettings.cs` + test, `SettingsMenu.cs`, `play-flags.sh`, `Playground.ShimmerDemo.cs` (arms, `edit` cond, rel5/rel10),
+  `SkyFillSettleTests.cs` (new), `tools/shimmer270b.py`, TASKS.md. Reviewed as someone else's work (the task's earlier runs); I changed no code in this session.
+- **The stash was NOT applied**: the tree already held a newer version (Dec 3 morning: radius rework). Stash `b6ca3595...` is kept; `Logs/overnight/270b/wip_20261203_1411.patch` too.
+  `Playground.unity` put back to HEAD; the Phase 7 rig's scene churn too. Other dirty files (Logs/TerrainGen, queue moves) are not mine and not committed.
+## Evidence
+- Fast suite `PASS 1152 FAIL 0 SKIP 24` (`Logs/overnight/270b/fast.out`); 4 new tests in the fast suite. `./run-phase7-rig.sh` green, PASS 37 FAIL 0 (`Logs/overnight/270b/phase7.out`; it runs
+  with sky fill off-path flags as before, so it proves the OFF path and that the shader builds; the ON path is proven by the tests and the captures).
+- Full matrix launch 2 (`ShimmerDemo/2026-12-03_103448`, before the reset rework; still/clock/walk unaffected by resets), final code still+edit `_113938`, memory + repeat `_142828` / `_143801`
+  under `~/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/`. Logs: `Logs/overnight/270b/`.
+- Table `Screenshots/270b/shimmer270b.txt`, repeat `mem_and_repeat.txt`. Walk is unchanged (-0 to -4 %; that is aliasing, the next look task); town is ~0 (2 % dark pixels).
+- **P1 memory (rule 11), OFF vs ON, same harness, final code:** process peak 2,673 -> 2,665 MB; GPU body pool peak 254,400 = 254,400 (full); refusals 1,202 -> 1,322 (the same config varies
+  1,202-3,362 between launches, and the change never touches that pool); CPU pool peak 493,316 -> 492,520. One mixed-arm launch peaked at 2,895 MB; the OFF/ON pair did not reproduce it.
+- **P2 pass card:** no new pass, no new buffer. Sky-fill trace/fold (existing): +a few ALU per hit; a settled sky half traces every 2nd sample. GPU bytes 0. Slice: sky fill's own (0 ms / 0 MB added, est.).
+- **P5:** sky rays: settled S traces half as often by design (test asserts < 0.6 x). Not counted live. No frame-time claim.
+- Efficient because: uses the record's 4 count bits, 16 float4 uniforms, nothing per frame when no edit is live.
+## Next
+270b1 (gemini-crash-lighting-oob) is next in the queue; 270c (P2 grain) requires this. `Builds/Playground.app` is the 11:39 build of this code (DIRTY stamp).
 
 ## For the doc
-- Path network (prototype): seed 42 13.4 km, seed 7 9.2 km; 14 of 14 settlements on ONE network on both seeds (before the area-link fix seed 7 had 4 pieces) -- `Screenshots/271/table271.txt`
-- Buildings kept: 102 -> 104 (seed 42), 96 -> 96 (seed 7); all 17 / 9 / 6 per town / frontier / village on street frontage
-- Waymarks: seed 42 4 junction cairns + 8 turn-offs + 17 entry signposts; seed 7 1 + 13 + 13
-- Path steeper than 30 deg: 2 % (seed 42), 0 % (seed 7); through tree cells 48 % / 73 %
-- Memory (est.): < 0.2 MB CPU, 0 MB GPU, no new pass
-- `Screenshots/271/pair_island_42.png` -- left = today (cyan = route corridors); right = the paths (brown), white / yellow / magenta dots = junction cairns / turn-offs / entry signposts
-- `Screenshots/271/pair_town_42.png` -- 150 m around the first town, left = today's rings of houses, right = square + main street N-S + side street W, buildings face the streets, the red hall on the square
-- `Screenshots/271/pair_village_42.png` -- a village: right half, the SW path fords the river (blue) before the entry signpost; one street, a 12 m square
+- Shade flicker, walk_near 16 deg (share of dark pixels changing over 4 frames, OFF -> ON): > 5 %: 26.4 -> 13.4 %; > 10 %: 12.6 -> 4.4 %. Noon: 16.9 -> 9.9, 6.6 -> 3.1.
+  forest_eye 16 deg 10.1 -> 8.6, 3.9 -> 3.4. With the clock running at walk_near 16 deg: 28.1 -> 15.9, 14.1 -> 6.5. Walking: unchanged.
+- All poses together, still: > 5 % down 32 %, > 10 % down 44 %, mean change down 19 %. Sky rays on settled faces: half. GPU memory 0. Process peak 2,673 -> 2,665 MB.
+- After a dig, the light is right after: 29/37 -> 7/11 frames (walk_near 16 deg), 12/20 -> 6/4 (noon), 10/10 -> 1/0 (forest). `Screenshots/270b/shimmer270b.txt`, `mem_and_repeat.txt`.
+- Verdict: ON in play. Cost to see: a faint mottle for a moment around each dig.
+- `Screenshots/270b/pair_walk_near_16deg_still.png`: heat of frame-to-frame change, OFF left, ON right. The red on the shaded ground in the lower half mostly disappears.
+- `Screenshots/270b/pair_edit_walk_near_noon.png`: OFF top, ON bottom, 5 moments of a dig (red box = measured face; the dug block hangs above it). Bottom row panels 2-3 = the brief mottle.
+- Full-size flip viewer `Screenshots/270b/viewer.html` (left/right = image, up/down = pose group, Z = zoom); well-lit stills `walk_near_noon_play_ref.jpg` / `walk_near_noon_settle1_ref.jpg` (look the same).

@@ -375,7 +375,7 @@ public class PlaySettingsTests
         {
             upscaler = "none", rows = "540", shadowLevel = 3, roofSkip = !d.roofSkip, shadowRes = "half", gameMode = "creative",
             underwaterFog = !d.underwaterFog, seeThroughLiquids = !d.seeThroughLiquids, riverLook = !d.riverLook,
-            farShade = !d.farShade, shells = !d.shells, torchFlood = !d.torchFlood, skyFill = 0, sunCache = !d.sunCache,
+            farShade = !d.farShade, shells = !d.shells, torchFlood = !d.torchFlood, skyFill = 0, sunCache = !d.sunCache, skyFillSettle = !d.skyFillSettle,
             // no flag for these: the playwalk run keeps the engine's own value, which IS the default.
             softShadows = d.softShadows, perfOverlay = d.perfOverlay, devOverlay = d.devOverlay, minimap = d.minimap,
         };

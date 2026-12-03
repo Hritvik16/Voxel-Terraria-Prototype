@@ -91,6 +91,7 @@ public class SettingsMenu : MonoBehaviour
         VoxelEngine.Rendering.TorchFloodPool.ApplyPlayDefaults(run.torchFlood);   // task 175
         RaymarchFeature.SkyFill = RaymarchFeature.ValidSkyFill(run.skyFill);       // task 194a
         RaymarchFeature.SetSunCacheLive(run.sunCache);                             // task 269
+        RaymarchFeature.SkyFillSettleOn = run.skyFillSettle;                       // task 270b
         Playground.SetGameMode(run.gameMode == "survival");
         // -settingsopen: start with the menu open (task 58's -playshot still).
         if (Array.IndexOf(Environment.GetCommandLineArgs(), "-settingsopen") >= 0) IsOpen = true;

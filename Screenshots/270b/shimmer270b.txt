@@ -1,0 +1,50 @@
+task 270b: sky fill settles, OFF (play, -skyfillsettle 0) vs ON (settle1); run merge270b
+rel5 / rel10 = % of DARK pixels (luma 6-64 of 255 four frames back) whose luma changed > 5 % / > 10 % over 4 frames (270's relative shade metric)
+
+pose        sun   cond  | mean|dL| off -> on   | %px>24         | d2            | rel5 %           | rel10 %          | dark %
+walk_near   16deg still | 0.515 -> 0.328 -36%  | 0.025 -> 0.017 | 0.86 -> 0.57 | 26.41 -> 13.40 -49%  | 12.55 ->  4.38 -65%  | 69.7
+walk_near   16deg clock | 0.644 -> 0.473 -27%  | 0.122 -> 0.062 | 1.06 -> 0.75 | 28.05 -> 15.92 -43%  | 14.11 ->  6.46 -54%  | 68.8
+walk_near   16deg walk  | 8.351 -> 7.978 -4%   | 7.599 -> 7.315 | 11.85 -> 11.33 | 87.06 -> 86.56 -1%   | 75.70 -> 74.92 -1%   | 65.0
+walk_near   noon  still | 0.347 -> 0.254 -27%  | 0.015 -> 0.014 | 0.60 -> 0.46 | 16.90 ->  9.87 -42%  |  6.60 ->  3.06 -54%  | 64.0
+walk_near   noon  clock | 0.597 -> 0.389 -35%  | 0.310 -> 0.059 | 1.00 -> 0.61 | 18.74 -> 12.09 -35%  |  8.50 ->  4.94 -42%  | 63.7
+walk_near   noon  walk  | 7.788 -> 7.602 -2%   | 6.959 -> 6.920 | 11.53 -> 11.29 | 86.91 -> 86.86 -0%   | 75.58 -> 75.51 -0%   | 66.4
+town        16deg still | 0.178 -> 0.169 -5%   | 0.012 -> 0.013 | 0.33 -> 0.32 |  4.20 ->  4.81 +15%  |  1.54 ->  1.88 +22%  | 1.6
+town        16deg clock | 0.187 -> 0.177 -5%   | 0.014 -> 0.014 | 0.35 -> 0.33 |  5.33 ->  4.26 -20%  |  2.17 ->  1.55 -29%  | 1.6
+town        16deg walk  | 4.219 -> 4.201 -0%   | 3.923 -> 3.903 | 6.39 -> 6.38 | 37.20 -> 37.19 -0%   | 18.19 -> 18.31 +1%   | 1.5
+town        noon  still | 0.170 -> 0.166 -2%   | 0.015 -> 0.015 | 0.32 -> 0.31 |  1.73 ->  1.68 -3%   |  0.52 ->  0.50 -4%   | 2.3
+town        noon  clock | 0.172 -> 0.165 -4%   | 0.017 -> 0.015 | 0.32 -> 0.31 |  3.10 ->  2.24 -28%  |  1.39 ->  0.52 -63%  | 2.3
+town        noon  walk  | 4.344 -> 4.341 -0%   | 4.262 -> 4.252 | 6.66 -> 6.64 | 29.85 -> 28.90 -3%   | 12.48 -> 12.43 -0%   | 2.2
+forest_eye  16deg still | 0.364 -> 0.314 -14%  | 0.036 -> 0.026 | 0.64 -> 0.56 | 10.13 ->  8.61 -15%  |  3.86 ->  3.36 -13%  | 40.2
+forest_eye  16deg clock | 0.404 -> 0.330 -18%  | 0.085 -> 0.040 | 0.71 -> 0.59 | 10.41 ->  8.81 -15%  |  4.01 ->  3.43 -14%  | 40.2
+forest_eye  16deg walk  | 8.302 -> 8.219 -1%   | 9.038 -> 8.996 | 11.77 -> 11.69 | 86.59 -> 86.11 -1%   | 76.06 -> 75.52 -1%   | 39.2
+forest_eye  noon  still | 0.296 -> 0.279 -6%   | 0.015 -> 0.014 | 0.53 -> 0.50 |  6.66 ->  6.22 -7%   |  2.41 ->  2.27 -6%   | 36.7
+forest_eye  noon  clock | 0.312 -> 0.284 -9%   | 0.030 -> 0.015 | 0.56 -> 0.51 |  7.14 ->  6.42 -10%  |  2.69 ->  2.36 -12%  | 36.3
+forest_eye  noon  walk  | 7.879 -> 7.849 -0%   | 8.178 -> 8.154 | 11.34 -> 11.30 | 85.50 -> 85.46 -0%   | 74.22 -> 74.20 -0%   | 35.9
+
+sum over poses x suns, clock mean : off 2.316 on 1.818 (-22 %)
+sum over poses x suns, clock rel10: off 32.870 on 19.260 (-41 %)
+sum over poses x suns, clock rel5 : off 72.770 on 49.740 (-32 %)
+sum over poses x suns, still mean : off 1.870 on 1.510 (-19 %)
+sum over poses x suns, still rel10: off 27.480 on 15.450 (-44 %)
+sum over poses x suns, still rel5 : off 66.030 on 44.590 (-32 %)
+sum over poses x suns, walk  mean : off 40.883 on 40.190 (-2 %)
+sum over poses x suns, walk  rel10: off 332.230 on 330.890 (-0 %)
+sum over poses x suns, walk  rel5 : off 413.110 on 411.080 (-0 %)
+
+EDIT (dig 1 voxel 0.1 m above a shaded up face; frames until the face's 25 px box stays within tol of its final luma for 10 frames)
+  forest_eye 16deg play    : before 52.4 final 76.2 -> right after 10 frames = 0.82 s at 82 ms/frame
+  forest_eye 16deg settle0 : before 50.0 final 77.9 -> right after 12 frames = 1.07 s at 89 ms/frame
+  forest_eye 16deg settle1 : before 50.6 final 77.7 -> right after 1 frames = 0.09 s at 85 ms/frame
+  walk_near 16deg play    : before 34.6 final 39.9 -> right after 29 frames = 2.29 s at 79 ms/frame
+  walk_near 16deg settle0 : before 37.0 final 42.9 -> right after 26 frames = 2.55 s at 98 ms/frame
+  walk_near 16deg settle1 : before 36.1 final 40.3 -> right after 7 frames = 0.59 s at 84 ms/frame
+  walk_near noon play    : before 26.2 final 35.1 -> right after 12 frames = 1.00 s at 83 ms/frame
+  walk_near noon settle0 : before 24.1 final 34.6 -> right after 19 frames = 1.61 s at 85 ms/frame
+  walk_near noon settle1 : before 26.0 final 33.0 -> right after 6 frames = 0.48 s at 80 ms/frame
+[stream] waited 45 s (min 5, cap 45): eye chunk resident True, shell bricks missing 7052, in flight 8, pending 0
+[stream] waited 50 s (min 15, cap 50): eye chunk resident True, shell bricks missing 1334, in flight 8, pending 0
+[stream] waited 60 s (min 20, cap 60): eye chunk resident True, shell bricks missing 6446, in flight 8, pending 0
+mem at the end: STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 496,818 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 2,781 (124.2 MB), in use 241,952, sealed 98,484 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2461.7 MB, peak 2895.3 MB of the 3,000 MB cap
+[stream] waited 45 s (min 5, cap 45): eye chunk resident True, shell bricks missing 6423, in flight 8, pending 0
+[stream] waited 60 s (min 20, cap 60): eye chunk resident True, shell bricks missing 6775, in flight 8, pending 0
+mem at the end: STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 494,270 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 1,779 (124.2 MB), in use 241,953, sealed 98,484 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2525.9 MB, peak 2614.1 MB of the 3,000 MB cap

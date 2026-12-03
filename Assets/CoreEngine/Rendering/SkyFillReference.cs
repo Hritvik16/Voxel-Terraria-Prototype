@@ -231,6 +231,63 @@ public static class SkyFillReference
     }
 
     // ---------------------------------------------------------------------
+    // TASK 270b: SKY FILL SETTLES (Raymarch.compute block of that name; `-skyfillsettle 1`)
+    // ---------------------------------------------------------------------
+
+    public const float SETTLE_W = 32f;   // SKY_SETTLE_W: a settled sky half's weight 1/32, on every other sample index
+
+    public const uint SETTLE_RESET_N = 4u;   // SKY_SETTLE_RESET_N: outer part of an edit box: the old value counts as 4 samples (the core: 1)
+
+    /// The sky half's fold (SkyFillFoldS): settled (count 15) -> 1/SETTLE_W, else Record.Fold. settle false = Fold.
+    public static void FoldSky(ref float v, ref uint c, float sample, bool settle)
+    {
+        if (settle && c >= 15u)
+        {
+            v += (sample - v) / SETTLE_W;
+            v = (uint)math.round(math.saturate(v) * 4095f) / 4095f;
+        }
+        else Record.Fold(ref v, ref c, sample);
+    }
+
+    /// SkySettleSkip: a settled sky half traces only when (sample index + key) is even.
+    public static bool SettleSkip(int mode, int3 n, uint key, uint frame, int half, uint cs, bool settle)
+    {
+        if (!settle || half != 0 || cs < 15u) return false;
+        uint idx = (mode == SKY_AND_BOUNCE && n.y == 0) ? (frame >> 1) : frame;
+        return ((idx + key) & 1u) != 0u;
+    }
+
+    /// One pixel's history on a fixed face, frame by frame, with settle on or off (the shader's loop, inline path):
+    /// returns the open value after each frame in `trace` (length frames). resetAt >= 0: at that frame an edit's
+    /// box covers the face (sky count -> min(count, resetN); 1 = the box's core) when `reset`. `beforeFrame(k)` lets a test change the scene
+    /// mid-run. Counts the sky rays traced in `rays`. key = the GPU's fillKey (ShadowOriginKey), the skip parity's.
+    public static void Trace(int mode, ChunkStore store, int3 hitVoxel, int3 n, int frames, float3 sunDir, float3 cameraPosM,
+                             float maxDistM, float ws, float wb, bool settle, float[] trace, out int rays,
+                             int resetAt = -1, bool reset = true, System.Action<int> beforeFrame = null, uint resetN = 1u)
+    {
+        var r = Record.Empty;
+        uint key = SkyVisReference.OriginKey(hitVoxel + n);
+        uint seed = Seed(hitVoxel, n);
+        r.key = key;
+        rays = 0;
+        for (int k = 0; k < frames; k++)
+        {
+            beforeFrame?.Invoke(k);
+            uint f = (uint)k;
+            if (settle && reset && k == resetAt) r.cs = math.min(r.cs, resetN);
+            int half = Half(mode, n, f);
+            if (!(mode == SKY && n.y < 0) && !SettleSkip(mode, n, key, f, half, r.cs, settle))
+            {
+                float3 d = Direction(mode, n, seed, f, half);
+                float smp = Sample(half, store, hitVoxel, n, d, sunDir, cameraPosM, maxDistM);
+                if (half == 0) { FoldSky(ref r.s, ref r.cs, smp, settle); rays++; }
+                else Record.Fold(ref r.b, ref r.cb, smp);
+            }
+            trace[k] = (mode == SKY && n.y < 0) ? 0f : Open(mode, n, r.s, r.cs, r.b, r.cb, ws, wb);
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // TASK 227: LOW-RES SKY FILL (Raymarch.compute block of that name, CSSkyFillTrace; `-skyfillres 2|4`)
     // ---------------------------------------------------------------------
 

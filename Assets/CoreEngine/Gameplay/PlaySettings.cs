@@ -102,6 +102,10 @@ public sealed class PlaySettings
     /// shadow rays, slightly harder near shadow edges, +15 MiB GPU. Applies live.
     /// A file saved before task 269 gets on.
     public bool sunCache = true;
+    /// Task 270b (owner 2026-11-28, 270's P1): sky fill SETTLES (RaymarchFeature.SkyFillSettleOn,
+    /// `-skyfillsettle 0|1`): a still face's shade light stops "breathing"; edits reset it. No memory,
+    /// fewer sky rays. Applies live. A file saved before task 270b gets on.
+    public bool skyFillSettle = true;
 
     /// Runtime only: -renderpreset / -taa / -checker without -upscaler or
     /// -renderrows asked for the old preset frame path, so no upscaler is applied.
@@ -161,6 +165,7 @@ public sealed class PlaySettings
         string tf = Last(args, "-torchflood");
         string sf = Last(args, "-skyfill");
         string sc = Last(args, "-suncache");
+        string ss = Last(args, "-skyfillsettle");
         if (u != null)
         {
             string v = u.ToLowerInvariant();
@@ -234,6 +239,11 @@ public sealed class PlaySettings
         {
             if (sc == "0" || sc == "1") { s.sunCache = sc == "1"; overridden?.Add("sunCache"); }
             else overridden?.Add($"-suncache: bad value '{sc}'");
+        }
+        if (ss != null)
+        {
+            if (ss == "0" || ss == "1") { s.skyFillSettle = ss == "1"; overridden?.Add("skyFillSettle"); }
+            else overridden?.Add($"-skyfillsettle: bad value '{ss}'");
         }
         // Task 52's rule, kept: asking for the preset path without naming an
         // upscaler keeps the preset path.

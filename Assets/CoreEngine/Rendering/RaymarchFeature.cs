@@ -653,6 +653,14 @@ public partial class RaymarchFeature : ScriptableRendererFeature
     public static int SkyFillRes = ValidSkyFillRes(ReadIntArg("-skyfillres", 4));
     public static int ValidSkyFillRes(int v) => v == 1 || v == 2 ? v : 4;
 
+    /// TASK 270b (look, owner 2026-11-28: 270's P1): SKY FILL SETTLES, `-skyfillsettle 0|1` (bare default 0 = task 193/227's
+    /// fold byte for byte; play: PlaySettings.skyFillSettle). On: a face's sky half S, once it has 16 samples, is traced on
+    /// every other sample index and folded at 1/32 (a 64-frame window; half the settled sky rays); the ground half B keeps
+    /// 1/16; an edit resets the S of faces within 4 x its size (0.4-3.2 m) once the mirror holds it (SkyFillSettle.cs). Raymarch.compute
+    /// block SKY FILL SETTLES. No memory, no new pass.
+    public static bool SkyFillSettleOn = ReadIntArg("-skyfillsettle", 0) == 1;
+    private static int _sfSettleFrame = -1;
+
     /// TASK 228 (performance, owner Q-AN 2026-11-16 "coarse far shadows"): COARSE FAR SUN SHADOWS, `-sunfar <metres>`
     /// (default 0 = off, every sun ray exact as before). > 0: a sun ray whose receiver is at least this far from the camera
     /// counts a DENSE brick as solid once it has climbed two bricks above its origin (Raymarch.compute _SunFarVoxels /
@@ -932,6 +940,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
             public TextureHandle bloomA, bloomB;         // task 226: quarter-res ping-pong
             public Vector4 bloomParams;
             public uint sfFrame;
+            public int sfSettle, sfSettleN;              // task 270b
             public GraphicsBuffer sfRead, sfWrite;
             public Matrix4x4 sfPrevVP;
             public int taa, taaHistValid, taaDirtyCount, taaChecker, taaCheckerParity;
@@ -1273,6 +1282,10 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     passData.sfRead = _sfA; passData.sfWrite = _sfB;
                     passData.sfValid = _sfValid ? 1 : 0;
                     passData.sfFrame = DebugFreezeTemporal ? _sfFrame : _sfFrame++;   // task 244
+                    VoxelEngine.Rendering.SkyFillSettle.Active = SkyFillSettleOn;   // task 270b
+                    if (Time.frameCount != _sfSettleFrame) { _sfSettleFrame = Time.frameCount; VoxelEngine.Rendering.SkyFillSettle.BeginFrame(Time.frameCount); }
+                    passData.sfSettle = SkyFillSettleOn ? 1 : 0;
+                    passData.sfSettleN = SkyFillSettleOn ? VoxelEngine.Rendering.SkyFillSettle.BoxCount : 0;
                     passData.sfPrevVP = _sfPrevVP;
                     var sfCam = cameraData.camera;
                     _sfPrevVP = sfCam.projectionMatrix * sfCam.worldToCameraMatrix;
@@ -1282,6 +1295,8 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                 else
                 {
                     passData.sfRead = _sfDummyR; passData.sfWrite = _sfDummyW;
+                    passData.sfSettle = passData.sfSettleN = 0;
+                    if (VoxelEngine.Rendering.SkyFillSettle.Active) { VoxelEngine.Rendering.SkyFillSettle.Active = false; VoxelEngine.Rendering.SkyFillSettle.Clear(); }   // task 270b
                     if (_sfA != null) { _sfA.Release(); _sfB.Release(); _sfA = _sfB = null; _sfMode = 0; }   // OFF holds no memory
                 }
 
@@ -2011,6 +2026,13 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.SetComputeIntParam(data.compute, "_UseSkyProbeAmbient", data.useSkyProbeAmbient);
                         cmd.SetComputeIntParam(data.compute, "_SkyProbeTilt", data.skyProbeTilt);
                         cmd.SetComputeIntParam(data.compute, "_SkyFill", data.skyFill);              // task 193
+                        cmd.SetComputeIntParam(data.compute, "_SkyFillSettle", data.sfSettle);       // task 270b
+                        cmd.SetComputeIntParam(data.compute, "_SkySettleBoxN", data.sfSettleN);
+                        if (data.sfSettleN > 0)
+                        {
+                            cmd.SetComputeVectorArrayParam(data.compute, "_SkySettleBoxLo", VoxelEngine.Rendering.SkyFillSettle.BoxLo);
+                            cmd.SetComputeVectorArrayParam(data.compute, "_SkySettleBoxHi", VoxelEngine.Rendering.SkyFillSettle.BoxHi);
+                        }
                         cmd.SetComputeIntParam(data.compute, "_LookFix", data.lookFix);              // task 225
                         cmd.SetComputeIntParam(data.compute, "_LotlLook", data.lotlLook);            // task 226
                         cmd.SetComputeVectorParam(data.compute, "_LotlParams", data.lotlParams);
