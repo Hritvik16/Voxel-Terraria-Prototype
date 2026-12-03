@@ -475,13 +475,21 @@ public class EditService : IEditService
     private bool WriteOne(int3 v, byte material)
     {
         if (!_residency.IsResident(CoordMath.VoxelToChunk(v))) { EditsRejectedNotResident++; return false; }
-        if (_world.GetVoxel(v) == material) { EditsNoOp++; return false; }
+        byte previous = _world.GetVoxel(v);
+        if (previous == material) { EditsNoOp++; return false; }
 
         _writer.SetVoxel(v, material);
         _dirty?.MarkDirty(CoordMath.VoxelToChunk(v));
         VoxelEngine.Rendering.SunCache.NotifyEditedVoxel(v);   // task 256
         VoxelEngine.Rendering.SkyFillSettle.NotifyEditedVoxel(v);   // task 270b
         VoxelsWritten++;
+
+        // Task 270b1 (from agy/improvements): the same two lighting steps as
+        // TrySetVoxel. Without them a torch in a prefab (the survival place path)
+        // never lit and a mined torch left its light behind.
+        NotifyLightingEdited(v, previous, material);
+        if ((previous == 0) != (material == 0))   // task 165: only an air <-> solid change can move light
+            VoxelEngine.Rendering.TorchFloodPool.NotifyVoxelChanged(v);   // task 158 (no-op while OFF)
         return true;
     }
 

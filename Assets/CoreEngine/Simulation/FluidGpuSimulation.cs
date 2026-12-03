@@ -145,14 +145,14 @@ namespace VoxelEngine.Simulation
         /// §10.4's per-subsystem diagnostic dump. See FluidCA.compute for the
         /// slot meanings; they are duplicated in DebugCounterNames so a dump is
         /// readable without opening the shader.
-        public const int DebugSlots = 18;
+        public const int DebugSlots = 19;
         public static readonly string[] DebugCounterNames =
         {
             "promote.seen", "promote.ALLOCATED", "promote.rej_owned", "promote.rej_notmobile",
             "intent.awake", "intent.CLAIMS", "commit.claims_seen", "commit.APPLIED",
             "intent.orphan_freed", "intent.no_destination", "commit.rej_home", "commit.rej_dst_not_air",
             "PROBE.promote_ran(ABCD)", "PROBE.saw_wakecount", "PROBE.saw_regioncells", "PROBE.saw_tick",
-            "promote.rej_radius", "PROBE.saw_material_at_wake0",
+            "promote.rej_radius", "PROBE.saw_material_at_wake0", "promote.rej_poolfull",
         };
         public GraphicsBuffer DebugCountersBuffer => _debugCounters;
 

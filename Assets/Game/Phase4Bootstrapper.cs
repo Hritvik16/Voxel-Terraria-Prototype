@@ -743,10 +743,13 @@ public class Phase4Bootstrapper : MonoBehaviour
         _far?.Dispose();
         _far = null;
         if (IsTg2World) { RaymarchFeature.ContentFloorVoxelY = 0; RaymarchFeature.ContentCeilingVoxelY = 128; }
-        Streamer?.Dispose();
-        Clipmap?.Dispose();
+        // Task 270b1 (from agy/improvements): Shells BEFORE Streamer. The ShellGen
+        // workers read the Streamer's TerrainGen source (world map, tree library),
+        // which Streamer.Dispose frees; Shells.Dispose joins them first.
         if (ShellStreamer.Active == Shells) ShellStreamer.Active = null;
         Shells?.Dispose(); Shells = null;
+        Streamer?.Dispose();
+        Clipmap?.Dispose();
         Cascades?.Dispose();
         _pool?.Dispose();
         Clipmap = null; Cascades = null; Store = null; Pool = null; Meta = null; SmallMirror = false;

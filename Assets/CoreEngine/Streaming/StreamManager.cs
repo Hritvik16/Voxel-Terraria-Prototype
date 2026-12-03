@@ -1084,7 +1084,10 @@ namespace VoxelEngine.Streaming
                     GenerateOnWorker(item.coord, item.generation, item.scratch, pass);
                     if (item.mates != null)
                         for (int i = 0; i < item.mates.Length; i++)
+                        {
+                            if (_cancel.IsCancellationRequested) break;   // task 270b1: Dispose joins us; a batch must not finish first
                             GenerateOnWorker(item.mates[i], item.mateGenerations[i], TakeScratchOnWorker(), pass);
+                        }
                     Interlocked.Decrement(ref _itemsInFlight);
                 }
             }
@@ -2203,18 +2206,43 @@ namespace VoxelEngine.Streaming
             else ChunkGeneratorFull.GenerateChunkFull(in _samplerState, _meta, coord, chunk, allocator, pool, null);
         }
 
+        private bool _disposed;
+
+        /// Task 270b1 (from agy/improvements): stop and join EVERY worker first, then
+        /// free. The old order freed the TerrainGen source and the sampler tables,
+        /// then waited at most 100 ms per worker: a worker mid-chunk read freed
+        /// native memory while the player quit.
+        ///
+        /// WHY THE JOIN IS UNBOUNDED AND CANNOT HANG: a worker waits in two places
+        /// only, and both honour _cancel (GetConsumingEnumerable, TakeScratchOnWorker's
+        /// 1 ms poll). Otherwise it is generating ONE chunk, which takes no lock the
+        /// main thread holds, posts nothing to the main thread and schedules no Unity
+        /// job (the jobs are .Run()). A column batch stops before its next layer. So
+        /// the wait is at most the chunk in hand.
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
             if (VerticalStreaming) ContentTopChunkY = MAX_GENERATED_CHUNK_Y;
+            _cancel.Cancel();
+            _jobs?.CompleteAdding();
+            if (_workerThreads != null)
+                foreach (var t in _workerThreads) t?.Join();
+
+            // Every scratch is in exactly one place now: a job never taken, a
+            // completion never drained, or the free bag.
+            if (_jobs != null)
+            {
+                while (_jobs.TryTake(out WorkItem item)) item.scratch?.pool?.Dispose();
+                _jobs.Dispose();
+            }
+            while (_completions.TryDequeue(out var c)) c.scratch?.pool?.Dispose();
+            while (_scratchPool.TryTake(out var s)) s.pool?.Dispose();
+
             _farQuery?.Dispose();
             SavedSummaries?.Dispose();
             _tgSource?.Dispose();
             _samplerState.Dispose();   // owns NativeArrays since the Burst port
-            _cancel.Cancel();
-            _jobs?.CompleteAdding();
-            if (_workerThreads != null)
-                foreach (var t in _workerThreads) t?.Join(100);
-            while (_scratchPool.TryTake(out var s)) s.pool?.Dispose();
             _cancel.Dispose();
         }
     }

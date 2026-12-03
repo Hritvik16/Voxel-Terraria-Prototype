@@ -2527,3 +2527,9 @@ its chunk, resets S for 2 frames inside its box grown by 4 x its size (0.4-3.2 m
 (they bypass EditService, same as SunCache; S follows them in ~64 frames, B in ~16). 0 bytes of GPU memory, no new pass. Tests: `SkyFillSettleTests` (contract, still face under a lattice, dig reset, boxes).
 `-shimmerdemo` arms `settle1` / `settle0`, cond `edit` (dig 1 voxel over a shaded up face, frames until right), and `rel5` / `rel10` / `dark` on every SHIMMER line (% of dark pixels changing > 5 / 10 % over 4 frames).
 Sheets + viewer: `python3 -I tools/shimmer270b.py <run dir> Screenshots/270b`. Numbers: `Screenshots/270b/shimmer270b.txt`, `mem_and_repeat.txt`. Result: HANDOFF 270b.
+
+**Task 270b1 (bug fixes taken from `agy/improvements`, owner 2026-12-03): shutdown order, batch edits light, FluidCA bounds.** (1) `StreamManager.Dispose` cancels, joins every worker (no timeout; a column batch
+stops before its next layer), frees every scratch pool (queued / in flight / free), then the TerrainGen source and sampler tables; idempotent. `LODCascadeManager.Dispose` joins without a timeout. `Phase4Bootstrapper.OnDestroy`
+disposes Shells BEFORE Streamer. (2) `EditService.WriteOne` (SetBox, SetSphere, PlacePrefab, SetCubes, MineSphere*, WriteVoxelDeferred) tells the lights + `TorchFloodPool` what TrySetVoxel tells them. (3) `FluidCA.compute`: `DebugSlots` 18 -> 19 (DBG(18) wrote past the buffer), and `WithinActiveRadius` / `BeyondSleepRadius` reject per axis first (integer, exact; the int32 squares wrapped past ~2.68 km).
+Tests: `ShutdownOrderTests` (3), `EditServiceTests` BatchEdits_* / MiningATorch_* (8), `FluidActiveRegionTests` (2: radius parity, every DBG index fits). Demo: `EXTRA="-editlightdemo" ./run-play.sh` (falling water, a survival torch
+lit / mined / TrySetVoxel reference, then a normal quit with loads in flight; `persistentDataPath/EditLightDemo/`).

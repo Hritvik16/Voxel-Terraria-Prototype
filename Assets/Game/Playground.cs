@@ -568,6 +568,8 @@ public partial class Playground : MonoBehaviour
         else if (Phase4Bootstrapper.IsTg2World && IsPlaySettingsRun() && HasArg("-playtest")) StartCoroutine(PlaytestStart());
         // -survivaldemo (task 64): the step-1 screenshots, through the real dig/place paths, then quit.
         if (!IsCaptureRun() && HasArg("-survivaldemo")) StartCoroutine(SurvivalDemo());
+        // -editlightdemo (task 270b1): falling water, a survival torch lit then mined, a normal quit under load.
+        if (!IsCaptureRun() && HasArg("-editlightdemo")) StartCoroutine(EditLightDemo());
         // -strokedemo (task 93a1): BLD1's drag-line screenshots, then quit.
         if (!IsCaptureRun() && HasArg("-strokedemo")) StartCoroutine(StrokeDemo());
         // -pulldemo (task 93b1): BLD2's face-pull screenshots, then quit.
@@ -591,7 +593,7 @@ public partial class Playground : MonoBehaviour
                          !(HasArg("-survivaldemo") || HasArg("-strokedemo") || HasArg("-pulldemo") || HasArg("-movedemo") ||
                            HasArg("-oredemo") || HasArg("-riverdemo") || HasArg("-liquiddemo") || HasArg("-farop") || HasArg("-farwall") ||
                            HasArg("-reactiondemo") || HasArg("-climbdemo") || HasArg("-walldemo") || HasArg("-shellsdemo") ||
-                           HasArg("-tooldemo"));
+                           HasArg("-tooldemo") || HasArg("-editlightdemo"));
         // -oredemo (task 66): ore screenshots (a tunnel wall, the hotbar, the dev map's close slice), then quit.
         if (!IsCaptureRun() && HasArg("-oredemo")) StartCoroutine(OreDemo());
         // -tooldemo (task 105): step 10's pick shots (iron vein: copper refused, gold digs it), then quit.

@@ -9,6 +9,7 @@
 
 using NUnit.Framework;
 using Unity.Mathematics;
+using VoxelEngine.Simulation;
 
 public class FluidActiveRegionTests
 {
@@ -257,5 +258,75 @@ public class FluidActiveRegionTests
 
         Assert.Greater(flips, 100,
             "the re-centre threshold does not subsume hysteresis -- both are needed");
+    }
+
+    // =====================================================================
+    // Task 270b1: the shader's squared distance must not overflow int32
+    // (found by agy/improvements). FluidCA.compute's two tests, transcribed in
+    // the shader's own arithmetic (int, unchecked = HLSL wraps).
+    // =====================================================================
+
+    private static bool ShaderOutsideRadius(int3 v, int3 player, int r)
+    {
+        int3 d = v - player;
+        if (math.any(math.abs(d) > r)) return true;
+        unchecked { return d.x * d.x + d.y * d.y + d.z * d.z > r * r; }
+    }
+
+    private static bool OldShaderOutsideRadius(int3 v, int3 player, int r)
+    {
+        int3 d = v - player;
+        unchecked { return d.x * d.x + d.y * d.y + d.z * d.z > r * r; }
+    }
+
+    [Test]
+    public void ShaderRadiusTests_DoNotOverflowFarFromThePlayer_AndMatchTheCpuExactly()
+    {
+        int wake = EngineConfig.FLUID_ACTIVE_RADIUS_VOXELS, sleep = FluidActiveRegion.SleepRadiusFor(wake);
+        Assert.LessOrEqual(3L * sleep * sleep, int.MaxValue, "the early-out no longer keeps the sum inside int32");
+        int3 centre = new int3(50000, 64, -50000);
+
+        // The bug: at this offset the three squares wrap negative, so far-away fluid read as inside.
+        int3 wraps = new int3(26755, 26755, 26755);
+        Assert.IsFalse(OldShaderOutsideRadius(centre + wraps, centre, wake), "the old arithmetic no longer shows the bug");
+
+        var rng = new Unity.Mathematics.Random(270u);
+        int3[] far = { wraps, -wraps, new int3(46341, 0, 0), new int3(0, 0, -46341), new int3(65536, 0, 0),
+                       new int3(100000, 1000, -100000), new int3(-500000, 0, 500000) };
+        for (int i = 0; i < 20000; i++)
+        {
+            // Half far away, half within a few voxels of the two shells.
+            int3 off;
+            if (i < far.Length) off = far[i];
+            else if ((i & 1) == 0) off = rng.NextInt3(new int3(-200000), new int3(200000));
+            else off = (int3)math.round(rng.NextFloat3Direction() * ((i & 2) == 0 ? wake : sleep)) + rng.NextInt3(new int3(-2), new int3(3));
+            int3 v = centre + off;
+            Assert.AreEqual(FluidActiveRegion.WithinWakeRadius(v, centre, wake), !ShaderOutsideRadius(v, centre, wake), $"wake at {off}");
+            Assert.AreEqual(FluidActiveRegion.BeyondSleepRadius(v, centre, sleep), ShaderOutsideRadius(v, centre, sleep), $"sleep at {off}");
+        }
+    }
+
+    // =====================================================================
+    // Task 270b1: every debug counter the shader writes exists in the buffer
+    // (DBG(18) wrote past DebugSlots = 18 whenever the slot pool was full).
+    // Read from the shader text, so a new DBG(n) is covered without this test
+    // knowing about it.
+    // =====================================================================
+
+    [Test]
+    public void EveryDebugCounterTheShaderWrites_FitsTheBuffer_AndHasAName()
+    {
+        string src = System.IO.File.ReadAllText(
+            System.IO.Path.Combine(UnityEngine.Application.dataPath, "CoreEngine/Simulation/FluidCA.compute"));
+        int max = -1, hits = 0;
+        foreach (System.Text.RegularExpressions.Match m in
+                 System.Text.RegularExpressions.Regex.Matches(src, @"\bDBG\((\d+)\)|\bDebugCounters\[(\d+)\]"))
+        {
+            hits++;
+            max = math.max(max, int.Parse(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value));
+        }
+        Assert.Greater(hits, 10, "the pattern no longer finds the shader's counters");
+        Assert.Less(max, FluidGpuSimulation.DebugSlots, "the shader writes past the end of DebugCounters");
+        Assert.AreEqual(FluidGpuSimulation.DebugSlots, FluidGpuSimulation.DebugCounterNames.Length, "one name per slot (DebugDump indexes both)");
     }
 }

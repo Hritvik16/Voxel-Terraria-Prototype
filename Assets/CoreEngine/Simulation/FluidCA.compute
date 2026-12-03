@@ -206,6 +206,9 @@ RWStructuredBuffer<int>       WakeRequests;   // cells the CPU asked to wake (§
 //   [6] claims CSCommit saw                  [7] commits CSCommit applied
 //   [8] intent: orphan-freed                 [9] intent: no legal destination
 //  [10] commit reject: home mismatch        [11] commit reject: dst not air
+//  [12..15, 17] CSPromote probes            [16] promote rejected: radius
+//  [18] promote rejected: slot pool full
+// FluidGpuSimulation.DebugSlots is the buffer length (an EditMode test checks every index here against it).
 RWStructuredBuffer<uint>      DebugCounters;
 #define DBG(i) InterlockedAdd(DebugCounters[i], 1u)
 
@@ -476,7 +479,10 @@ void SetHome(inout FluidSlot s, int regionCellIndex)
 
 bool WithinActiveRadius(int3 v)
 {
+    // Per-axis first (task 270b1): the squares wrap int32 from ~2.68 km per axis, which read as "inside".
+    // Past this line every |d| <= r, so the sum is at most 3 r^2 (exact while r <= 26,754). Integer, no float.
     int3 d = v - _PlayerVoxel.xyz;
+    if (any(abs(d) > _ActiveRadiusVoxels)) return false;
     return (d.x * d.x + d.y * d.y + d.z * d.z) <= (_ActiveRadiusVoxels * _ActiveRadiusVoxels);
 }
 
@@ -485,6 +491,7 @@ bool WithinActiveRadius(int3 v)
 bool BeyondSleepRadius(int3 v)
 {
     int3 d = v - _PlayerVoxel.xyz;
+    if (any(abs(d) > _SleepRadiusVoxels)) return true;   // task 270b1: see WithinActiveRadius
     return (d.x * d.x + d.y * d.y + d.z * d.z) > (_SleepRadiusVoxels * _SleepRadiusVoxels);
 }
 
