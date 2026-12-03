@@ -17,11 +17,11 @@
 ## What changed
 - `Raymarch.compute` (block SKY FILL SETTLES: fold 1/32 and skip every other ray when settled; edit reset), `RaymarchFeature.cs`, `SkyFillSettle.cs` (new), `SkyFillReference.cs` (CPU twin),
   hooks in `EditService.cs` / `TerrainClipmap.cs`, `PlaySettings.cs` + test, `SettingsMenu.cs`, `play-flags.sh`, `Playground.ShimmerDemo.cs` (arms, `edit` cond, rel5/rel10),
-  `SkyFillSettleTests.cs` (new), `tools/shimmer270b.py`, TASKS.md. Reviewed as someone else's work (the task's earlier runs); I changed no code in this session.
+  `SkyFillSettleTests.cs` (new), `tools/shimmer270b.py`, TASKS.md. Reviewed as someone else's work (the task's earlier runs); I changed no code in this session. Commit 934be49.
 - **The stash was NOT applied**: the tree already held a newer version (Dec 3 morning: radius rework). Stash `b6ca3595...` is kept; `Logs/overnight/270b/wip_20261203_1411.patch` too.
   `Playground.unity` put back to HEAD; the Phase 7 rig's scene churn too. Other dirty files (Logs/TerrainGen, queue moves) are not mine and not committed.
 ## Evidence
-- Fast suite `PASS 1152 FAIL 0 SKIP 24` (`Logs/overnight/270b/fast.out`); 4 new tests in the fast suite. `./run-phase7-rig.sh` green, PASS 37 FAIL 0 (`Logs/overnight/270b/phase7.out`; it runs
+- Fast suite `PASS 1152 FAIL 0 SKIP 24` (`Logs/overnight/270b/fast.out`); 4 new tests in SkyFillSettleTests. `./run-phase7-rig.sh` green, PASS 37 FAIL 0 (`Logs/overnight/270b/phase7.out`; it runs
   with sky fill off-path flags as before, so it proves the OFF path and that the shader builds; the ON path is proven by the tests and the captures).
 - Full matrix launch 2 (`ShimmerDemo/2026-12-03_103448`, before the reset rework; still/clock/walk unaffected by resets), final code still+edit `_113938`, memory + repeat `_142828` / `_143801`
   under `~/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/`. Logs: `Logs/overnight/270b/`.
