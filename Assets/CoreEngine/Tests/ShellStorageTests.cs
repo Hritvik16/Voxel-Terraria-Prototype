@@ -210,6 +210,98 @@ public class ShellStorageTests
         }
     }
 
+    [Test]
+    public void Store_PreClassifiedFastPath_ZeroMainThreadClassify_MatchesFallbackByteExact()
+    {
+        bool prevPackDisabled = ShellBrickPack.Disabled;
+        ShellBrickPack.Disabled = false;
+        ShellStore.ShadowUploads = true;
+        var ring = new int3(4, 2, 4);
+        var stFast = new ShellStore(3, ring, poolCap: 128, pageCap: 4);
+        var stFallback = new ShellStore(3, ring, poolCap: 128, pageCap: 4);
+        var a = Craft(3, new int3(1, 0, 1), 35, 0);
+        // Make half of the dense bricks 2-valued (compact) to cover both full and compact paths.
+        for (int bi = 0; bi < 15; bi++)
+        {
+            int bx = bi & 15, by = (bi >> 4) & 15, bz = bi >> 8;
+            for (int vz = 0; vz < 8; vz++) for (int vy = 0; vy < 8; vy++) for (int vx = 0; vx < 8; vx++)
+                a.Mats[TerrainGenChunkSource.Index((bx << 3) + vx, (by << 3) + vy, (bz << 3) + vz)] = ((vx + vy + vz) & 1) == 0 ? Materials.Stone : Materials.Air;
+        }
+        var uni = Craft(3, new int3(0, 0, 0), 0, Materials.Stone);
+        using var pre = new ShellBrickPack.PreClassified();
+        try
+        {
+            ShellStore.PreClassify(a, 3, pre);
+            Assert.IsTrue(pre.Valid);
+            Assert.AreEqual(15, pre.CompactBricks);
+            Assert.AreEqual(20, pre.FullBricks);
+            Assert.AreEqual(ShellStore.ChunkSolidTopY(a, 3), pre.SolidTopY);
+
+            int bFast = 64 << 20, bFall = 64 << 20;
+            Assert.AreEqual(ShellStore.StoreResult.Stored, stFast.Store(a, ref bFast, pre: pre));
+            Assert.AreEqual(ShellStore.StoreResult.Stored, stFallback.Store(a, ref bFall));
+            Assert.AreEqual(0L, stFast.MainThreadClassifyCount, "pre-classified path runs 0 main-thread ClassifyJobs");
+            Assert.AreEqual(1L, stFallback.MainThreadClassifyCount, "fallback path runs 1 main-thread ClassifyJob");
+            Assert.AreEqual(stFallback.BricksUsed, stFast.BricksUsed);
+            Assert.IsTrue(stFast.FlushDirectory(ref bFast));
+            Assert.IsTrue(stFallback.FlushDirectory(ref bFall));
+            Assert.AreEqual(0, ShellValidator.CompareShadow(stFast, a, out string ex), ex);
+            Assert.AreEqual(0, ShellValidator.CompareShadow(stFallback, a, out ex), ex);
+
+            ShellStore.PreClassify(uni, 3, pre);
+            Assert.IsTrue(pre.Uniform);
+            Assert.AreEqual(ShellStore.StoreResult.Stored, stFast.Store(uni, ref bFast, pre: pre));
+            Assert.AreEqual(0L, stFast.MainThreadClassifyCount);
+            Assert.IsTrue(stFast.FlushDirectory(ref bFast));
+            Assert.AreEqual(0, ShellValidator.CompareShadow(stFast, uni, out ex), ex);
+        }
+        finally
+        {
+            ShellBrickPack.Disabled = prevPackDisabled;
+            ShellStore.ShadowUploads = false;
+            a.Dispose(); uni.Dispose(); stFast.Dispose(); stFallback.Dispose();
+        }
+    }
+
+    [Test]
+    public void SharedBuffers_SharesSingleBodyStaging_GuardedWhileInFlight()
+    {
+        ShellStore.ShadowUploads = true;
+        var ring = new int3(4, 2, 4);
+        int slots = ring.x * ring.y * ring.z;
+        int cols = ring.x * ring.z;
+        using var shared = new ShellStore.SharedBuffers(slots * 2, 8, 200, cols * 2);
+        var st1 = new ShellStore(2, ring, 100, 4, shared, 0, 0, 0, 0);
+        var st2 = new ShellStore(3, ring, 100, 4, shared, slots, 4, 100, cols);
+        var a = Craft(2, new int3(1, 0, 1), 10, 0);
+        var b = Craft(3, new int3(2, 0, 1), 10, 0);
+        try
+        {
+            Assert.IsFalse(st1.OwnsBodyStaging, "st1 borrows SharedBuffers.BodyStaging");
+            Assert.IsFalse(st2.OwnsBodyStaging, "st2 borrows SharedBuffers.BodyStaging");
+
+            // While st1 has bodies in flight in shared BodyStaging, st2 must return Busy rather than clobbering it.
+            int small = 512 * 3;
+            Assert.AreEqual(ShellStore.StoreResult.InProgress, st1.Store(a, ref small));
+            int otherBudget = 64 << 20;
+            Assert.AreEqual(ShellStore.StoreResult.Busy, st2.Store(b, ref otherBudget), "shared BodyStaging guarded while in flight");
+
+            int big = 64 << 20;
+            Assert.IsTrue(st1.Continue(ref big));
+            Assert.AreEqual(ShellStore.StoreResult.Stored, st2.Store(b, ref otherBudget), "st2 proceeds once st1 finished body staging");
+            Assert.IsTrue(st1.FlushDirectory(ref big));
+            Assert.IsTrue(st2.FlushDirectory(ref otherBudget));
+            Assert.AreEqual(0, ShellValidator.CompareShadow(st1, a, out string ex), ex);
+            Assert.AreEqual(0, ShellValidator.CompareShadow(st2, b, out ex), ex);
+
+        }
+        finally
+        {
+            ShellStore.ShadowUploads = false;
+            a.Dispose(); b.Dispose(); st1.Dispose(); st2.Dispose();
+        }
+    }
+
     // ------------------------------------------------------------------ streamer
     /// Phase4Bootstrapper.Tg2Spawn's spiral (the test assembly cannot see Game):
     /// the first dry column >= 20 m above the sea, eye 2 m above its ground.

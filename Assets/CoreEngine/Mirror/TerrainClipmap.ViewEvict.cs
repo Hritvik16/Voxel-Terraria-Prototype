@@ -178,9 +178,10 @@ public partial class TerrainClipmap
         MarkHeightDirty(c);
         _slotHeld[s] = false;
         int3 regionMax = baseBrick + new int3(15, 15, 15);
-        AirMip.RebuildRegion(_clipmapLocal, _mips, baseBrick, regionMax);
-        AirMip.PackRegion(_packed, _mips, baseBrick, regionMax);
+        UpdateAirMipRegion(baseBrick, regionMax);
         if (RecordUploadedChunks && UploadedChunks.Count < UploadedChunksCap) UploadedChunks.Add(c);
+        VoxelEngine.Rendering.SunCache.NotifyChunkUploaded(c);   // task 270b4: its GPU copy became air, like an upload
+        VoxelEngine.Rendering.SkyFillSettle.NotifyChunkUploaded(c);   // same for task 270b's settle cache
 
         _gpuRefused.Add(c);
         _gpuRefusedNeed[c] = need;

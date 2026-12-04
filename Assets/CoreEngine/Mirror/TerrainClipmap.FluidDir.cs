@@ -254,6 +254,9 @@ public partial class TerrainClipmap
 
     private void DisposeFluidDir()
     {
+        UploadShadow.Forget(FluidDirIndexBuffer);
+        UploadShadow.Forget(FluidDirCoordBuffer);
+        UploadShadow.Forget(FluidDirHandleBuffer);
         FluidDirIndexBuffer?.Release(); FluidDirIndexBuffer = null;
         FluidDirCoordBuffer?.Release(); FluidDirCoordBuffer = null;
         FluidDirHandleBuffer?.Release(); FluidDirHandleBuffer = null;

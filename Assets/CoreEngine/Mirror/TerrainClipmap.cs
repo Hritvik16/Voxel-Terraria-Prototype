@@ -141,13 +141,51 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
     public const int NUM_AIR_MIP_LEVELS = 4;
     private AirMipData _mips;
     private GraphicsBuffer[] _airMipBuffers;
+    // Task 270b4 (from agy/improvements): the legacy four-buffer pyramid (CPU _mips.Levels + four
+    // GPU buffers, L1 alone = 1/8 of the L0 cell count x 4 B) is built only once UseLegacyAirMipUpload
+    // asks for it. Off (the certified default) _mips carries only LevelDims (RaymarchFeature reads
+    // DimsOfLevel) and AirMipBuffer() hands out one 4 B dummy so the shader's AirMip1..4 bindings stay
+    // valid. Those buffers were never refreshed with the flag off (see the header): the dummy reads air,
+    // as the never-updated all-air legacy buffers did.
+    private GraphicsBuffer _airMipDummy;
     public AirMipData Mips => _mips;
-    public GraphicsBuffer AirMipBuffer(int oneBasedLevel) => _airMipBuffers[oneBasedLevel - 1];
+    public GraphicsBuffer AirMipBuffer(int oneBasedLevel)
+    {
+        if (UseLegacyAirMipUpload)
+        {
+            EnsureLegacyAirMipBuffers();
+            return _airMipBuffers[oneBasedLevel - 1];
+        }
+        return _airMipBuffers != null ? _airMipBuffers[oneBasedLevel - 1] : _airMipDummy;
+    }
     public int AirMipLevelCount => _mips != null ? _mips.NumLevels : 0;
 
     private AirMip.PackedMips _packed;
+    // Task 270b4: the packed words whose value changed since the last upload, per level and overall
+    // (inclusive word ranges; min > max = clean). The upload sends only those slices; a recentre or a
+    // suppressed upload falls back to one full write (_packedFullUpload).
+    private int[] _packedDirtyMin;
+    private int[] _packedDirtyMax;
+    private int _packedDirtyMinWord = int.MaxValue;
+    private int _packedDirtyMaxWord = -1;
+    private bool _packedFullUpload;
+    private uint[] _shadowAirMipPacked;
     public GraphicsBuffer AirMipPackedBuffer { get; private set; }
     public AirMip.PackedMips Packed => _packed;
+    /// Bytes the last UploadDirty pass sent for the packed air mips (0 = none).
+    public int LastAirMipPackedUploadBytes { get; private set; }
+    /// Test hook (-nographics): mirror every AirMipPackedBuffer write into a CPU array.
+    public void EnableAirMipPackedShadow()
+    {
+        if (_packed == null) return;
+        _shadowAirMipPacked = new uint[_packed.Words.Length];
+        Array.Copy(_packed.Words, _shadowAirMipPacked, _packed.Words.Length);
+    }
+    public void ReadAirMipPackedForValidation(uint[] dst)
+    {
+        if (_shadowAirMipPacked != null) Array.Copy(_shadowAirMipPacked, dst, dst.Length);
+        else AirMipPackedBuffer.GetData(dst);
+    }
 
     public int3 WindowDimsBricks => _windowDimsBricks;
     public int3 WindowDimsChunks => _windowDimsChunks;
@@ -289,16 +327,18 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
         // slot the shader can address holds a value the CPU agrees with.
         ClipmapBuffer.SetData(_clipmapLocal);
 
-        _mips = AirMip.Build(_clipmapLocal, _windowDimsBricks, NUM_AIR_MIP_LEVELS);
-        _airMipBuffers = new GraphicsBuffer[_mips.NumLevels];
-        for (int k = 0; k < _mips.NumLevels; k++)
-        {
-            int count = _mips.Levels[k].Length;
-            _airMipBuffers[k] = new GraphicsBuffer(GraphicsBuffer.Target.Structured, count, 4);
-            UploadAirMipLevel(k);
-        }
-
-        RebuildAndUploadPacked();
+        // Task 270b4: _clipmapLocal is all-zero (uniform air) here, so the packed pyramid starts
+        // all-zero too: allocate it directly instead of building (and scanning) the unpacked levels.
+        _airMipDummy = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, 4);
+        _airMipDummy.SetData(new uint[1]);
+        _packed = AirMip.CreateEmptyPacked(_windowDimsBricks, NUM_AIR_MIP_LEVELS);
+        _packedDirtyMin = new int[_packed.NumLevels];
+        _packedDirtyMax = new int[_packed.NumLevels];
+        ResetPackedDirtyRange();
+        _mips = new AirMipData(_windowDimsBricks, _packed.LevelDims, new uint[_packed.NumLevels][]);
+        AirMipPackedBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _packed.Words.Length, 4);
+        AirMipPackedBuffer.SetData(_packed.Words);
+        if (UseLegacyAirMipUpload) EnsureLegacyAirMipBuffers();
         Active = this;
     }
 
@@ -306,7 +346,11 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
     {
         bool moved = !originChunks.Equals(_windowOrigin);
         _windowOrigin = originChunks;
-        if (moved && RecentreDirtiesStaleSlots) DirtyForeignSlots();
+        if (moved)
+        {
+            _packedFullUpload = true;   // task 270b4: a recentre sends the whole packed pyramid once (as every pass did before)
+            if (RecentreDirtiesStaleSlots) DirtyForeignSlots();
+        }
     }
 
     /// Slot owners (task 93e): every box position whose slot holds another chunk.
@@ -337,6 +381,7 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
     public void MarkDirty(int3 chunkCoord)
     {
         MarkDirtyCallsTotal++;
+        ForgetDenseCount(chunkCoord);   // task 270b4: its content may have changed
         if (!_dirtyChunks.Add(chunkCoord)) MarkDirtyCoalescedTotal++;
     }
 
@@ -458,6 +503,7 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
             }
         }
 
+        LastAirMipPackedUploadBytes = 0;
         if (_dirtyChunks.Count == 0 && stats.viewEvicted == 0) return stats;   // task 216: a retry's victims need their air mips sent
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -675,15 +721,25 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
             phaseStart = sw.Elapsed.TotalMilliseconds;
 
             int3 regionMax = baseBrickCoord + new int3(15, 15, 15);
-            AirMip.RebuildRegion(_clipmapLocal, _mips, baseBrickCoord, regionMax);
-
-            stats.mipRebuildMs += sw.Elapsed.TotalMilliseconds - phaseStart;
-            phaseStart = sw.Elapsed.TotalMilliseconds;
-            // Keep the packed mirror in lockstep with the pyramid, incrementally.
+            // Keep the packed mirror in lockstep with the clipmap, incrementally.
             // Was a full AirMip.Pack() once per frame: ~2.4M cells rescanned and
             // a fresh ~300 KB array allocated, every frame that uploaded
-            // anything. See AirMip.PackRegion.cs.
-            AirMip.PackRegion(_packed, _mips, baseBrickCoord, regionMax);
+            // anything. See AirMip.PackRegion.cs. Task 270b4: without the legacy
+            // pyramid the packed levels are reduced straight from L0 (the same
+            // AND-reduction, AirMipPackedTests prove the words equal), recording
+            // which words changed for the slice upload below.
+            if (UseLegacyAirMipUpload)
+            {
+                EnsureLegacyAirMipBuffers();
+                AirMip.RebuildRegion(_clipmapLocal, _mips, baseBrickCoord, regionMax);
+                stats.mipRebuildMs += sw.Elapsed.TotalMilliseconds - phaseStart;
+                phaseStart = sw.Elapsed.TotalMilliseconds;
+                AirMip.PackRegion(_packed, _mips, baseBrickCoord, regionMax,
+                    _packedDirtyMin, _packedDirtyMax, ref _packedDirtyMinWord, ref _packedDirtyMaxWord);
+            }
+            else
+                AirMip.RebuildPackedRegion(_clipmapLocal, _windowDimsBricks, _packed, baseBrickCoord, regionMax,
+                    _packedDirtyMin, _packedDirtyMax, ref _packedDirtyMinWord, ref _packedDirtyMaxWord);
 
             stats.packRegionMs += sw.Elapsed.TotalMilliseconds - phaseStart;
             phaseStart = sw.Elapsed.TotalMilliseconds;
@@ -713,20 +769,21 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
         if (stats.chunksUploaded > 0 || stats.viewEvicted > 0)
         {
             if (UseLegacyAirMipUpload)
-                for (int k = 0; k < _mips.NumLevels; k++) UploadAirMipLevel(k);
-
-            // Upload only. The words were already updated in place by
-            // PackRegion above; the whole packed pyramid is ~300 KB at the
-            // Phase 4 mirror size, so one SetData is cheaper than tracking which
-            // word ranges are dirty.
-            if (_packed != null && !SuppressGpuUploads)
             {
-                if (UploadShadow.Enabled) UploadShadow.Record(AirMipPackedBuffer, "airmip packed", _packed.Words, 0, 0, _packed.Words.Length);
-                if (UploadRing.On) UploadRing.Shared.Write(AirMipPackedBuffer, _packed.Words, 0, 0, _packed.Words.Length);   // task 168e
-                else AirMipPackedBuffer.SetData(_packed.Words);
-                stats.setDataCalls++;
-                bytes += _packed.Words.Length * 4;
+                EnsureLegacyAirMipBuffers();
+                for (int k = 0; k < _mips.NumLevels; k++) UploadAirMipLevel(k);
             }
+
+            // Upload only. The words were already updated in place above. This
+            // was one SetData of the whole packed pyramid (~300 KB at the Phase 4
+            // mirror size) on the argument that tracking dirty word ranges cost
+            // more; task 270b4 (from agy/improvements) tracks them for free inside
+            // the rebuild (a word is marked only when its value changed) and sends
+            // only those slices. The budget still reserves the full size
+            // (packedReserve above): a recentre sends it all.
+            int packedBytes = UploadAirMipPackedDirty(ref stats);
+            LastAirMipPackedUploadBytes = packedBytes;
+            bytes += packedBytes;
         }
 
         stats.packUploadMs = sw.Elapsed.TotalMilliseconds - phaseStart;
@@ -845,18 +902,91 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
     private static int ChebyshevXZ(int3 a, int3 b)
         => math.max(math.abs(a.x - b.x), math.abs(a.z - b.z));
 
-    /// Full rebuild + upload. Construction only -- the per-frame path uses
-    /// AirMip.PackRegion instead.
-    private void RebuildAndUploadPacked()
+    private void ResetPackedDirtyRange()
     {
-        _packed = AirMip.Pack(_mips);
+        _packedDirtyMinWord = int.MaxValue;
+        _packedDirtyMaxWord = -1;
+        if (_packedDirtyMin == null) return;
+        for (int k = 0; k < _packedDirtyMin.Length; k++) { _packedDirtyMin[k] = int.MaxValue; _packedDirtyMax[k] = -1; }
+    }
 
-        if (AirMipPackedBuffer == null || AirMipPackedBuffer.count != _packed.Words.Length)
+    /// Re-derives the air mips of one chunk-sized brick region (view eviction; the upload loop inlines it
+    /// for its per-phase timers).
+    private void UpdateAirMipRegion(int3 baseBrick, int3 regionMax)
+    {
+        if (UseLegacyAirMipUpload)
         {
-            AirMipPackedBuffer?.Release();
-            AirMipPackedBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _packed.Words.Length, 4);
+            EnsureLegacyAirMipBuffers();
+            AirMip.RebuildRegion(_clipmapLocal, _mips, baseBrick, regionMax);
+            AirMip.PackRegion(_packed, _mips, baseBrick, regionMax,
+                _packedDirtyMin, _packedDirtyMax, ref _packedDirtyMinWord, ref _packedDirtyMaxWord);
         }
-        AirMipPackedBuffer.SetData(_packed.Words);
+        else
+            AirMip.RebuildPackedRegion(_clipmapLocal, _windowDimsBricks, _packed, baseBrick, regionMax,
+                _packedDirtyMin, _packedDirtyMax, ref _packedDirtyMinWord, ref _packedDirtyMaxWord);
+    }
+
+    /// Task 270b4: sends the packed words changed since the last upload: the dirty range of each level,
+    /// neighbouring levels merged when the gap is <= 64 words (one call instead of two small ones). A
+    /// recentre, or a pass whose GPU writes were suppressed, sends the whole pyramid once instead.
+    private int UploadAirMipPackedDirty(ref UploadStats stats)
+    {
+        if (_packed == null) return 0;
+        if (SuppressGpuUploads) { _packedFullUpload = true; return 0; }   // the GPU missed these words
+        if (_packedFullUpload)
+        {
+            WriteAirMipPackedRange(0, _packed.Words.Length, ref stats);
+            _packedFullUpload = false;
+            ResetPackedDirtyRange();
+            return _packed.Words.Length * 4;
+        }
+        if (_packedDirtyMinWord > _packedDirtyMaxWord) return 0;
+
+        const int COALESCE_GAP = 64;
+        int uploadedWords = 0, runStart = -1, runEnd = -1;
+        for (int k = 0; k < _packed.NumLevels; k++)   // levels sit in ascending word order (WordOffsets)
+        {
+            int lo = _packedDirtyMin[k], hi = _packedDirtyMax[k];
+            if (lo > hi) continue;
+            if (runStart < 0) { runStart = lo; runEnd = hi; }
+            else if (lo - runEnd <= COALESCE_GAP) runEnd = hi;
+            else
+            {
+                WriteAirMipPackedRange(runStart, runEnd - runStart + 1, ref stats);
+                uploadedWords += runEnd - runStart + 1;
+                runStart = lo; runEnd = hi;
+            }
+        }
+        if (runStart >= 0)
+        {
+            WriteAirMipPackedRange(runStart, runEnd - runStart + 1, ref stats);
+            uploadedWords += runEnd - runStart + 1;
+        }
+        ResetPackedDirtyRange();
+        return uploadedWords * 4;
+    }
+
+    private void WriteAirMipPackedRange(int firstWord, int wordCount, ref UploadStats stats)
+    {
+        if (_shadowAirMipPacked != null) Array.Copy(_packed.Words, firstWord, _shadowAirMipPacked, firstWord, wordCount);
+        if (UploadShadow.Enabled) UploadShadow.Record(AirMipPackedBuffer, "airmip packed", _packed.Words, firstWord, firstWord, wordCount);
+        if (UploadRing.On) UploadRing.Shared.Write(AirMipPackedBuffer, _packed.Words, firstWord, firstWord, wordCount);   // task 168e
+        else AirMipPackedBuffer.SetData(_packed.Words, firstWord, firstWord, wordCount);
+        stats.setDataCalls++;
+    }
+
+    /// The legacy pyramid and its four buffers, built from the current L0 the first time
+    /// UseLegacyAirMipUpload needs them (task 270b4; before, always at construction).
+    private void EnsureLegacyAirMipBuffers()
+    {
+        if (_airMipBuffers != null) return;
+        _mips = AirMip.Build(_clipmapLocal, _windowDimsBricks, NUM_AIR_MIP_LEVELS);
+        _airMipBuffers = new GraphicsBuffer[_mips.NumLevels];
+        for (int k = 0; k < _mips.NumLevels; k++)
+        {
+            _airMipBuffers[k] = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _mips.Levels[k].Length, 4);
+            UploadAirMipLevel(k);
+        }
     }
 
     private void UploadAirMipLevel(int k)
@@ -891,11 +1021,19 @@ public partial class TerrainClipmap : IDisposable, IChunkDirtySink
     public void Dispose()
     {
         if (Active == this) Active = null;
+        // Task 270b4: staged ring copies into these buffers run before they go, and the upload
+        // shadow drops its records of them (a later buffer could reuse the handle).
+        UploadRing.FlushShared();
+        UploadShadow.Forget(ClipmapBuffer);
+        UploadShadow.Forget(BrickDataBuffer);
+        UploadShadow.Forget(AirMipPackedBuffer);
         ClipmapBuffer?.Release();
         BrickDataBuffer?.Release();
         DisposeFluidDir();
         AirMipPackedBuffer?.Release();
         AirMipPackedBuffer = null;
+        _airMipDummy?.Release();
+        _airMipDummy = null;
         if (_airMipBuffers != null)
         {
             for (int k = 0; k < _airMipBuffers.Length; k++) _airMipBuffers[k]?.Release();

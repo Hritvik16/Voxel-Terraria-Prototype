@@ -229,6 +229,43 @@ public class FoliageDensityTests
             StringAssert.Contains($"cmd.SetComputeBufferParam(data.compute, {k}, \"FoliageDens\", data.foliage);", feat, $"FoliageDens bound to {k}");
     }
 
+    [Test]
+    public void Flush_RecordsUploadShadow_AndClearsDirtyBlocks()
+    {
+        bool keepEnabled = FoliageDensity.Enabled;
+        bool keepShadow = UploadShadow.Enabled;
+        bool keepRing = UploadRing.Enabled;
+        long prevRecorded = UploadShadow.WordsRecorded;
+        FoliageDensity.Enabled = true;
+        UploadShadow.Enabled = true;
+        UploadRing.Enabled = false;
+        var src = new NativeArray<uint>(128, Allocator.TempJob);
+        try
+        {
+            FoliageDensity.Release();
+            FoliageDensity.RegisterTier0(64);
+            for (int u = 0; u < 128; u++) src[u] = 184u | (184u << 8) | (184u << 16) | (184u << 24);
+            FoliageDensity.WriteTier0(src, 0, 0, 128);
+            FoliageDensity.Flush();
+            Assert.IsNotNull(FoliageDensity.Buffer);
+            Assert.AreEqual(1L, FoliageDensity.UploadCalls);
+            Assert.Greater(UploadShadow.WordsRecorded, prevRecorded, "Flush must record writes to UploadShadow");
+
+            // Second Flush with no new writes is a no-op.
+            FoliageDensity.Flush();
+            Assert.AreEqual(1L, FoliageDensity.UploadCalls);
+        }
+        finally
+        {
+            src.Dispose();
+            FoliageDensity.Release();
+            Assert.IsNull(FoliageDensity.Buffer);
+            FoliageDensity.Enabled = keepEnabled;
+            UploadShadow.Enabled = keepShadow;
+            UploadRing.Enabled = keepRing;
+        }
+    }
+
     // ==================================================================
     // Calibration (report only): the transmittance floor from the generated forest, not from a pose.
     [Test, Category("Slow"), Timeout(3600000)]
