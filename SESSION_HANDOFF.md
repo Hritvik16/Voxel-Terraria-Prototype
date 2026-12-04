@@ -1,5 +1,11 @@
 # Session handoff -- 2026-12-03 ~20:50 (supervisor; queue resumed; Noita discussion with the owner continues in the NEW session)
 
+## Update 2026-12-04 ~01:05 (supervisor)
+- Owner asleep: "keep an eye on things and clean up whenever relevant so that you don't build up space on my laptop".
+- Cleaned: 866 old rig-capture items (> 7 days, uncited; script's A5 rule) in Application Support, free 12 -> 25 GB. List: `Logs/cleanup/DELETED_20261204.txt`.
+- `tools/cleanup-disk.sh` hangs > 10 min in its reference check (BSD `grep -oFh -f` on a 6.7 MB corpus); stopped it, used a Python check instead. Needs a fix (queue as small tool task).
+- Later: Noita `target/debug` dirs (both checkouts) once the whole-voxel worker is done; `Builds/*_BackUpThisFolder*` (4.5 GB) once older than 24 h. NOT without owner: `Screenshots/` full-res (5 GB).
+
 ## Update 2026-12-04 00:12 (supervisor voxel-sup-2050)
 - Owner after playing cubes: go ahead with (a) true whole-voxel liquid (wants data and visuals 1:1); (b) cube drawing also acceptable (it already exists, key K). Everything looked and played much better, EXCEPT fps dropped to 20 (cause not found). Owner had not realised cubes show more water than there is.
 - Sonnet subagent (inside voxel-sup-2050) does (a) on branch `whole-voxel`, worktree `~/Desktop/3D Noita Prototype - whole voxel`; hit the 5-hour limit, resumed 00:12.
