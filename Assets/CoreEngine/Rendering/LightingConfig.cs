@@ -529,6 +529,7 @@ public sealed class LightingConfig
     private static string _path;
     private static DateTime _lastWriteUtc;
     private static long _lastLength = -1;
+    private static ConfigPoll _poll;
 
     /// The config the renderer reads. Never null after startup.
     public static LightingConfig Active => _active ?? (_active = new LightingConfig());
@@ -573,10 +574,16 @@ public sealed class LightingConfig
         }
     }
 
-    /// Cheap per-frame check: reload only when the file's timestamp or length
-    /// actually moved. Polling beats FileSystemWatcher here for PlayerConfig's
-    /// stated reason -- the watcher is unreliable across editors and network
-    /// volumes on macOS, and two stat() calls a frame is nothing.
+    /// The per-frame check: ReloadIfChanged at most once per
+    /// ConfigPoll.IntervalS (a look at the file costs a stat and garbage).
+    public static bool PollForChange() => PollForChange(Time.realtimeSinceStartup);
+
+    public static bool PollForChange(float nowS) => _poll.Due(nowS) && ReloadIfChanged();
+
+    /// Reload now, only when the file's timestamp or length actually moved (a
+    /// writer such as LightingPresets calls this right after its write).
+    /// Polling beats FileSystemWatcher here for PlayerConfig's stated reason --
+    /// the watcher is unreliable across editors and network volumes on macOS.
     public static bool ReloadIfChanged()
     {
         if (string.IsNullOrEmpty(_path)) return false;

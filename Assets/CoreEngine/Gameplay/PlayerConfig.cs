@@ -470,6 +470,7 @@ public sealed class PlayerConfig
     private static string _path;
     private static DateTime _lastWriteUtc;
     private static long _lastLength = -1;
+    private static ConfigPoll _poll;
 
     /// The config every PlayerController reads. Never null after startup.
     public static PlayerConfig Active => _active ?? (_active = new PlayerConfig());
@@ -528,10 +529,15 @@ public sealed class PlayerConfig
         }
     }
 
-    /// Cheap per-frame check: reload only when the file's timestamp or length
-    /// actually moved. Polling beats FileSystemWatcher here -- the watcher is
-    /// notoriously unreliable across editors and network volumes on macOS, and
-    /// two stat() calls a frame is nothing next to a terrain probe.
+    /// The per-frame check: ReloadIfChanged at most once per
+    /// ConfigPoll.IntervalS (a look at the file costs a stat and garbage).
+    public static bool PollForChange() => PollForChange(Time.realtimeSinceStartup);
+
+    public static bool PollForChange(float nowS) => _poll.Due(nowS) && ReloadIfChanged();
+
+    /// Reload now, only when the file's timestamp or length actually moved.
+    /// Polling beats FileSystemWatcher here -- the watcher is notoriously
+    /// unreliable across editors and network volumes on macOS.
     /// Returns true if a reload happened.
     public static bool ReloadIfChanged()
     {

@@ -1485,35 +1485,23 @@ public partial class Playground : MonoBehaviour
         _status = "went to the fluid arena";
     }
 
-    /// Voxel DDA from the camera, stopping at the first solid cell.
+    /// The voxel under the crosshair: the first non-air cell (fluid counts) and
+    /// the cell in front of it (AimRay, on the shared voxel DDA).
     private void UpdateTarget()
     {
         _hasTarget = false;
         Camera cam = Camera.main;
         if (cam == null || _store == null) return;
 
-        float3 originM = new float3(cam.transform.position.x, cam.transform.position.y, cam.transform.position.z);
-        float3 dir = math.normalize(new float3(cam.transform.forward.x, cam.transform.forward.y, cam.transform.forward.z));
-
+        Vector3 p = cam.transform.position, f = cam.transform.forward;
         const float reachM = 12f;
-        const float stepM = 0.05f;
-        int3 prev = CoordMath.WorldToVoxel(originM);
-        for (float t = 0.15f; t < reachM; t += stepM)
-        {
-            int3 v = CoordMath.WorldToVoxel(originM + dir * t);
-            if (v.Equals(prev)) continue;
-            byte m = _store.GetVoxel(v);
-            if (m != Materials.Air)
-            {
-                _hasTarget = true;
-                _targetVoxel = v;
-                _targetAdjacent = prev;
-                _targetMaterial = m;
-                _targetDistM = t;
-                return;
-            }
-            prev = v;
-        }
+        if (!AimRay.FirstNonAir(_store, new float3(p.x, p.y, p.z), new float3(f.x, f.y, f.z), reachM,
+                                out int3 voxel, out int3 adjacent, out byte material, out float distM)) return;
+        _hasTarget = true;
+        _targetVoxel = voxel;
+        _targetAdjacent = adjacent;
+        _targetMaterial = material;
+        _targetDistM = distM;
     }
 
     // =====================================================================

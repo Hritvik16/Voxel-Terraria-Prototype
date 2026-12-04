@@ -101,7 +101,7 @@ public class EditService : IEditService
     public void AttachFluidSimulation(FluidGpuSimulation fluid, IWorldQuery world)
     {
         if (fluid != null && !_fluids.Contains(fluid)) _fluids.Add(fluid);
-        _world = world;
+        if (world != null || _writer == null) _world = world;   // never unwire AttachWorld's world
     }
 
     /// Detaches one simulation, or ALL of them when passed null.
@@ -109,7 +109,9 @@ public class EditService : IEditService
     {
         if (fluid == null) _fluids.Clear();
         else _fluids.Remove(fluid);
-        if (_fluids.Count == 0) _world = null;
+        // The world belongs to AttachWorld once that has run: clearing it here
+        // left every later edit throwing (Detach is not "unwire").
+        if (_fluids.Count == 0 && _writer == null) _world = null;
     }
 
     public bool HasFluidSimulation => _fluids.Count > 0;

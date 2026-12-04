@@ -66,10 +66,12 @@ public static class SurvivalBuild
     // =====================================================================
 
     /// The held pick's per-material tables (Tools.Cost / Tools.TooHard),
-    /// rebuilt only when the pick changes.
+    /// rebuilt only when the pick or the world stage changes (Tools resolves a
+    /// latent ore twin by LatentOres.Stage: host rock before its stage, ore after).
     public sealed class PickTables
     {
         public int Index { get; private set; } = -1;
+        private int _stage = int.MinValue;
         public readonly byte[] Cost = new byte[256];
         public readonly bool[] TooHard = new bool[256];
         public Tools.Pick Pick => Tools.Picks[Index];
@@ -79,8 +81,10 @@ public static class SurvivalBuild
         public void Set(int index)
         {
             index = Tools.ClampPick(index);
-            if (index == Index) return;
+            int stage = LatentOres.Stage;
+            if (index == Index && stage == _stage) return;
             Index = index;
+            _stage = stage;
             Tools.FillCosts(Tools.Picks[index].Tier, Cost);
             for (int m = 0; m < 256; m++) TooHard[m] = Cost[m] == 0;
         }

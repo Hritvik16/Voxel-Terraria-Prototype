@@ -464,4 +464,28 @@ public class EditServiceTests
             TorchFloodPool.Shutdown();
         }
     }
+
+    [Test]
+    public void DetachFluidSimulation_PreservesWorldEdits_WhileWorldIsAttached()
+    {
+        FakeStore s; FakeDirty d;
+        var e = Wired(out s, out d);
+
+        Assert.IsTrue(e.TrySetVoxel(new int3(1, 1, 1), Materials.Stone));
+
+        // Detaching fluids (all or null) must not clear _world while AttachWorld is active.
+        e.DetachFluidSimulation();
+        e.AttachFluidSimulation(null, s);
+        e.DetachFluidSimulation(null);
+        e.AttachFluidSimulation(null, null);   // a null world must not unwire it either
+
+        Assert.IsTrue(e.IsWired);
+        Assert.IsFalse(e.HasFluidSimulation);
+        Assert.IsTrue(e.TrySetVoxel(new int3(2, 2, 2), Materials.Stone),
+            "TrySetVoxel must keep working after DetachFluidSimulation");
+        Assert.AreEqual(2, e.SetBox(new int3(3, 3, 3), new int3(4, 3, 3), Materials.Sand),
+            "SetBox must keep working after DetachFluidSimulation");
+        Assert.AreEqual(1, e.MineSphereBudgeted(new int3(2, 2, 2), 0, 10),
+            "MineSphereBudgeted must keep working after DetachFluidSimulation");
+    }
 }
