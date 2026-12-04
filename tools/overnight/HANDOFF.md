@@ -1,46 +1,49 @@
-270b2 gemini gameplay fixes: DONE, commit 169cefd. 10 pieces kept, 8 dropped (list below). No owner decision needed.
+270b3 gemini fluid compaction: DONE, commit 6161214. Wave 2 taken with the same fluid behaviour (proved in lockstep), -162 MiB measured. No owner decision needed.
 
-## Kept: the bug, and the test that fails without it
-1. PickTables: built before the world loads its stage, same pick = stale costs (cobalt digs as shale after its stage). `PickTables_SamePickAfterAStageChange`.
-2. RayHook anchored on grass fringe that cannot hold a body (`-fringe 1` only). `Hook_PassesGrassAndSavannaFringe`.
-3. StepClimb swallowed Space on the frame the keys left the wall. `ClimbExit_ConsumesJumpOnlyWhenSpaceExitedClimb`.
-4. Ground probe: a body with a block in its side in mid-air counted as standing (air jump + dash given back). `GroundProbe_ABodyStuck...`; equal to the old probe on 8,019 random FREE bodies.
-   A body stuck in mid-air can therefore no longer ground-jump out; its air jump and dash remain.
-5. MoveAxis leading face: no wrong answer before, but 17 whole-body scans x axes in a fast frame. Reads of one 50 m/s fall frame 15,876 -> 1,372. Equality: 21,943 random free bodies (2,042 blocked), and 19,200 motor frames
-   bit-identical to full tests (151 step-ups, 5,533 frames STARTING INSIDE solid, missing chunks, 60 m/s shoves, 3 km from the origin). From an overlapping start the slab alone is wrong 19,709 times of 38,057: the motor then keeps full tests.
-6. Crosshair: the 5 cm march aimed past a voxel the ray cuts in 784 of 3,494 random hits and gave a diagonal "cell in front" in 609 more. Now `AimRay` on VoxelRayWalker. **Differs from Gemini:** fluid stays a target (Gemini's skipped it: digging, vents and painting on water would change).
-7. Fringe hardness 0 + names, river lip name. `RiverLipAndFringe_AreSoft_AndNamed`. Gemini's MaterialRules change held no fringe entry (see dropped).
-8. Config reload: a FileInfo + stat for 2 files every frame -> every 0.5 s (test: a quiet frame allocates nothing, an edit is still seen). **Differs:** separate `PollForChange`; writers' `ReloadIfChanged` and the length check kept (Gemini dropped the length check). A hand edit shows up to 0.5 s later.
-9. DetachFluidSimulation cleared AttachWorld's world: the next edit threw NullReference. Test.
-10. URP: SSAO, light shadow maps, opaque texture, lens flares OFF in PC_RPAsset / PC_Renderer (authored lines only; the build's own prefilter rewrites not committed).
+## Taken (from agy/improvements f56d45e)
+- `FluidCA.compute`: ReactedBuffer 1 bit and WakeMark 2 bits per cell (InterlockedOr); hash tile directory (int4 key + slot, 4,096 buckets = 64 KB) instead of the 128^3 ring
+  (8 MB GPU uploaded EVERY tick + 32 MB CPU + 8 MB scratch); CSInitCells / CSInitSlots; one RegionIndex instead of InRegion + RegionIndex; dense RegionIndex bound check (GPU and CPU).
+- CPU: directory upload only when residency changed; wake dedup in ApplyRange; one-lookup RequestWakeNeighbourhood / NoteOpApplied; slot-ordered scans, no per-tick List allocs.
+- NOT taken: `_FluidDebugCounters` gate (not on the list; nobody turned it off), SetInt4 / _allKernels, `FluidTileMap.Clear` (unused, and it left `_unsettled` stale), the float radius (270b1 has the integer one).
+- Comments Gemini deleted are back (3.7 init lesson, identity check, 6.2 ring note, "plain writes" race note), reworded only where the code changed.
 
-## Dropped, and why
-- DestructionReducer shell wake: WRONG. It scans only the faces of the blast BOX; cells in the box but outside the sphere, touching the crater, are never woken (128 at radius 3, 1,568 at 12, 22,380 at 46; counted by script): water there would hang.
-- SphereVoxelCount / RadiusForAtLeast: no bug; one bomb press and a rig use them.
-- SphereOffsets: no bug; largest play radius is 3 (3,430 loop steps). Gemini's table also builds the whole sphere (about 50 MB at radius 100) whatever the budget.
-- MaterialRules reaction table: no bug; used by the CPU reference and one start-up table.
-- ContextBundler: auto-dump on Play is a convenience the file documents, no bug. Owner can ask for it.
-- SweptCCD: unused in play, not trivially right. SurvivalBuild scratch / RemoveAll, highlight arrays, MemoryLedger, Phase4Bootstrapper timers: not on this task's list.
+## The questions the task asked me to judge hard, answered by measurement
+New tool `Assets/Editor/FluidReplay.cs`: runs the real kernels on Metal in the Editor, one blocking tick at a time, 12 scenes (breach + waterfall + lava pool, oil/honey/sand/steam/lava+water,
+walking centre with tile churn, starved 10-tile pool, dense path, settling basin). One temporary instrumented build carried the OLD int buffers + OLD ring BESIDE the new ones, compared at every read
+(`Logs/overnight/270b3/lockstep_temp.patch`, `replay_lock.txt`):
+- Directory: 2.9e9 lookups (hash vs ring), **0 different**. Reacted: 9e7 reads, **0 different**. WakeMark: 3e9 reads, **0 different** zero/non-zero, **0 different** broad.
+- OR vs store: a cell DOES get 3 (narrow + broad) -- my first argument (one writer per cell) was wrong. Every case is a SWAP whose light fluid moved off `d` in the same dispatch
+  (counter: 1,411 + 102 + 101 swap-`d` collisions, 0 of any other kind among resident tiles). The swap passes its guard only after the mover cleared SlotAt, i.e. after the mover's narrow mark,
+  so the old store also ended 2. Pre-existing race (both ops reach the CPU; one is applied, the other dropped stale). Comment in WakeMark says this.
+- CSClear word clears: tile = 32,768 cells, so a tile owns whole words; dense clears all. 0 mismatches above includes every cleared cell read.
+- Hash after release: churn test vs a Dictionary on 96 keys packed into 12 buckets that wrap the table end, 20,000 steps, pool full >100 times (`SpatialHash_ChurnMatchesADictionary_*`).
+- Metal: 0 Shader errors in all builds and Editor compiles; no kernel gained a buffer. Dense path: `pour_dense` / `isolated_dense` scenes run, same spread as old.
+- Wake dedup (second temporary build: every skipped repeat re-issued and watched): 1.1e8 skips, **0** that acquired, displaced or queued anything (`replay_dedup.txt`).
+- Settling: GPU runs are not repeatable (claim race), so old x2 vs new x2: `settle_*` = 1000 water, 4 full layers + 156-165 + 1-11 in both, same 44-54 left in the tank; volumes within the
+  old-vs-old spread in every scene (`python3 Logs/overnight/270b3/cmp.py replay_old1.txt replay_old2.txt replay_new1.txt replay_new2.txt`).
 
 ## Evidence
-- Old code: the 7 tests in existing files all FAIL (`Logs/overnight/270b2/before.out`). The 7 in the new file need the new API; the crosshair and slab ones carry the old code as negative control.
-- Final fast suite `PASS 1179 FAIL 0 SKIP 24` (`fast.out`, +14 tests). SUITE=all not run (no TerrainGen change).
-- URP pair (noon, 1920x1080, walk_near / walk_open / high). Shells OFF: OFF vs ON **bit-identical** in all 6 native + none images, as is OFF vs OFF. FSR 3 differs as much OFF vs OFF (34.6 / 38.1 / 35.2 % of pixels) as OFF vs ON (25.8 / 40.5 / 36.9 %).
-  Shells ON (2 OFF + 2 ON launches): differences only in distant patches whose shell chunks were still loading (walk_near grid and the two crops I looked at; walk_near ground bit-exact); about 0.03 % lay outside both own-noise masks at walk_open and high, which is why I repeated it without shells.
-  Not covered: night, torches, Low / Medium, STP. No shader or code in Assets samples the opaque texture, SSAO or URP shadows; no lens flare component in any scene.
-- 7 player launches + 3 builds (one pair was planned; the extra ones are the shell noise). `Builds/Playground.app` is the last build = OLD URP settings: `BUILD=1` before relying on it.
-- The kept gameplay fixes were proven in EditMode; the look-review launches do not exercise digging, hook or climb. No player launch aimed the crosshair.
-- Memory (rule 11): nothing stored per voxel or chunk; URP no longer allocates the SSAO and opaque-copy targets (size not measured; no ledger in these launches). P2: no pass added, SSAO + opaque copy removed. Not timed (rule 10). Slice: none (takes 0 ms, 0 MB).
-## Note for the owner
-- Swimming: the crosshair's first target is the water cell in front of the eye (unchanged), so you aim at water, not at the rock behind it. Worth a decision when diving matters.
-- `PC_RPAsset_STPInclude`, `UniversalRenderPipelineGlobalSettings`, `Playground.unity` are rewritten by every build; restored to HEAD, not committed.
+- Fast suite `PASS 1185 FAIL 0 SKIP 24` (`Logs/overnight/270b3/fast.out`; 1179 -> 1185: 6 new SpatialHash_* / CellBytes_* tests). SUITE=all not run (no TerrainGen change).
+- `run-fluid-tiled.sh` old PASS 19 / new PASS 19 (`fluid_tiled_{old,new}.out`). Active set 520.0 -> 268.1 MB at 1024 tiles. Assert moved: bound 544 -> **288 MB** (tightened, so the old
+  layout coming back fails it); dense equivalent now priced at 8.375 B too, ratio 252x -> 255x (like with like). Everything else identical in kind (scatter 628 vs 618 tiles, 0 unwoken).
+- Play launch, same seed + pose (tg2 eye_level_1 turned 90 deg, 1,029 water + 784 lava, +294 lava into the pour at 6 s), `probe_{old,new}.out`: NOT settled at 90 s in either (launch budget);
+  in the +-64 box: water 558 vs 580, lava 221 vs 223, cooled stone 336 vs 327, same layers (-29..-26 and -15..-11), floating 3 vs 4. 0 exceptions both.
+- Memory (rule 11, MemoryLedger at the end of the same launches): fluid GPU 276.8 -> **154.5 MiB**, fluid managed 41.4 -> **1.5 MiB** (= -162 MiB, Gemini's arithmetic was right);
+  pool row 524,328 -> 274,472 B/tile. Process peak 2,594 -> 2,383 MB (footprint loop 2,583 -> 2,314; one launch each, so +-noise). CPU brick pool peak 236,506 vs 236,469; tiles refused 0 / 0.
+  GPU body pool: this mode runs the old layout (no refusals line). P2: no pass added; 2 one-shot init kernels. Slice: takes 0 ms, gives back ~160 MB (tier A memory).
+- Not timed (rule 10). The hash lookup (3 muls, 16 B read) replaces a 4 B read in an 8 MB array per neighbour; frame cost unknown until the next perf task.
+
+## Notes
+- `Builds/Playground.app` is now the NEW code (HEAD URP settings). Scenes/URP assets restored after the builds, not committed.
+- Pool-refusal counters (`PoolExhaustionsTotal`, "refusals" in ledger/HUD) now count a refused 27-wake neighbourhood once, and dedup removes repeats: they read lower than before for the same event.
+
 ## Next
-270b3 onward per the queue.
+270b4 onward per the queue. Replay tool is reusable for 270b4-b6 if they touch fluid.
 
 ## For the doc
-- 10 fixes kept, 8 dropped; one of the dropped was a real bug in Gemini's patch (blast wake missed 1,568 crater-side cells at radius 12).
-- Collision reads of one 50 m/s fall frame 15,876 -> 1,372 (PlayerMotorTests FastMove_*), answers bit-identical over 19,200 frames.
-- Crosshair: 784 + 609 of 3,494 random rays were aimed past or placed diagonally by the old march, 0 now (same test).
-- URP passes off: 0 of 2,073,600 pixels differ in each of 6 stills (`Screenshots/270b2/urp_diff.txt`).
-- Fast suite 1165 -> 1179 passed, 0 failed.
-- `Screenshots/270b2/urp_pair.png`: left old URP settings, middle new, right the difference x 20; rows walk_near / walk_open / high at noon. Look at the right column: fully black, nothing changed. Full size: `walk_near_native_off.png` / `_on.png` (also walk_open, high).
+- Fluid GPU memory at play's 480-tile pool 276.8 -> 154.5 MiB, fluid CPU arrays 41.4 -> 1.5 MiB (`Logs/overnight/270b3/probe_{old,new}.out`, MemoryLedger).
+- Process peak in the same water+lava launch 2,594 -> 2,383 MB (STEP 14 line; one launch each).
+- Fluid tiled rig active set at 1024 tiles 520.0 -> 268.1 MB; its bound tightened 544 -> 288 MB (`fluid_tiled_{old,new}.out`).
+- Same behaviour: old and new layouts run side by side in one GPU build: 0 different answers in ~6 billion reads (`replay_lock.txt`).
+- `Screenshots/270b3/pair.png`: top row OLD build, bottom row NEW, same pose; columns = 3 s (lava falling in a column), 9 s (lava pooled on the slope), end at 90 s (lava cooling with the water at its left edge, blue).
+  Look for any difference between the rows: there is none beyond the race's grain. Full size: `Screenshots/270b3/{old,new}_settle_*.png`.
