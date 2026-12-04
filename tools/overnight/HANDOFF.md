@@ -1,49 +1,43 @@
-270b3 gemini fluid compaction: DONE, commit 6161214. Wave 2 taken with the same fluid behaviour (proved in lockstep), -162 MiB measured. No owner decision needed.
+270b4 gemini mirror upload: DONE, commit 9a67bde (code) + the handoff commit. Wave 3 taken as listed; preserveOnRefusal rejected with a test. No owner decision needed.
 
-## Taken (from agy/improvements f56d45e)
-- `FluidCA.compute`: ReactedBuffer 1 bit and WakeMark 2 bits per cell (InterlockedOr); hash tile directory (int4 key + slot, 4,096 buckets = 64 KB) instead of the 128^3 ring
-  (8 MB GPU uploaded EVERY tick + 32 MB CPU + 8 MB scratch); CSInitCells / CSInitSlots; one RegionIndex instead of InRegion + RegionIndex; dense RegionIndex bound check (GPU and CPU).
-- CPU: directory upload only when residency changed; wake dedup in ApplyRange; one-lookup RequestWakeNeighbourhood / NoteOpApplied; slot-ordered scans, no per-tick List allocs.
-- NOT taken: `_FluidDebugCounters` gate (not on the list; nobody turned it off), SetInt4 / _allKernels, `FluidTileMap.Clear` (unused, and it left `_unsettled` stale), the float radius (270b1 has the integer one).
-- Comments Gemini deleted are back (3.7 init lesson, identity check, 6.2 ring note, "plain writes" race note), reworded only where the code changed.
+## Taken (from agy/improvements 515c1b5)
+- Lazy legacy air mips: the 4-buffer pyramid (CPU levels + 4 GPU buffers, ~9 MiB each side at the 16^3 box) is built only if `UseLegacyAirMipUpload`; off = one 4 B dummy.
+  Packed pyramid starts empty and is reduced straight from L0 (`AirMip.RebuildPackedRegion`, same AND-reduction as `RebuildRegion`, checked line by line).
+- Dirty-slice AirMipPacked upload: only words whose value changed, per level, merged under 64 words; recentre / suppressed pass = one full write.
+- FoliageDensity / UploadRing flush before release + `UploadRing.Dispose`/`ReleaseShared`; `UploadShadow.Forget` on every released buffer.
+- View eviction notifies SunCache AND SkyFillSettle (the latter added: same contract).
+- GpuPool fit check before release: same end state as before (refused holder written as air).
+- PendingDirtyDemand, made DISTANCE-AWARE: a refused chunk waits only for queued chunks at its distance or nearer. Gemini subtracted the whole queue, which
+  starves a near refused chunk behind a far queue (new test proves ours does not). Dense counts cached per MarkDirty; cost O(dirty set) per pass, same order as the existing dirty sort.
+- Shell worker pre-classify (`ShellStore.PreClassify` on the generating worker, refreshed after op catch-up) + ONE 2 MiB body staging + classify scratch for all 7 shells (`Busy` while one shell's job holds it).
+- NOT taken: preserveOnRefusal; ViewEvict 3x3; shell gated tails (not listed); AirMip.FromStore origin; epoch-dict cleanup; stopwatch/comparer; ProjectedBodyBytes; LockBufferForWrite flags. Gemini's deleted comments kept.
 
-## The questions the task asked me to judge hard, answered by measurement
-New tool `Assets/Editor/FluidReplay.cs`: runs the real kernels on Metal in the Editor, one blocking tick at a time, 12 scenes (breach + waterfall + lava pool, oil/honey/sand/steam/lava+water,
-walking centre with tile churn, starved 10-tile pool, dense path, settling basin). One temporary instrumented build carried the OLD int buffers + OLD ring BESIDE the new ones, compared at every read
-(`Logs/overnight/270b3/lockstep_temp.patch`, `replay_lock.txt`):
-- Directory: 2.9e9 lookups (hash vs ring), **0 different**. Reacted: 9e7 reads, **0 different**. WakeMark: 3e9 reads, **0 different** zero/non-zero, **0 different** broad.
-- OR vs store: a cell DOES get 3 (narrow + broad) -- my first argument (one writer per cell) was wrong. Every case is a SWAP whose light fluid moved off `d` in the same dispatch
-  (counter: 1,411 + 102 + 101 swap-`d` collisions, 0 of any other kind among resident tiles). The swap passes its guard only after the mover cleared SlotAt, i.e. after the mover's narrow mark,
-  so the old store also ended 2. Pre-existing race (both ops reach the CPU; one is applied, the other dropped stale). Comment in WakeMark says this.
-- CSClear word clears: tile = 32,768 cells, so a tile owns whole words; dense clears all. 0 mismatches above includes every cleared cell read.
-- Hash after release: churn test vs a Dictionary on 96 keys packed into 12 buckets that wrap the table end, 20,000 steps, pool full >100 times (`SpatialHash_ChurnMatchesADictionary_*`).
-- Metal: 0 Shader errors in all builds and Editor compiles; no kernel gained a buffer. Dense path: `pour_dense` / `isolated_dense` scenes run, same spread as old.
-- Wake dedup (second temporary build: every skipped repeat re-issued and watched): 1.1e8 skips, **0** that acquired, displaced or queued anything (`replay_dedup.txt`).
-- Settling: GPU runs are not repeatable (claim race), so old x2 vs new x2: `settle_*` = 1000 water, 4 full layers + 156-165 + 1-11 in both, same 44-54 left in the tank; volumes within the
-  old-vs-old spread in every scene (`python3 Logs/overnight/270b3/cmp.py replay_old1.txt replay_old2.txt replay_new1.txt replay_new2.txt`).
+## preserveOnRefusal: rejected, proved
+New `GpuRetryFitTests.Refused_EditBurstAtFullPool_NoStaleNoAlias_AllLandAfterwards`: 6 rounds of edits on a HELD chunk at a full pool (drop a brick -> CPU slot freed, add two -> refused),
+newcomers reuse CPU slots, fillers come and go; after every pass: refused chunks map nothing, no GPU slot drawn for two CPU slots, `CountStaleSlots` 0, validator green; then all land.
+Passes on today's code. With Gemini's preserveOnRefusal temporarily put back it FAILS in round 0: "refused chunk (0,0,0) still maps brick (0,0,3)" = the brick the edit removed, whose
+CPU slot goes back to the pool (`Logs/overnight/270b4/preserve_experiment.out`). Not bounded: the shell draws the chunk too while the mirror shows the old/aliased bricks.
 
 ## Evidence
-- Fast suite `PASS 1185 FAIL 0 SKIP 24` (`Logs/overnight/270b3/fast.out`; 1179 -> 1185: 6 new SpatialHash_* / CellBytes_* tests). SUITE=all not run (no TerrainGen change).
-- `run-fluid-tiled.sh` old PASS 19 / new PASS 19 (`fluid_tiled_{old,new}.out`). Active set 520.0 -> 268.1 MB at 1024 tiles. Assert moved: bound 544 -> **288 MB** (tightened, so the old
-  layout coming back fails it); dense equivalent now priced at 8.375 B too, ratio 252x -> 255x (like with like). Everything else identical in kind (scatter 628 vs 618 tiles, 0 unwoken).
-- Play launch, same seed + pose (tg2 eye_level_1 turned 90 deg, 1,029 water + 784 lava, +294 lava into the pour at 6 s), `probe_{old,new}.out`: NOT settled at 90 s in either (launch budget);
-  in the +-64 box: water 558 vs 580, lava 221 vs 223, cooled stone 336 vs 327, same layers (-29..-26 and -15..-11), floating 3 vs 4. 0 exceptions both.
-- Memory (rule 11, MemoryLedger at the end of the same launches): fluid GPU 276.8 -> **154.5 MiB**, fluid managed 41.4 -> **1.5 MiB** (= -162 MiB, Gemini's arithmetic was right);
-  pool row 524,328 -> 274,472 B/tile. Process peak 2,594 -> 2,383 MB (footprint loop 2,583 -> 2,314; one launch each, so +-noise). CPU brick pool peak 236,506 vs 236,469; tiles refused 0 / 0.
-  GPU body pool: this mode runs the old layout (no refusals line). P2: no pass added; 2 one-shot init kernels. Slice: takes 0 ms, gives back ~160 MB (tier A memory).
-- Not timed (rule 10). The hash lookup (3 muls, 16 B read) replaces a 4 B read in an 8 MB array per neighbour; frame cost unknown until the next perf task.
-
-## Notes
-- `Builds/Playground.app` is now the NEW code (HEAD URP settings). Scenes/URP assets restored after the builds, not committed.
-- Pool-refusal counters (`PoolExhaustionsTotal`, "refusals" in ledger/HUD) now count a refused 27-wake neighbourhood once, and dedup removes repeats: they read lower than before for the same event.
+- Fast suite `PASS 1193 FAIL 0 SKIP 24` (`Logs/overnight/270b4/fast.out`; 1185 -> 1193). Filtered mirror/shell classes 58/58 (`filter1.out`). No TerrainGen change (no SUITE=all).
+- Old/new pair, one build + one launch each, forest_eye + jungle_eye, `-mirrorprobe 1` (`Logs/overnight/270b4/pair.sh`, `look_{old,new}.out`, `Screenshots/270b4/{old,new}/lookreview.txt`):
+  - GPU air-mip check in the real player: "air-mip words differing: 0" at both poses in both arms (the slice upload matches the CPU on Metal).
+  - forest_eye: GPU pool peak 245,704 = 245,704, refused 0 / 0; CPU pool peak 494,125 -> 491,174; process peak 2,254.2 -> 2,253.1 MB.
+  - jungle_eye: GPU pool peak 254,397 = 254,397; refusals over the run 350 -> 187, refused now 121 -> 100 (in view/5x5 33 -> 31); CPU pool peak 495,932 -> 493,078; process now 2,161 -> 2,115 MB.
+  - Valve evictions: not printed by this launch mode. One launch each side: treat refusals/peaks as "not up", not as a measured gain.
+- Shell fill was lower in NEW (forest s3 783 -> 0 stored; jungle s2 2,066 -> 190) because worker generation ran 116 -> 188 / 127 -> 268 ms a chunk: NEW ran second, warm chip.
+  Checked it is not PreClassify: timed on real tg2 shell chunks at both poses, PreClassify 0.07-0.36 ms vs generation 150-270 ms a chunk, same on a worker thread (`preclassify_cost.txt`; temp test deleted).
+- Expected saving (not measured separately): ~18 MiB air-mip legacy (CPU + GPU) + ~12 MiB shell staging; process peak moved -1 MB in one launch each (noise level).
+- P2: no pass added or changed. Slice: none taken; gives back ~30 MB tier A memory (est.).
 
 ## Next
-270b4 onward per the queue. Replay tool is reusable for 270b4-b6 if they touch fluid.
+270b5 per the queue. Optional later: a shell-fill A/B in a perf task, cold-vs-cold, if anyone doubts the thermal reading.
 
 ## For the doc
-- Fluid GPU memory at play's 480-tile pool 276.8 -> 154.5 MiB, fluid CPU arrays 41.4 -> 1.5 MiB (`Logs/overnight/270b3/probe_{old,new}.out`, MemoryLedger).
-- Process peak in the same water+lava launch 2,594 -> 2,383 MB (STEP 14 line; one launch each).
-- Fluid tiled rig active set at 1024 tiles 520.0 -> 268.1 MB; its bound tightened 544 -> 288 MB (`fluid_tiled_{old,new}.out`).
-- Same behaviour: old and new layouts run side by side in one GPU build: 0 different answers in ~6 billion reads (`replay_lock.txt`).
-- `Screenshots/270b3/pair.png`: top row OLD build, bottom row NEW, same pose; columns = 3 s (lava falling in a column), 9 s (lava pooled on the slope), end at 90 s (lava cooling with the water at its left edge, blue).
-  Look for any difference between the rows: there is none beyond the race's grain. Full size: `Screenshots/270b3/{old,new}_settle_*.png`.
+- Refused held chunk with Gemini's preserveOnRefusal: still maps the removed brick (test FAILS) -> today's rule kept: 0 stale, 0 aliased in 6 edit rounds (`Logs/overnight/270b4/preserve_experiment.out`).
+- GPU vs CPU air mips after slice-only uploads, real player: 0 words differ at forest_eye and jungle_eye (`Screenshots/270b4/new/lookreview.txt`).
+- jungle_eye GPU refusals over the launch 350 -> 187; GPU pool peak 254,397 both; process peak 2,254 -> 2,253 MB (one launch each).
+- Shell classify moved off the main thread: 0.1-0.36 ms a chunk, up to 3 times per chunk before (`Logs/overnight/270b4/preclassify_cost.txt`).
+- `Screenshots/270b4/pair.png`: rows = forest_eye (top), jungle_eye (bottom); columns = OLD, NEW, white = pixels differing > 8/255. Near ground and trees are identical;
+  the forest diff is the far mountain face behind the canopy (top band), where OLD's shell 3 had filled and NEW's had not yet; jungle has a few mid-distance specks (0.12 %).
+- `Screenshots/270b4/forest_far_crop.png`: top OLD, bottom NEW, the top-left 1200x450 of forest_eye: same trees, the mountain face slightly smoother in NEW (far field instead of shell 3).

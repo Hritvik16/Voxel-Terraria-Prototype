@@ -2552,3 +2552,16 @@ Proof tool: `Assets/Editor/FluidReplay.cs` (`-executeMethod FluidReplay.Run -flu
 oil / honey / sand / steam, a walking centre, a starved pool, dense), one blocking tick at a time, hash every 50 ticks, counts, layers, WakeMark census. Only
 `isolated_awake_cap64` is repeatable run to run (the claim race is GPU thread order). Probe: `MODE=fluidprobe EXTRA="-fluidsettle 90 -memledger"` (water + lava, lava dropped into the pour
 at 6 s, SETTLED census). `run-fluid-tiled.sh` active-set bound 544 -> 288 MB (268 measured). Tests: `FluidTileMapTests` SpatialHash_* / CellBytes_*. Not taken: debug-counter gate, SetInt4.
+
+**Task 270b4 (mirror memory / upload cuts taken from `agy/improvements` wave 3, owner 2026-12-03).** `TerrainClipmap`: the legacy four-buffer air-mip pyramid
+(CPU `_mips.Levels` + 4 GPU buffers) is built only when `UseLegacyAirMipUpload` asks for it (off: `_mips` carries only `LevelDims`, `AirMipBuffer()` hands out one 4 B
+dummy); the packed pyramid starts empty (`AirMip.CreateEmptyPacked`) and is rebuilt straight from L0 (`AirMip.RebuildPackedRegion`, same AND-reduction) recording the
+words whose value changed; the upload sends only those slices per level (merged under 64 words; a recentre or a suppressed pass sends it all once). View eviction tells
+`SunCache` / `SkyFillSettle` the chunk changed. `AcquireHolder` checks fit before releasing (same end state; agy's `preserveOnRefusal` NOT taken: the edit-burst test shows a
+refused held chunk keeping its dropped brick mapped). `PendingDirtyDemand`: a refused chunk is re-queued only if its bodies fit after the queued chunks at its distance or
+nearer (agy subtracted the whole queue, which starved a near refused chunk behind a far queue); dense counts cached per `MarkDirty`. Shells: `ShellStore.PreClassify` runs the
+brick classification on the generating worker (`ShellStreamer._preClass`, refreshed after op catch-up), one 2 MiB body staging + classify scratch shared by all shells
+(`StoreResult.Busy` while another shell's job holds it). `FoliageDensity` / `UploadRing` flush before release, `UploadRing.Dispose` / `ReleaseShared`, `UploadShadow.Forget`
+on every released buffer. Not taken: ViewEvict 3x3 rule, shell gated tails, `AirMip.FromStore` origin, epoch-dict cleanup, `LockBufferForWrite` flags. Tests: `GpuRetryFitTests`
+Refused_EditBurstAtFullPool_* / PendingDirtyDemand_* / PendingDirtyChunk_*, `AirMipPackedTests` PackRegion_DirtyRange*, `ShellStorageTests` SharedBuffers_*, `UploadRingTests`,
+`FoliageDensityTests` Flush_*. Old/new pair: `Logs/overnight/270b4/pair.sh`.

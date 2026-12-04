@@ -1,0 +1,11 @@
+=== old 00:36:20  17 files changed, 96 insertions(+), 1129 deletions(-)
+build OK
+dir: /Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/LookReview/2026-12-04_003854_high/
+=== new 00:48:00  4 files changed, 195 insertions(+), 197 deletions(-)
+build OK
+dir: /Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/LookReview/2026-12-04_005515_high/
+ M Assets/Scenes/Playground.unity
+ M Assets/Settings/PC_RPAsset.asset
+ M Assets/Settings/PC_RPAsset_STPInclude.asset
+ M Assets/Settings/UniversalRenderPipelineGlobalSettings.asset
+ALLDONE
