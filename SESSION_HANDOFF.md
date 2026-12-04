@@ -1,5 +1,13 @@
 # Session handoff -- 2026-12-03 ~20:50 (supervisor; queue resumed; Noita discussion with the owner continues in the NEW session)
 
+## Cube look worker REPORTED (old session, after handoff) -- the old `voxel-sup` window may now be closed
+- `63bd0dd` (local, not pushed), release build up to date. In game press `K` (or `NOITA_CUBES=1 cargo run --release -p game_app` in the prototype folder); off by default;
+  restart a running game. Drawing only (liquids; crosshair pixel keeps the true height). Tests 121 pass / 0 fail / 3 ignored (drain test passed this run).
+- Sheets (top off, bottom on): `~/Desktop/3D Noita Prototype/captures/cubes/cubes_A_pour.png`, `cubes_D_pool_notch.png`. LOOK before showing the owner.
+- Worker's view: falling water reads as droplet blocks, floor stripes gone; but a thin film becomes a 12.5 cm slab (looks like far more water), pool/spill look flat
+  with little visible activity, dense stream merges into a blob, black sawtooth side faces at the pour puddle's left edge, a dark blue line under the top of the column.
+  Not played live; lava not captured.
+
 ## For the owner  (new supervisor: relay ALL of this, in plain words, as your first message; the owner asked to continue the discussion there)
 Why: the last chat got large and you asked for a new session now. Done in it: 270b2 and 270b3 reported in the doc (fluid memory -162 MiB);
 Noita thin-layer fix landed (`9ef23e4`; 120 pass / 1 intermittent fail / 3 ignored; you: "looks and plays a lot better", but layered puddles remain);
