@@ -23,6 +23,11 @@ the old version is unchanged (`63bd0dd`). Worker reports 125 tests pass / 0 fail
   stacked liquid leaves only via open floor cells at the puddle edge (random-walk reach 32). Proposed order: arena + HUD + settle measurements, thin puddles toggle, splashes, speed tuning.
 - Old supervisor window voxel-sup-2050 closed.
 
+## VT PAUSED + Noita step 1 running (owner approved 2026-12-04 ~10:27: "start agent(s) in parallel... lets pause VT until this is completed")
+- `tools/overnight/PAUSE` + `tools/heavy.sh pause` set. 270c had restarted 10:25 and its agent was still running at pause (its uncommitted Assets edits are its WIP: leave them).
+- Two Sonnet subagents: (A) arena + HUD on `whole-voxel`; (B) headless fluid measurements in new worktree `~/Desktop/3D Noita Prototype - measure` (branch `fluid-measure`).
+- When both are done and the owner is ready: `tools/heavy.sh resume`, `rm tools/overnight/PAUSE`, restart the runner (requeue 270c if blocked). NOT approved yet: thin puddles, splashes, speed tuning.
+
 ## Next supervisor
 - FIRST: `tail -8 Logs/overnight/runner.log` (270b6 retry count x/18; if it runs out and blocks, requeue it once the limit is back); arm `tools/overnight/wait-task-end.sh` in the background; check a watch-task Terminal tab exists.
 - **PENDING: report 270b5** (done 02:14, commit `c0bb219`; `tools/overnight/HANDOFF.md` `## For the doc` -- read it before 270b6 overwrites it, or `git log -p -1 -- tools/overnight/HANDOFF.md`):
