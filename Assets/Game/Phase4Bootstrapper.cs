@@ -457,6 +457,8 @@ public class Phase4Bootstrapper : MonoBehaviour
 
         Streamer = new StreamManager(_store, _pool, _allocator, Clipmap, Cascades,
                                      Meta, DeltaDirectory, loadRadius);
+        // Free managed Trees2 ProtoBuild[] copies (~10.6 MiB); runtime uses unmanaged Trees2Shared.Lib.
+        if (IsTg2World) VoxelEngine.WorldGen.Trees2Library.ReleaseManagedBuilt();
         // Task 108 (8.15 E2): `-savesummaries 0` = D.1 saves write no D.5 summary.
         Streamer.SavedSummaries.WriteEnabled = ArgInt("-savesummaries", 1) != 0;
         Coalescer = new CoalesceScheduler(_store, _pool, Clipmap, Cascades);

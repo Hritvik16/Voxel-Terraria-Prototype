@@ -1,0 +1,83 @@
+STAGE K/L -- SUSTAINED-DURATION PROBE -- tg2playwalk_20261204_020433 -- 2026-12-04_021102
+device Apple M1  1920x1080  FULLSCREEN  RELEASE
+gate as-shipped   shadow rung 0   HUD ON   fluid LIVE   motion walk (150 m at 5 m/s)   shadowClamp inherit 290 m   travelLOD -1   ambient 0.06
+clock PINNED at 12:00  sun 77.6 deg (midday)
+upscale upscaler fsr3, internal 832x468 (dyn 432-540, target 30.0 ms) -> 1920x1080
+lava light share 8 of 32 slots   look grade 1 (amount 1.00 at this hour)   maxQueuedFrames 3
+shadow roof skip OFF   sky probe ON   look 1   emissive bleed 1   torch shadow rays 4
+FAR BAND ON  far shadows ON  haze 4000 m  step caps 384/192  initial fill 8435 ms   orbit height +0 m  pitch 0 deg
+DURATION 1 min CONTINUOUS -- no cooldown, no pause. This is the
+point: every other probe in this project reports the first 30 s of a cold machine.
+
+00_start_pose.png — walk: eye (4015.60, 860.20, 3999.60) fwd (0.67, -0.31, 0.67)
+    t(min)   meanMs     FPS  >33/1000  vs first  note
+  [shells] at the walk's start (t+53 s after launch): stored/missing/in flight:  s1 861/1301/8  s2 0/2170/0  s3 0/1663/0  s4 0/987/0  s5 0/489/0  s6 0/182/0  s7 0/16/0   total stored 861, missing 6808, pending 0; requested 873, generated 865 (69 ms each on a worker), dropped stale 0, over-budget frames 0 (of 489)
+  [shells] counters at the walk's start:
+    shell: req gen [air/uni/mixed, dense bricks] ms/chunk column+voxel+rest, column reused, follow-ups | stored refused dropArr abort | evict box/hole/alias/noroom, mean age s | held, pool bricks free/cap, pages free/cap | req by ring 0..7 | stored by ring
+    s1: 873 865 [262/433/170, 11204] 33+23+12, 792, 799 | 865 0 0 0 | 1/3/0/0, 0.7 | 861, 138812/150016, 1370/1540 | 0,0,101,209,254,177,132,0 | 0,0,101,207,254,173,130,0
+    s2: 0 0 [0/0/0, 0] 0+0+0, 0, 0 | 0 0 0 0 | 0/0/0/0, 0.0 | 0, 119296/119296, 1392/1392 | 0,0,0,0,0,0,0,0 | 0,0,0,0,0,0,0,0
+    s3: 0 0 [0/0/0, 0] 0+0+0, 0, 0 | 0 0 0 0 | 0/0/0/0, 0.0 | 0, 102400/102400, 320/320 | 0,0,0,0,0,0,0,0 | 0,0,0,0,0,0,0,0
+    s4: 0 0 [0/0/0, 0] 0+0+0, 0, 0 | 0 0 0 0 | 0/0/0/0, 0.0 | 0, 102400/102400, 320/320 | 0,0,0,0,0,0,0,0 | 0,0,0,0,0,0,0,0
+    s5: 0 0 [0/0/0, 0] 0+0+0, 0, 0 | 0 0 0 0 | 0/0/0/0, 0.0 | 0, 102400/102400, 320/320 | 0,0,0,0,0,0,0,0 | 0,0,0,0,0,0,0,0
+    s6: 0 0 [0/0/0, 0] 0+0+0, 0, 0 | 0 0 0 0 | 0/0/0/0, 0.0 | 0, 71680/71680, 224/224 | 0,0,0,0,0,0,0,0 | 0,0,0,0,0,0,0,0
+    s7: 0 0 [0/0/0, 0] 0+0+0, 0, 0 | 0 0 0 0 | 0/0/0/0, 0.0 | 0, 17280/17280, 54/54 | 0,0,0,0,0,0,0,0 | 0,0,0,0,0,0,0,0
+    fill ms per filled chunk (worker): setup+flood+cand+sub+fill+flat = total, filled
+    f1: 2.0+0.4+0.5+8.5+4.8+1.4 = 17.5, 603
+    f2: 0.0+0.0+0.0+0.0+0.0+0.0 = 0.0, 0
+    f3: 0.0+0.0+0.0+0.0+0.0+0.0 = 0.0, 0
+    f4: 0.0+0.0+0.0+0.0+0.0+0.0 = 0.0, 0
+    f5: 0.0+0.0+0.0+0.0+0.0+0.0 = 0.0, 0
+    f6: 0.0+0.0+0.0+0.0+0.0+0.0 = 0.0, 0
+    f7: 0.0+0.0+0.0+0.0+0.0+0.0 = 0.0, 0
+
+       0.5    32.07    31.2     428.4     +0.00
+      [shells] held  s1 935/2174  s2 0/2170  s3 0/1832  s4 0/987  s5 0/480  s6 0/182  s7 0/16
+
+  WHOLE RUN (1881 frames): p50 30.73 ms   p95 48.80 ms   p99 69.39 ms   >33 ms 41.41% of frames (30 fps line: p95 <= 33)
+  UPSCALER ROWS (fsr3 dyn, 27 dyn steps):  432 57.3%  468 25.4%  504 9.6%  540 7.8%
+  ADMIT (task 168d): budget OFF   admitted 6444 (107.3/s)   completion->admit wait mean 18.6 ms  p50 18  p95 40  max 216 ms   budget stops 0   load deficit at end 1975   pending 1938
+  VALVE (task 270b5, whole launch): evicted 8,901 (LRU valve 0, in view 0, in view near 0)   admitted 10,013   discarded on arrival 151   delta save failures 0   scratch leak reports 0   generation errors 0
+  UPLOAD (task 168e): ring OFF (SetData)   clipmap dirty at end 1060
+  [shells] at the end: stored/missing/in flight:  s1 757/1405/8  s2 0/2170/0  s3 0/1663/0  s4 0/987/0  s5 0/489/0  s6 0/182/0  s7 0/16/0   total stored 757, missing 6912, pending 0; requested 2467, generated 2459 (97 ms each on a worker), dropped stale 20, over-budget frames 0 (of 2370)
+  [shells] first complete at (s from the walk's start; - = never):  s1 -  s2 -  s3 -  s4 -  s5 -  s6 -  s7 -
+  [shells] counters at the end (whole launch):
+    shell: req gen [air/uni/mixed, dense bricks] ms/chunk column+voxel+rest, column reused, follow-ups | stored refused dropArr abort | evict box/hole/alias/noroom, mean age s | held, pool bricks free/cap, pages free/cap | req by ring 0..7 | stored by ring
+    s1: 2467 2459 [953/983/523, 33046] 56+28+13, 2213, 2220 | 2439 0 20 0 | 1434/248/0/0, 23.1 | 757, 139813/150016, 1378/1540 | 0,0,362,674,598,406,427,0 | 0,0,348,693,580,408,410,0
+    s2: 0 0 [0/0/0, 0] 0+0+0, 0, 0 | 0 0 0 0 | 0/0/0/0, 0.0 | 0, 119296/119296, 1392/1392 | 0,0,0,0,0,0,0,0 | 0,0,0,0,0,0,0,0
+    s3: 0 0 [0/0/0, 0] 0+0+0, 0, 0 | 0 0 0 0 | 0/0/0/0, 0.0 | 0, 102400/102400, 320/320 | 0,0,0,0,0,0,0,0 | 0,0,0,0,0,0,0,0
+    s4: 0 0 [0/0/0, 0] 0+0+0, 0, 0 | 0 0 0 0 | 0/0/0/0, 0.0 | 0, 102400/102400, 320/320 | 0,0,0,0,0,0,0,0 | 0,0,0,0,0,0,0,0
+    s5: 0 0 [0/0/0, 0] 0+0+0, 0, 0 | 0 0 0 0 | 0/0/0/0, 0.0 | 0, 102400/102400, 320/320 | 0,0,0,0,0,0,0,0 | 0,0,0,0,0,0,0,0
+    s6: 0 0 [0/0/0, 0] 0+0+0, 0, 0 | 0 0 0 0 | 0/0/0/0, 0.0 | 0, 71680/71680, 224/224 | 0,0,0,0,0,0,0,0 | 0,0,0,0,0,0,0,0
+    s7: 0 0 [0/0/0, 0] 0+0+0, 0, 0 | 0 0 0 0 | 0/0/0/0, 0.0 | 0, 17280/17280, 54/54 | 0,0,0,0,0,0,0,0 | 0,0,0,0,0,0,0,0
+    fill ms per filled chunk (worker): setup+flood+cand+sub+fill+flat = total, filled
+    f1: 3.2+0.6+0.8+8.1+6.5+1.7 = 20.9, 1506
+    f2: 0.0+0.0+0.0+0.0+0.0+0.0 = 0.0, 0
+    f3: 0.0+0.0+0.0+0.0+0.0+0.0 = 0.0, 0
+    f4: 0.0+0.0+0.0+0.0+0.0+0.0 = 0.0, 0
+    f5: 0.0+0.0+0.0+0.0+0.0+0.0 = 0.0, 0
+    f6: 0.0+0.0+0.0+0.0+0.0+0.0 = 0.0, 0
+    f7: 0.0+0.0+0.0+0.0+0.0+0.0 = 0.0, 0
+
+99_end_tint.png — walk: shell tint at the walk's end; held  s1 757/2170  s2 0/2170  s3 0/1663  s4 0/987  s5 0/489  s6 0/182  s7 0/16
+99_end_pose.png — walk: eye (3952.15, 857.90, 4135.52)
+
+  SHADOW RAYS traced/frame 0   steps/frame 0   steps per ray 0.0
+  FAR RAYS/frame 0   far hits/frame 0   far steps/frame 0   steps per far ray 0.0   ring: 34 strips, 1 refills, 28.5 MB up
+
+  fluid CA ticks/s 5.1   (this is fluid SPEED)
+  fluid tick scheduler (task 91): fixed 6.50 Hz, lava 1.08 Hz; since start: issued 374, SHORTFALL missed 249 (2.16/s), blocked frames 1227
+  TICK PERIOD (decision 11): 6.18 frames/tick over 316 ticks at 31.3 FPS   maxQueuedFrames 3
+    issue -> landed   4.98 frames  (readback latency)
+    landed -> drained 1.07 frames  (1 = applied the frame it landed; >1 = 1024-op budget carried it)
+    drained -> issue  1.12 frames  (1 = CanIssue checked before PumpAndApply)
+    ops per tick      73   budget-limited frames 136
+    latency histogram (frames:count)  3:2  4:2  5:312
+  lights at end: 8 active (8 lava aggregates), 0 point lights, 11565 lava voxels in 16 tiles
+  light-buffer uploads/s 0.70   (SetData on change only; each one is a potential GPU sync -- PHASE_7 §A)
+
+  FIRST 30 s window: 32.07 ms = 31.2 FPS   <- what a cooled short arm reports
+  LAST  30 s window: 32.07 ms = 31.2 FPS   <- what sustained play gets
+  WORST 30 s window: 32.07 ms = 31.2 FPS at t+0.5 min
+  DEGRADATION first -> last: +0.00 ms (+0.0%)
+
+  Raw 30 s windows are in sustained.tsv -- the CURVE is the result, not the endpoint.

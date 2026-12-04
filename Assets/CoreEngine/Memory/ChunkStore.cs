@@ -64,6 +64,12 @@ public class ChunkStore : IWorldQuery, IEditService, IVoxelResidency
         new System.Collections.Generic.List<int>(EngineConfig.BRICKS_PER_CHUNK);
 
     private Chunk[] _residentWindow;
+    // Task 270b5 (from agy/improvements): every resident chunk in one compact
+    // list (swap-remove on evict), so a walk over the residents costs
+    // ResidentCount, not every ring slot (16,384 at 32x16x32), and allocates no
+    // iterator. _residentListIndex[ring slot] = the chunk's index in the list.
+    private int[] _residentListIndex;
+    private readonly List<Chunk> _residentList = new List<Chunk>();
     private int3 _windowMask;
     private int3 _windowDims;
 
@@ -150,7 +156,10 @@ public class ChunkStore : IWorldQuery, IEditService, IVoxelResidency
 
         _windowDims = windowChunks;
         _windowMask = windowChunks - new int3(1, 1, 1);
-        _residentWindow = new Chunk[windowChunks.x * windowChunks.y * windowChunks.z];
+        int slots = windowChunks.x * windowChunks.y * windowChunks.z;
+        _residentWindow = new Chunk[slots];
+        _residentListIndex = new int[slots];
+        _residentList.Clear();
         _residentCount = 0;
         _denseBricksHeld = 0;
     }
@@ -221,8 +230,17 @@ public class ChunkStore : IWorldQuery, IEditService, IVoxelResidency
                 "inserted -- if the caller has its own window size, pass it to the constructor or " +
                 "ConfigureWindow instead of inheriting EngineConfig's.");
 
-        if (existing == null) _residentCount++;
-        else _denseBricksHeld -= CountDenseBricks(existing); // same coord: re-insert, old accounting drops
+        if (existing == null)
+        {
+            _residentCount++;
+            _residentListIndex[flat] = _residentList.Count;
+            _residentList.Add(chunk);
+        }
+        else
+        {
+            _denseBricksHeld -= CountDenseBricks(existing); // same coord: re-insert, old accounting drops
+            _residentList[_residentListIndex[flat]] = chunk;
+        }
 
         _residentWindow[flat] = chunk;
         _denseBricksHeld += CountDenseBricks(chunk);
@@ -309,22 +327,40 @@ public class ChunkStore : IWorldQuery, IEditService, IVoxelResidency
             chunk.bricks = null;
         }
 
-        _residentWindow[GetFlatIndex(chunkCoord)] = null;
+        int flat = GetFlatIndex(chunkCoord);
+        int idx = _residentListIndex[flat], lastIdx = _residentList.Count - 1;
+        if (idx != lastIdx)
+        {
+            Chunk moved = _residentList[lastIdx];
+            _residentList[idx] = moved;
+            _residentListIndex[GetFlatIndex(moved.coord)] = idx;
+        }
+        _residentList.RemoveAt(lastIdx);
+        _residentWindow[flat] = null;
         _residentCount--;
         _denseBricksHeld -= freed;
         return freed;
     }
 
     /// Iterates every resident chunk. Used by the coalesce scheduler, the LRU
-    /// scan, and the rig's census. Yields slots in ring order, which is NOT
-    /// spatial order -- callers needing distance ordering must sort.
-    public IEnumerable<Chunk> ResidentChunks()
+    /// scan, and the rig's census. The order is NOT spatial (nor, since task
+    /// 270b5, the ring order: admission order with swap-removes) -- callers
+    /// needing distance ordering, or any fixed order, must sort.
+    /// A read-only view of the LIVE list: evicting or inserting inside a foreach
+    /// over it throws (List's version check) -- copy the coords first, as every
+    /// caller that evicts already does.
+    public ResidentView ResidentChunks() => new ResidentView(_residentList);
+
+    /// Zero-allocation foreach (List's struct enumerator); IEnumerable for LINQ / copies.
+    public readonly struct ResidentView : IEnumerable<Chunk>
     {
-        for (int i = 0; i < _residentWindow.Length; i++)
-        {
-            Chunk c = _residentWindow[i];
-            if (c != null) yield return c;
-        }
+        private readonly List<Chunk> _list;
+        internal ResidentView(List<Chunk> list) { _list = list; }
+        public int Count => _list.Count;
+        public Chunk this[int i] => _list[i];
+        public List<Chunk>.Enumerator GetEnumerator() => _list.GetEnumerator();
+        IEnumerator<Chunk> IEnumerable<Chunk>.GetEnumerator() => _list.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => _list.GetEnumerator();
     }
 
     // =========================================================================

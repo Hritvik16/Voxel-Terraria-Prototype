@@ -2565,3 +2565,22 @@ brick classification on the generating worker (`ShellStreamer._preClass`, refres
 on every released buffer. Not taken: ViewEvict 3x3 rule, shell gated tails, `AirMip.FromStore` origin, epoch-dict cleanup, `LockBufferForWrite` flags. Tests: `GpuRetryFitTests`
 Refused_EditBurstAtFullPool_* / PendingDirtyDemand_* / PendingDirtyChunk_*, `AirMipPackedTests` PackRegion_DirtyRange*, `ShellStorageTests` SharedBuffers_*, `UploadRingTests`,
 `FoliageDensityTests` Flush_*. Old/new pair: `Logs/overnight/270b4/pair.sh`.
+
+**Task 270b5 (streaming / world-gen pieces taken from `agy/improvements` wave 4 + wave 1's resident list, owner 2026-12-03).** `StreamManager`: the pending queue holds
+`PendingEntry {coord, score}` sorted DESCENDING (best at the tail, O(1) pop; scored once per chunk), `_pendingSet` is the truth (a column mate leaves the set at once, its list
+entry is skipped), `_pendingByCol` gives `GatherColumnMates` its column's layers in priority order (pooled `MateBuffer`, no ToArray); `PendingLoads` = the set's count.
+Every chunk takes its scratch ON THE WORKER (`TakeScratchOnWorker`, `SemaphoreSlim _scratchAvail` paired with the bag; no 1 ms poll; honours `_cancel`); dispatch no longer
+needs a free scratch (the "PUT IT BACK" history kept as a comment). FAILED SAVE: `EvictChunk` writes the delta BEFORE Resident -> Saving and enters Saving only once the
+rename landed, so a failed write leaves the chunk Resident + deltaDirty (no §4.4 throw, no record stuck in Saving); out-of-range eviction, the slice queue and both valve
+orders retry it on a later frame (`RelievePoolFromQueue` stops when nothing moved). Stale / failed completions return their cascade arrays and handle array and no longer
+trip the SCRATCH POOL LEAK report. Update / WaitForIdle / PrimeWindow call ORDER unchanged (agy moved dispatch last: no gain once scratch is taken on the worker).
+`ChunkStore.ResidentChunks()` = a read-only `ResidentView` over a compact list (swap-remove; zero-alloc foreach; an evict inside the foreach throws); the legacy LRU valve
+breaks full ties by lowest (x, z, y). Burst: `Coalescer.TryCoalesce` (64-bit word compare), `ChunkFluidMask.Rebuild/RebuildTile` (IsMobile LUT), `PackBricksJob` in
+`TerrainGenChunkSource`; halo columns sample with `surfaceBiome: false` (height only, bit-identical); `ColumnPass.VoxelScratchBytes` counts all VOXSTATS_LEN ints; shell
+`TreeScratch` trims > 512 KiB buffers (`ShellChunk.TrimTreeScratch` when the streamer frees a scratch, `Ensure` when the next column needs <= half);
+`Trees2Library.ReleaseManagedBuilt` after the streamer starts (tg2); `GenerateChunk` phase counters Interlocked; `WorldMeta` CRC table in the static constructor.
+NOT taken: valve hysteresis / `IsValveSuppressed` (8.15 NEAR 128 m); `PruneRecordIfClean` (no ABA -- §4.4 keeps one job per Loading record -- but it changes §3.2's
+"every chunk ever generated" table); agy's Saving -> Resident state write (§4.4 forbids it); the Trees2 pre-filter (today's world: blend reach 2.26 > every column's border,
+max 1.53, so it never rejects and only adds a BiomeAndBorder per cell; `Logs/overnight/270b5/prefilter_band.txt`). Sustained report: new `VALVE (task 270b5)` line
+(evictions, LRU valve, in view, discarded, save failures, scratch leak reports). Tests: `StreamWorldgen270b5Tests` (resident list, failed save, Burst Coalescer / FluidMask,
+tree-scratch trim, ReleaseManagedBuilt).

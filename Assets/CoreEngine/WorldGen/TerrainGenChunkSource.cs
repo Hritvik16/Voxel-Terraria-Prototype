@@ -467,7 +467,7 @@ namespace VoxelEngine.WorldGen
             /// Bytes of the voxel-pass scratch (held once the owner has built one non-air chunk).
             public static long VoxelScratchBytes
                 => (long)EngineConfig.CHUNK_EDGE_VOXELS * EngineConfig.CHUNK_EDGE_VOXELS * EngineConfig.CHUNK_EDGE_VOXELS
-                   + EngineConfig.BRICKS_PER_CHUNK * (1 + UnsafeUtility.SizeOf<bool>()) + 4 * sizeof(int);
+                   + EngineConfig.BRICKS_PER_CHUNK * (1 + UnsafeUtility.SizeOf<bool>()) + VOXSTATS_LEN * sizeof(int);
 
             public bool Holds(int3 coord) => valid && cx == coord.x && cz == coord.z;
 
@@ -591,21 +591,35 @@ namespace VoxelEngine.WorldGen
                 if (Spec.Fringe) AddFringeStats(stats);   // task 250
 
                 var raw = pool.RawData;
-                for (int by = 0; by < 16; by++)
-                for (int bz = 0; bz < 16; bz++)
-                for (int bx = 0; bx < 16; bx++)
+                int denseCount = 0;
+                unsafe
                 {
-                    int bi = (bz << 8) | (by << 4) | bx;
-                    if (isUniform[bi]) { chunk.bricks[bi].data = uniform[bi]; continue; }
-                    int poolIdx;
-                    if (allocLock != null) { lock (allocLock) { poolIdx = pool.Alloc(); } }
-                    else poolIdx = pool.Alloc();
-                    chunk.bricks[bi].data = 0x80000000u | (uint)poolIdx;
-                    int start = poolIdx * 512;
-                    for (int vy = 0; vy < 8; vy++)
-                    for (int vz = 0; vz < 8; vz++)
-                    for (int vx = 0; vx < 8; vx++)
-                        raw[start + ((vz << 6) | (vy << 3) | vx)] = mats[Index((bx << 3) + vx, (by << 3) + vy, (bz << 3) + vz)];
+                    bool* isUniPtr = (bool*)isUniform.GetUnsafeReadOnlyPtr();
+                    byte* uniPtr = (byte*)uniform.GetUnsafeReadOnlyPtr();
+                    for (int by = 0; by < 16; by++)
+                    for (int bz = 0; bz < 16; bz++)
+                    for (int bx = 0; bx < 16; bx++)
+                    {
+                        int bi = (bz << 8) | (by << 4) | bx;
+                        if (isUniPtr[bi]) { chunk.bricks[bi].data = uniPtr[bi]; continue; }
+                        int poolIdx;
+                        if (allocLock != null) { lock (allocLock) { poolIdx = pool.Alloc(); } }
+                        else poolIdx = pool.Alloc();
+                        chunk.bricks[bi].data = 0x80000000u | (uint)poolIdx;
+                        denseCount++;
+                    }
+                    if (denseCount > 0)
+                    {
+                        fixed (BrickHandle* bricksPtr = chunk.bricks)
+                        {
+                            new PackBricksJob
+                            {
+                                bricks = bricksPtr,
+                                mats = (byte*)mats.GetUnsafeReadOnlyPtr(),
+                                raw = (byte*)raw.GetUnsafePtr(),
+                            }.Run();
+                        }
+                    }
                 }
             }
             finally
@@ -671,9 +685,12 @@ namespace VoxelEngine.WorldGen
                 for (int i = -1; i <= E; i++)
                 {
                     int x = origin.x + i, z = origin.z + k;
-                    var c = TerrainGen.ShapeField.Sample(in spec, in map, in o, x + 0.5f, z + 0.5f, 1);
+                    bool inside = i >= 0 && i < E && k >= 0 && k < E;
+                    // Halo columns only contribute .height to MaxStep; surfaceBiome:false
+                    // skips border blend / RockBiomes / GroundRules while keeping .height bit-identical.
+                    var c = TerrainGen.ShapeField.Sample(in spec, in map, in o, x + 0.5f, z + 0.5f, 1, inside);
                     hg[(k + 1) * G + i + 1] = c.height;
-                    if (i >= 0 && i < E && k >= 0 && k < E) colS[k * E + i] = c;
+                    if (inside) colS[k * E + i] = c;
                 }
                 int maxTop = spec.seaLevelY;
                 var nodes = new TerrainGen.DetailField.NodeCache();   // task 86: each cave node once
@@ -775,6 +792,39 @@ namespace VoxelEngine.WorldGen
                 OverlayTrees(trees, prims, treeCount, origin, 0, 0, toEngine, mats, brickMat, brickUniform);   // task 180
                 if (spec.Towns) OverlayBuildings(townPlane, origin, 0, 0, toEngine, mats, brickMat, brickUniform);   // task 190 (after the trees)
                 if (spec.Fringe) OverlayFringe(spec.seed, origin, toEngine, mats, brickMat, brickUniform, stats);   // task 250 (last: reads the final ground)
+            }
+        }
+
+        [BurstCompile(CompileSynchronously = true)]
+        private unsafe struct PackBricksJob : IJob
+        {
+            [NativeDisableUnsafePtrRestriction] public BrickHandle* bricks;
+            [NativeDisableUnsafePtrRestriction] public byte* mats;
+            [NativeDisableUnsafePtrRestriction] public byte* raw;
+
+            public void Execute()
+            {
+                for (int by = 0; by < 16; by++)
+                for (int bz = 0; bz < 16; bz++)
+                for (int bx = 0; bx < 16; bx++)
+                {
+                    int bi = (bz << 8) | (by << 4) | bx;
+                    uint h = bricks[bi].data;
+                    if ((h & 0x80000000u) == 0u) continue;
+                    long start = (long)(h & 0x3FFFFFFFu) * 512;
+                    int x0 = bx << 3, y0 = by << 3, z0 = bz << 3;
+                    for (int vy = 0; vy < 8; vy++)
+                    {
+                        int yShift = (y0 + vy) << 14;
+                        int vyShift = vy << 3;
+                        for (int vz = 0; vz < 8; vz++)
+                        {
+                            int srcRow = yShift | ((z0 + vz) << 7) | x0;
+                            long dstRow = start + ((vz << 6) | vyShift);
+                            *(ulong*)(raw + dstRow) = *(ulong*)(mats + srcRow);
+                        }
+                    }
+                }
             }
         }
 

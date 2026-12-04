@@ -128,15 +128,51 @@ namespace VoxelEngine.WorldGen
                 prims = new NativeArray<TerrainGen.TreePrim>(maxTrees * TerrainGen.Trees.MAX_PRIMS, _a, NativeArrayOptions.UninitializedMemory);
             }
 
-            /// Grow to hold `maxTrees` (contents lost). Task 210: `extra` more tree entries
-            /// without primitives (library instances, -trees2 1); 0 = the old sizes.
+            /// Above this size (512 KiB; Shell 4/5 spikes), oversized buffers are trimmed
+            /// back down once no longer needed so idle ShellChunks do not retain ~10 MiB each.
+            internal const long TRIM_THRESHOLD_BYTES = 512 * 1024;
+
+            /// Grow to hold `maxTrees` (contents lost), or shrink an oversized buffer when
+            /// the new column needs at most half its current allocation. Task 210: `extra`
+            /// more tree entries without primitives (library instances, -trees2 1); 0 = the old sizes.
             internal void Ensure(int maxTrees, int extra = 0)
             {
-                if (trees.Length >= maxTrees + extra && prims.Length >= maxTrees * TerrainGen.Trees.MAX_PRIMS) return;
+                int needTrees = math.max(1, maxTrees + extra);
+                int needPrims = math.max(1, maxTrees) * TerrainGen.Trees.MAX_PRIMS;
+                bool fits = trees.Length >= needTrees && prims.Length >= needPrims;
+                if (fits)
+                {
+                    long curBytes = Bytes;
+                    if (curBytes <= TRIM_THRESHOLD_BYTES) return;
+                    long wantBytes = (long)needTrees * UnsafeUtility.SizeOf<TerrainGen.Tree>()
+                                   + (long)needPrims * UnsafeUtility.SizeOf<TerrainGen.TreePrim>();
+                    if (wantBytes * 2 > curBytes) return;
+                    Trim(maxTrees, extra);
+                    return;
+                }
                 int pt = math.max(maxTrees, prims.Length / TerrainGen.Trees.MAX_PRIMS);
+                long cur = Bytes;
+                if (cur > TRIM_THRESHOLD_BYTES)
+                {
+                    long exactPrims = (long)math.max(1, maxTrees) * TerrainGen.Trees.MAX_PRIMS * UnsafeUtility.SizeOf<TerrainGen.TreePrim>();
+                    if (exactPrims * 2 <= (long)prims.Length * UnsafeUtility.SizeOf<TerrainGen.TreePrim>())
+                        pt = maxTrees;
+                }
                 trees.Dispose(); prims.Dispose();
                 trees = new NativeArray<TerrainGen.Tree>(math.max(1, pt + extra), _a, NativeArrayOptions.UninitializedMemory);
                 prims = new NativeArray<TerrainGen.TreePrim>(math.max(1, pt) * TerrainGen.Trees.MAX_PRIMS, _a, NativeArrayOptions.UninitializedMemory);
+            }
+
+            /// Reallocates buffers directly to `(maxTrees, extra)` and clears counts.
+            internal void Trim(int maxTrees, int extra = 0)
+            {
+                int nt = math.max(1, maxTrees + extra);
+                int np = math.max(1, maxTrees) * TerrainGen.Trees.MAX_PRIMS;
+                if (trees.IsCreated) trees.Dispose();
+                if (prims.IsCreated) prims.Dispose();
+                trees = new NativeArray<TerrainGen.Tree>(nt, _a, NativeArrayOptions.UninitializedMemory);
+                prims = new NativeArray<TerrainGen.TreePrim>(np, _a, NativeArrayOptions.UninitializedMemory);
+                if (counts.IsCreated) { counts[0] = 0; counts[1] = 0; counts[2] = 0; }
             }
 
             internal void CopyFrom(TreeScratch o)

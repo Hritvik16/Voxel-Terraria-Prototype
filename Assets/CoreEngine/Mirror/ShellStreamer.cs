@@ -492,7 +492,7 @@ namespace VoxelEngine.Mirror
         private void Recycle(TerrainGenChunkSource.ShellChunk sc)
         {
             if (ColumnAffinity && _scratchCol.ContainsKey(sc)) _follow.Add(sc);
-            else _free.Add(sc);
+            else { sc.TrimTreeScratch(); _free.Add(sc); }
         }
 
         private static long ColKey(int k, int3 c) => Key(k, new int3(c.x, 0, c.z));
@@ -523,7 +523,7 @@ namespace VoxelEngine.Mirror
             {
                 var sc = _follow[i];
                 if (FollowUpPeek(sc)) continue;
-                _follow.RemoveAt(i); Disown(sc); _free.Add(sc);
+                _follow.RemoveAt(i); Disown(sc); sc.TrimTreeScratch(); _free.Add(sc);
             }
         }
 
@@ -579,7 +579,7 @@ namespace VoxelEngine.Mirror
                 sc = _follow[_follow.Count - 1];
                 _follow.RemoveAt(_follow.Count - 1);
                 if (FollowUp(sc, out k, out c)) { Counters(k).FollowUps++; return true; }
-                Disown(sc); _free.Add(sc);
+                Disown(sc); sc.TrimTreeScratch(); _free.Add(sc);
             }
             sc = null;
             if (_free.Count == 0 || !NextCandidate(out k, out c)) return false;
