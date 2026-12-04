@@ -1,5 +1,10 @@
 # Session handoff -- 2026-12-03 ~20:50 (supervisor; queue resumed; Noita discussion with the owner continues in the NEW session)
 
+## Update 2026-12-04 ~01:12 (supervisor) -- tell the owner in the morning
+- Whole-voxel Noita is DONE: branch `whole-voxel` (head 8486756), worktree `~/Desktop/3D Noita Prototype - whole voxel`; worker reports 125 pass / 0 fail / 3 ignored. Old checkout unchanged (63bd0dd). Sheets `~/Desktop/3D Noita Prototype/captures/whole/` (supervisor looked). Owner has NOT played it. 20 fps still unexplained.
+- Play new: `cd ~/"Desktop/3D Noita Prototype - whole voxel" && cargo run --release -p game_app` (`NOITA_POUR_MULT=8` in front = bigger pour). Old: same in `~/"Desktop/3D Noita Prototype"`. Never share CARGO_TARGET_DIR between them.
+- Deleted both Noita `target/debug` (rebuilt by the next test run); release builds kept. Free 27 GB. 270b4 running since 00:17.
+
 ## Update 2026-12-04 ~01:05 (supervisor)
 - Owner asleep: "keep an eye on things and clean up whenever relevant so that you don't build up space on my laptop".
 - Cleaned: 866 old rig-capture items (> 7 days, uncited; script's A5 rule) in Application Support, free 12 -> 25 GB. List: `Logs/cleanup/DELETED_20261204.txt`.
