@@ -1,5 +1,11 @@
 # Session handoff -- 2026-12-04 ~12:25 (supervisor; transcript ~8 MB)
 
+## Update 2026-12-04 ~12:20 (supervisor voxel-sup-1214)
+Owner approved: fix Noita duplication + wake overwrite, more glass stages of varying dimensions, try the restless walk, check
+performance (incl. the 128 ms frame), check the project is modular / easy to scale. **"Prioritize noita over VT until noita is
+done"**: `tools/overnight/PAUSE` is set (271b finishes, 271c + 274 wait). Noita steps run one Sonnet subagent at a time, in that
+order; step 1 (the two bugs + harness wake read) started. Resume VT: `rm tools/overnight/PAUSE; IDLE_MIN=0 tools/overnight/start.sh --resume`.
+
 ## For the owner  (new supervisor: relay ALL of this in plain words as your first message)
 Why: the last chat reached ~8 MB, so a fresh one took over.
 **Noita (what you did):** playtested whole-voxel (feels the same at starting wand scale; pools flat when small, one stair streak). Approved: arena + measurements,
