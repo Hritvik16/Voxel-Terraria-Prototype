@@ -137,6 +137,9 @@ namespace VoxelEngine.Rendering
         /// real sizeClass 2 WORLD (aligned: offset 0, absolute Y, voxel band on).
         public bool UsesTg2 => Tg2Map != null;
         private bool _ownsTg2Map;
+        private bool _ownsMapPlanes;
+        /// True when this FarField allocated and owns its TerrainGen native map planes; false when borrowed from a shared TerrainGenChunkSource.
+        public bool OwnsMapPlanes => _ownsMapPlanes;
         public bool Tg2World { get; private set; }
         public int2 Tg2OffsetVoxels { get; private set; }
         /// Y the rings subtract from TerrainGen heights: the preview maps the
@@ -156,6 +159,10 @@ namespace VoxelEngine.Rendering
         /// set (the hysteresis ring and loading holes are air to the voxel march).
         public GraphicsBuffer Resident { get; private set; }
         private uint[] _residentBits = new uint[1];
+        private uint[] _prevResidentBits = Array.Empty<uint>();
+        private bool _residentUploaded;
+        /// Number of GPU uploads performed by UpdateResidency (skipped when the bitmap is unchanged).
+        public long ResidencyUploads { get; private set; }
 
         /// True while any ring work is queued or in flight. Captures wait on it.
         public bool Busy
@@ -292,9 +299,19 @@ namespace VoxelEngine.Rendering
         /// sharedTg2Map: a sizeClass 2 world's map, already built by the chunk
         /// source (TerrainGenChunkSource.Map) -- borrowed, not owned, so the
         /// ~25 s build happens once. Null: build (and own) one as before.
+        /// sharedTg2Source (task 270b6, from agy/improvements wave 5): the chunk
+        /// source whose Persistent map planes (copies of sharedTg2Map's arrays,
+        /// read-only in every job of both) this far band borrows instead of
+        /// copying them again (~19.5 MiB). LIFETIME: the source must outlive this
+        /// FarField (Phase4Bootstrapper.OnDestroy disposes the far band first; its
+        /// Dispose completes every fill job). Only when it is sharedTg2Map's own
+        /// source. Its TESTS-ONLY plane overrides (OverridePocketPlane / Site,
+        /// SetFluidPockets) would reach a borrowing far band: none borrows in tests.
         public FarField(WorldMetaData meta, Vector3 cameraMetres, TerrainGen.WorldMap sharedTg2Map = null,
-                        VoxelEngine.Streaming.EditOpLog ops = null, VoxelEngine.Streaming.SavedEditSummaries summaries = null)
+                        VoxelEngine.Streaming.EditOpLog ops = null, VoxelEngine.Streaming.SavedEditSummaries summaries = null,
+                        VoxelEngine.WorldGen.TerrainGenChunkSource sharedTg2Source = null)
         {
+            if (sharedTg2Map == null && sharedTg2Source != null) sharedTg2Map = sharedTg2Source.Map;
             _ops = ops;
             _opsSeen = ops != null ? ops.Count : 0;   // the initial fill below applies them
             _saved = summaries;
@@ -306,6 +323,8 @@ namespace VoxelEngine.Rendering
             {
                 var swm = System.Diagnostics.Stopwatch.StartNew();
                 FarOnly = !Tg2World;
+                bool borrowPlanes = sharedTg2Source != null && ReferenceEquals(sharedTg2Source.Map, sharedTg2Map)
+                                    && sharedTg2Source.MapHeightPlane.IsCreated;
                 // A world's map carries its spec (with the chunk source's brick
                 // geology), so the dev map's slice reads what the chunks hold.
                 Tg2Spec = sharedTg2Map != null ? sharedTg2Map.Spec : TerrainGen.TerrainSpec.SizeClass2(meta.seed, VoxelEngine.WorldGen.TerrainGenChunkSource.MapVersionArg());
@@ -325,19 +344,40 @@ namespace VoxelEngine.Rendering
                 _ownsTg2Map = sharedTg2Map == null;
                 Tg2Map = sharedTg2Map ?? TerrainGen.WorldMap.Build(Tg2Spec);
                 _tgO = TerrainGen.Offsets.For(Tg2Spec);
-                _tgH = new NativeArray<float>(Tg2Map.Height, Allocator.Persistent);
-                _tgR = new NativeArray<float>(Tg2Map.Rough, Allocator.Persistent);
-                _tgW = new NativeArray<float>(Tg2Map.Water, Allocator.Persistent);
-                _tgCls = new NativeArray<byte>(Tg2Map.WaterClass, Allocator.Persistent);
-                _tgFlow = new NativeArray<ushort>(Tg2Map.FlowDir ?? new ushort[1], Allocator.Persistent);
-                _tgRoute = new NativeArray<byte>(Tg2Map.RouteMask ?? new byte[1], Allocator.Persistent);
-                if (Tg2Spec.MatRules) Tg2Map.EnsureShoreField();   // task 180b
-                _tgShore = new NativeArray<ushort>(Tg2Map.ShoreField ?? new ushort[1], Allocator.Persistent);
-                if (Tg2Spec.LandSig) Tg2Map.EnsureLandSigPlane();   // task 189
-                _tgLandSig = new NativeArray<byte>(Tg2Spec.LandSig && Tg2Map.LandSigPlane != null ? Tg2Map.LandSigPlane : new byte[1], Allocator.Persistent);
-                _tgTown = VoxelEngine.WorldGen.TerrainGenChunkSource.TownArray(Tg2Map);   // task 190: before the pockets, as the chunk source
-                if (Tg2Spec.Pockets) Tg2Map.EnsurePocketPlane();   // task 183
-                _tgPocket = new NativeArray<int>(Tg2Spec.Pockets && Tg2Map.PocketPlane != null ? Tg2Map.PocketPlane : new int[1], Allocator.Persistent);
+                if (borrowPlanes)
+                {
+                    _ownsMapPlanes = false;
+                    _tgH = sharedTg2Source.MapHeightPlane;
+                    _tgR = sharedTg2Source.MapRoughPlane;
+                    _tgW = sharedTg2Source.MapWaterPlane;
+                    _tgCls = sharedTg2Source.MapWaterClassPlane;
+                    _tgFlow = sharedTg2Source.MapFlowDirPlane;
+                    _tgRoute = sharedTg2Source.MapRouteMaskPlane;
+                    _tgShore = sharedTg2Source.MapShoreFieldPlane;
+                    _tgLandSig = sharedTg2Source.MapLandSigPlane;
+                    _tgTown = sharedTg2Source.MapTownPlane;
+                    _tgPocket = sharedTg2Source.MapPocketPlane;
+                    _genToEngine = sharedTg2Source.GenToEngineTable;
+                }
+                else
+                {
+                    _ownsMapPlanes = true;
+                    _tgH = new NativeArray<float>(Tg2Map.Height, Allocator.Persistent);
+                    _tgR = new NativeArray<float>(Tg2Map.Rough, Allocator.Persistent);
+                    _tgW = new NativeArray<float>(Tg2Map.Water, Allocator.Persistent);
+                    _tgCls = new NativeArray<byte>(Tg2Map.WaterClass, Allocator.Persistent);
+                    _tgFlow = new NativeArray<ushort>(Tg2Map.FlowDir ?? new ushort[1], Allocator.Persistent);
+                    _tgRoute = new NativeArray<byte>(Tg2Map.RouteMask ?? new byte[1], Allocator.Persistent);
+                    if (Tg2Spec.MatRules) Tg2Map.EnsureShoreField();   // task 180b
+                    _tgShore = new NativeArray<ushort>(Tg2Map.ShoreField ?? new ushort[1], Allocator.Persistent);
+                    if (Tg2Spec.LandSig) Tg2Map.EnsureLandSigPlane();   // task 189
+                    _tgLandSig = new NativeArray<byte>(Tg2Spec.LandSig && Tg2Map.LandSigPlane != null ? Tg2Map.LandSigPlane : new byte[1], Allocator.Persistent);
+                    _tgTown = VoxelEngine.WorldGen.TerrainGenChunkSource.TownArray(Tg2Map);   // task 190: before the pockets, as the chunk source
+                    if (Tg2Spec.Pockets) Tg2Map.EnsurePocketPlane();   // task 183
+                    _tgPocket = new NativeArray<int>(Tg2Spec.Pockets && Tg2Map.PocketPlane != null ? Tg2Map.PocketPlane : new int[1], Allocator.Persistent);
+                    _genToEngine = new NativeArray<byte>(256, Allocator.Persistent);
+                    for (int i = 0; i < 256; i++) _genToEngine[i] = GenToEngine((byte)i);
+                }
                 if (Tg2Map.FlowDir != null)
                 {
                     var fd = Tg2Map.FlowDir;
@@ -357,9 +397,7 @@ namespace VoxelEngine.Rendering
                 // Only an aligned tg2 world: a preview's near voxels are another world's.
                 if (Tg2World && RiverFlow != null)
                     RiverMapParams = new Vector4(Tg2OffsetVoxels.x, Tg2OffsetVoxels.y, Tg2Spec.mapCellVoxels, Tg2Spec.mapCells);
-                _genToEngine = new NativeArray<byte>(256, Allocator.Persistent);
-                for (int i = 0; i < 256; i++) _genToEngine[i] = GenToEngine((byte)i);
-                Debug.Log($"[FarField] tg2 {(Tg2World ? "WORLD (aligned)" : "preview")}: world map v{Tg2Spec.mapVersion} (biome x{Tg2Spec.BiomeScale}, {Tg2Spec.BiomeSet} biomes{(Tg2Map.Record != null ? $", record {Tg2Map.Record.Bytes} B" : "")}) built in {swm.ElapsedMilliseconds} ms, " +
+                Debug.Log($"[FarField] tg2 {(Tg2World ? "WORLD (aligned)" : "preview")}: world map v{Tg2Spec.mapVersion} (biome x{Tg2Spec.BiomeScale}, {Tg2Spec.BiomeSet} biomes{(Tg2Map.Record != null ? $", record {Tg2Map.Record.Bytes} B" : "")}) built in {swm.ElapsedMilliseconds} ms{(_ownsMapPlanes ? "" : " (map planes borrowed from the chunk source, task 270b6)")}, " +
                           $"offset {Tg2OffsetVoxels}, sea shift {Tg2SeaShift}, material rules {(Tg2Spec.MatRules ? "ON" : "OFF (-matrules 0)")}, stamp fit {(Tg2Spec.StampFit ? "ON" : "OFF (-stampfit 0)")}, material variant spray {(Tg2Spec.MatVariant ? "ON (-matvariant 1)" : "OFF (default)")}, " +
                           $"landform signatures {(Tg2Spec.LandSig ? $"ON (default; plane {(Tg2Map.LandSigPlane?.Length ?? 0) / 1024} KB in {Tg2Map.LandSigBuildMs:F0} ms)" : "OFF (-landsig 0)")}");   // task 186 / 187a / 190a / 190b
             }
@@ -383,7 +421,9 @@ namespace VoxelEngine.Rendering
                       $"max height {MaxHeightVoxels} voxels, GPU {GpuBytes / (1024f * 1024f):F1} MB");
         }
 
-        public long GpuBytes => (long)LEVELS * (LEVEL_TEXELS + MIP_TEXELS_PER_LEVEL) * 4 + (long)STRIP_MAX * EDGE * 4;
+        public long GpuBytes => (long)LEVELS * (LEVEL_TEXELS + MIP_TEXELS_PER_LEVEL) * 4 + (long)STRIP_MAX * EDGE * 4
+                                + (RiverFlow != null ? (long)RiverFlow.count * 4 : 0L)
+                                + (Resident != null ? (long)Resident.count * 4 : 0L);
 
         public int2 Origin(int level) => _origin[level];
         public static int TexelVoxels(int level) => 8 << level;
@@ -439,12 +479,29 @@ namespace VoxelEngine.Rendering
                 _residentBits[i >> 5] |= 1u << (i & 31);
             }
             HandOverColumns = handOvers;
-            if (Resident.count < 2 * words)
+            int totalWords = 2 * words;
+            bool dirty = !_residentUploaded || _prevResidentBits.Length != totalWords;
+            if (Resident.count < totalWords)
             {
                 Resident.Release();
-                Resident = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 2 * words, sizeof(uint));
+                Resident = new GraphicsBuffer(GraphicsBuffer.Target.Structured, totalWords, sizeof(uint));
+                dirty = true;
             }
-            Resident.SetData(_residentBits, 0, 0, 2 * words);
+            if (!dirty)
+            {
+                for (int w = 0; w < totalWords; w++)
+                {
+                    if (_residentBits[w] != _prevResidentBits[w]) { dirty = true; break; }
+                }
+            }
+            if (dirty)
+            {
+                if (_prevResidentBits.Length != totalWords) _prevResidentBits = new uint[totalWords];
+                Array.Copy(_residentBits, _prevResidentBits, totalWords);
+                Resident.SetData(_residentBits, 0, 0, totalWords);
+                _residentUploaded = true;
+                ResidencyUploads++;
+            }
             LastResidencyOrigin = windowOriginChunks; LastResidencyDims = windowDimsChunks;
             LastResidencyLayers = new int2(layerLo, layerHi);
             LastFrame.residencyMs = (float)((System.Diagnostics.Stopwatch.GetTimestamp() - r0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
@@ -1092,20 +1149,25 @@ namespace VoxelEngine.Rendering
             _patches.Clear();
             Texels?.Release(); Mips?.Release(); Staging?.Release(); Resident?.Release(); Resident = null;
             Texels = null; Mips = null; Staging = null;
+            _residentUploaded = false;
             _st.Dispose();
             if (_surfaceByBiome.IsCreated) _surfaceByBiome.Dispose();
-            if (_tgH.IsCreated) _tgH.Dispose();
-            if (_tgR.IsCreated) _tgR.Dispose();
-            if (_tgW.IsCreated) _tgW.Dispose();
-            if (_tgCls.IsCreated) _tgCls.Dispose();
-            if (_tgFlow.IsCreated) _tgFlow.Dispose();
-            if (_tgRoute.IsCreated) _tgRoute.Dispose();
-            if (_tgShore.IsCreated) _tgShore.Dispose();
-            if (_tgLandSig.IsCreated) _tgLandSig.Dispose();
-            if (_tgTown.IsCreated) _tgTown.Dispose();
-            if (_tgPocket.IsCreated) _tgPocket.Dispose();
+            if (_ownsMapPlanes)
+            {
+                if (_tgH.IsCreated) _tgH.Dispose();
+                if (_tgR.IsCreated) _tgR.Dispose();
+                if (_tgW.IsCreated) _tgW.Dispose();
+                if (_tgCls.IsCreated) _tgCls.Dispose();
+                if (_tgFlow.IsCreated) _tgFlow.Dispose();
+                if (_tgRoute.IsCreated) _tgRoute.Dispose();
+                if (_tgShore.IsCreated) _tgShore.Dispose();
+                if (_tgLandSig.IsCreated) _tgLandSig.Dispose();
+                if (_tgTown.IsCreated) _tgTown.Dispose();
+                if (_tgPocket.IsCreated) _tgPocket.Dispose();
+                if (_genToEngine.IsCreated) _genToEngine.Dispose();
+                _ownsMapPlanes = false;
+            }
             RiverFlow?.Release(); RiverFlow = null;
-            if (_genToEngine.IsCreated) _genToEngine.Dispose();
             if (_ownsTg2Map) Tg2Map?.Dispose();
             if (Active == this) Active = null;
         }

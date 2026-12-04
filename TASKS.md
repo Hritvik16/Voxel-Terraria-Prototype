@@ -2584,3 +2584,19 @@ NOT taken: valve hysteresis / `IsValveSuppressed` (8.15 NEAR 128 m); `PruneRecor
 max 1.53, so it never rejects and only adds a BiomeAndBorder per cell; `Logs/overnight/270b5/prefilter_band.txt`). Sustained report: new `VALVE (task 270b5)` line
 (evictions, LRU valve, in view, discarded, save failures, scratch leak reports). Tests: `StreamWorldgen270b5Tests` (resident list, failed save, Burst Coalescer / FluidMask,
 tree-scratch trim, ReleaseManagedBuilt).
+
+**Task 270b6 (sun cache / torch / far-band pieces taken from `agy/improvements` wave 5, b806dcd, owner 2026-12-03).** `SunCache`: `LiveSlots` is zero-alloc
+(out s0..s2) and skips `prev` once its crossfade weight is 0 (Alpha >= 1: never sampled again, the next rotation recycles it; also with the clock running backwards);
+`next` stays live while the clock is PAUSED (FIX to agy, which skipped it: an edit during a pause never reached next, and the first rotation after the resume showed the
+pre-edit shadow; test `SunCacheGpuTests.Manager_PausedClock_EditStillReachesNext_RotatedInCurIsNotStale` fails on agy's rule, N0 37/144 stale texels); stale tiles
+of next and prev rebuild only while they can be shown (next while the clock runs). Fluid writes reach the cache as one box per chunk per apply
+(`SunCache.NotifyEditedBox`, from `FluidOpListReadback` through the new `FluidWriteCoalescer`): exact dirty lines instead of the whole chunk going stale; NOT fresh
+(flowing water does not switch the near history off: not in agy); a box whose N0 rect exceeds `DIRTY_LINE_CAP` marks its tiles stale instead (not in agy). `Summary`
+adds `fluid boxes N (too big, stale M)`. `RaymarchFeature.SunCache`: cached kernels, uniform arrays and the sun delegate (no per-frame allocation). `TorchFloodPool`:
+`HasActiveTorches`; `NotifyVoxelChanged` / `NotifyBox` / new `NotifyBrickBox` return at once when no torch box covers the chunk (exact: Step dropped those edits
+anyway); fluid air <-> solid writes arrive as one box per brick. `TorchFloodBuild`: compact flat scratch (db.x*db.y*db.z, was the next power of two cubed: 12 m reach
+db 34, 2,560 -> 383 KiB per flood slot). `FarField`: with `sharedTg2Source` (Phase4Bootstrapper's tg2 world) it borrows the chunk source's map planes instead of a
+second copy (21.46 MiB; the source must outlive it: OnDestroy disposes `_far` first); the spec still comes from the map; `UpdateResidency` uploads only a changed
+bitmap (`ResidencyUploads`); `GpuBytes` counts RiverFlow + Resident. `EditService.TrySetVoxel` reads the old voxel once. NOT taken: TorchFlood `GpuGrowCap` /
+geometric growth (task 170, Q106 1 (a)). Tests: `SunCacheGpuTests` (paused edit, prev/backwards, fluid box, zero-alloc), `Wave5SunTorchFar270b6Tests`
+(coalescer, notify early-outs, flat-scratch parity, residency upload; borrowed planes = Nightly, 25 s), `EditServiceTests` torch case now registers a torch.

@@ -427,10 +427,15 @@ public class EditServiceTests
     }
 
     /// Task 165's rule, for batches: an air <-> solid change notifies the flood, solid -> solid does not.
+    /// Task 270b6: the notify is a no-op when no torch box covers the edit's chunk, so each case registers one torch
+    /// whose box holds At (in the flood's own store), settled before the edit.
     [Test]
     public void BatchEdits_NotifyTorchFloodPool_OnlyWhenAirOpensOrCloses()
     {
         bool prevEnabled = TorchFloodPool.Enabled;
+        using var brickPool = new VoxelEngine.Memory.BrickDataPool(64);
+        var torchStore = new ChunkStore(brickPool, new VoxelEngine.Memory.ChunkHandleAllocator(8));
+        torchStore.InsertChunk(new VoxelEngine.Memory.Chunk { coord = int3.zero, isUniform = true, uniformMaterial = Materials.Air });
         try
         {
             TorchFloodPool.Shutdown();
@@ -442,12 +447,27 @@ public class EditServiceTests
             var e = Wired(out s, out d);
             Assert.IsFalse(pool.Busy, "nothing edited yet");
 
+            // no torch registered: an air -> solid edit is no work at all (task 270b6's early-out)
+            Assert.IsFalse(TorchFloodPool.HasActiveTorches);
+            Assert.AreEqual(1, e.SetBox(At + new int3(40, 0, 0), At + new int3(40, 0, 0), Materials.Stone));
+            Assert.IsFalse(pool.Busy, "no torch: the notify queues nothing");
+
+            void WithTorch()
+            {
+                TorchFloodPool.Shutdown();              // drop the pending edit boxes: start each case clean
+                pool = TorchFloodPool.Instance; pool.Gpu = false;
+                pool.ResetAll(torchStore);
+                pool.SetTorches(new[] { (new int3(20, 20, 20), Materials.Torch) });   // its 12 m box holds At
+                pool.Flush();
+                Assert.IsTrue(TorchFloodPool.HasActiveTorches);
+                Assert.IsFalse(pool.Busy, "the torch's own flood is settled");
+            }
+            WithTorch();
             void Expect(string what, int count, int changed, bool notifies)
             {
                 Assert.AreEqual(count, changed, what + ": voxels changed");
                 Assert.AreEqual(notifies, pool.Busy, what + ": torch flood notified?");
-                TorchFloodPool.Shutdown();              // drop the pending edit boxes: start each case clean
-                pool = TorchFloodPool.Instance; pool.Gpu = false;
+                WithTorch();
             }
             Expect("SetBox air->solid", 2, e.SetBox(At, At + new int3(1, 0, 0), Materials.Stone), true);
             Expect("SetBox solid->solid", 2, e.SetBox(At, At + new int3(1, 0, 0), Materials.Sand), false);

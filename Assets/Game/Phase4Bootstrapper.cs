@@ -545,7 +545,8 @@ public class Phase4Bootstrapper : MonoBehaviour
         if (VoxelEngine.Rendering.FarField.RequestedByArgs() || IsTg2World)
             _far = new VoxelEngine.Rendering.FarField(Meta, camPos, IsTg2World ? Streamer.TerrainGenSource.Map : null,
                                                       Streamer.Ops,    // task 82: the far band draws the save's edit ops
-                                                      Streamer.SavedSummaries);   // task 108 (8.15 E2): and the saved edit summaries
+                                                      Streamer.SavedSummaries,   // task 108 (8.15 E2): and the saved edit summaries
+                                                      IsTg2World ? Streamer.TerrainGenSource : null);   // task 270b6: borrow its map planes (disposed after _far, OnDestroy)
         ApplyBandToRenderer();
 
         if (shellsRequested)

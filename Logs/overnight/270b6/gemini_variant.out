@@ -1,0 +1,4 @@
+05:22:55 lock is free; waiting for the Mac to be clear of Unity for 45 s
+PASS 13  FAIL 2  SKIP 0  suite=fast  wall=0m27s
+  FAILED: Manager_PausedClock_EditStillReachesNext_RotatedInCurIsNotStale: the rotated-in cur shows the pre-edit shadow: N0 37/144 N1 9/56 N2 3/36 N3 1/25
+  FAILED: Manager_Prev_LiveWhileWeighted_ClockBackwards_DeadPrevNeverSampledAgain: cur and next (paused) are live, prev is not

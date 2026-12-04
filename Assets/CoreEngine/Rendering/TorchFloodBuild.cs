@@ -112,16 +112,16 @@ namespace VoxelEngine.Rendering
     /// A flood job's scratch: built by Snapshot (main thread), then owned by ONE job.
     public sealed class TorchFloodScratch : IDisposable
     {
-        public int shift = -1, P;
-        public NativeArray<byte> kind;      // packed brick: 0 closed, 1 all air, 2 mixed
-        public NativeArray<int> maskOff;    // packed brick -> 8 ulongs in masks (mixed only)
-        public NativeArray<int> slot;       // packed brick -> 512-block in dist (-1 none)
-        public NativeArray<byte> dirB;      // packed brick: direct
+        public int P;
+        public NativeArray<byte> kind;      // flat brick (lx + db.x * (ly + db.y * lz)): 0 closed, 1 all air, 2 mixed
+        public NativeArray<int> maskOff;    // flat brick -> 8 ulongs in masks (mixed only)
+        public NativeArray<int> slot;       // flat brick -> 512-block in dist (-1 none)
+        public NativeArray<byte> dirB;      // flat brick: direct
         public NativeList<ulong> masks;
         public NativeList<ushort> dist;
         public NativeList<ulong> pad;       // 16 per dist block: the 10^3 open bits round that brick
         public NativeList<int> sat;
-        public NativeList<int2> dense;      // (packed brick, brick pool index) of dense bricks to convert
+        public NativeList<int2> dense;      // (flat brick, brick pool index) of dense bricks to convert
         public NativeList<int> b0, b1, b2, b3, b4, b5, b6, b7;
         public NativeList<int2> seeds;
 
@@ -139,11 +139,12 @@ namespace VoxelEngine.Rendering
             seeds = new NativeList<int2>(1024, Allocator.Persistent);
         }
 
-        public void Ensure(int s)
+        public void Ensure(int nb)
         {
-            if (s == shift) return;
+            nb = math.max(nb, 1);
+            if (kind.IsCreated && nb <= P) return;
             if (kind.IsCreated) { kind.Dispose(); maskOff.Dispose(); slot.Dispose(); dirB.Dispose(); }
-            shift = s; P = 1 << (3 * s);
+            P = nb;
             kind = new NativeArray<byte>(P, Allocator.Persistent);
             maskOff = new NativeArray<int>(P, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             slot = new NativeArray<int>(P, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
@@ -274,13 +275,6 @@ namespace VoxelEngine.Rendering
             u->m_capacity = cap;
         }
 
-        public static int ShiftFor(int3 db)
-        {
-            int m = math.cmax(db), s = 0;
-            while ((1 << s) < m) s++;
-            return s;
-        }
-
         // =====================================================================
         // Snapshot (MAIN thread): the box's terrain into the scratch
         // =====================================================================
@@ -295,7 +289,7 @@ namespace VoxelEngine.Rendering
         /// Begin, then SnapshotPlanes over [0, db.z) in any number of calls, in order.
         public static void SnapshotBegin(int3 db, TorchFloodScratch s)
         {
-            s.Ensure(ShiftFor(db));
+            s.Ensure(db.x * db.y * db.z);
             s.dense.Clear(); s.masks.Clear();
         }
 
@@ -304,7 +298,7 @@ namespace VoxelEngine.Rendering
         /// slices is an edit / admit after the read, which re-floods the torch as it does during the job).
         public static void SnapshotPlanes(ChunkStore store, int3 lo, int3 db, TorchFloodScratch s, int z0, int z1)
         {
-            int sh = s.shift;
+            int dbx = db.x, dby = db.y;
             int3 b0 = lo >> 3, b1 = b0 + db - 1;
             b1.z = b0.z + z1 - 1;
             int3 bs = new int3(b0.x, b0.y, b0.z + z0);
@@ -324,17 +318,17 @@ namespace VoxelEngine.Rendering
                 for (int bz = q0.z; bz <= q1.z; bz++)
                 for (int by = q0.y; by <= q1.y; by++)
                 {
-                    int rowP = ((by - b0.y) << sh) | ((bz - b0.z) << (2 * sh));
+                    int rowP = dbx * ((by - b0.y) + dby * (bz - b0.z));
                     if (fill != 255)
                     {
-                        for (int bx = q0.x; bx <= q1.x; bx++) kind[rowP | (bx - b0.x)] = fill;
+                        for (int bx = q0.x; bx <= q1.x; bx++) kind[rowP + (bx - b0.x)] = fill;
                         continue;
                     }
                     int rowL = ((bz & 15) << 8) | ((by & 15) << 4);
                     for (int bx = q0.x; bx <= q1.x; bx++)
                     {
                         uint h = ch.bricks[rowL | (bx & 15)].data;
-                        int pb = rowP | (bx - b0.x);
+                        int pb = rowP + (bx - b0.x);
                         if ((h & 0x80000000u) != 0) { kind[pb] = 2; s.dense.Add(new int2(pb, (int)(h & 0x3FFFFFFFu))); }
                         else kind[pb] = (h & 0xFFu) == 0 ? (byte)1 : (byte)0;
                     }
@@ -392,7 +386,7 @@ namespace VoxelEngine.Rendering
             EnsureTables();
             return new FloodBrickJob
             {
-                dims = dims, db = db, shift = s.shift, t = relTorch, top = top,
+                dims = dims, db = db, dbxy = db.x * db.y, t = relTorch, top = top,
                 kind = s.kind, maskOff = s.maskOff, masks = s.masks, slot = s.slot, dirB = s.dirB, dist = s.dist, pad = s.pad, sat = s.sat,
                 b0 = s.b0, b1 = s.b1, b2 = s.b2, b3 = s.b3, b4 = s.b4, b5 = s.b5, b6 = s.b6, b7 = s.b7, seeds = s.seeds,
                 delta = _delta, w = _w, need = _need, loff = _loff, layers = _layers, groups = _groups,
@@ -404,7 +398,7 @@ namespace VoxelEngine.Rendering
         [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true)]
         public struct FloodBrickJob : IJob
         {
-            public int3 dims, db, t; public int shift, top;
+            public int3 dims, db, t; public int dbxy, top;
             /// Report-only phase cut (0 = the whole job): 1 stops after the direct bricks, 2 after the seeds.
             public int phaseLimit;
             /// Task 169 cut 1: anchored bricks (exact; same output). False = task 165's direct test only (A/B, reports).
@@ -429,7 +423,16 @@ namespace VoxelEngine.Rendering
             public NativeList<ushort> outData;
             public NativeArray<int> stats;   // reached, direct lit bricks, stored bricks, escapes, seeds
 
-            private int Pb(int bx, int by, int bz) => bx | (by << shift) | (bz << (2 * shift));
+            private int Pb(int bx, int by, int bz) => bx + db.x * (by + db.y * bz);
+
+            private int3 UnpackPb(int pb)
+            {
+                int bz = pb / dbxy;
+                int rem = pb - bz * dbxy;
+                int by = rem / db.x;
+                int bx = rem - by * db.x;
+                return new int3(bx, by, bz);
+            }
 
             private bool OpenAt(int x, int y, int z)
             {
@@ -627,7 +630,7 @@ namespace VoxelEngine.Rendering
                 // ---- Dial's algorithm over the searched voxels ----
                 int tPb = Pb(bt.x, bt.y, bt.z), tL = (t.x & 7) | ((t.y & 7) << 3) | ((t.z & 7) << 6);
                 long pops = 0;
-                Relax((tPb << 9) | tL, t, 0);
+                Relax((tPb << 9) | tL, 0);
                 for (int d = 1; d < top; d++)
                 {
                     NativeList<int> cur = Bucket(d);
@@ -642,9 +645,7 @@ namespace VoxelEngine.Rendering
                             if (dist[(slot[pb] << 9) | l] != d) continue;
                             reached++;
                         }
-                        int msk = (1 << shift) - 1;
-                        int3 p = new int3(((pb & msk) << 3) | (l & 7), (((pb >> shift) & msk) << 3) | ((l >> 3) & 7), ((pb >> (2 * shift)) << 3) | (l >> 6));
-                        Relax(id, p, d);
+                        Relax(id, d);
                     }
                     cur.Clear();
                 }
@@ -717,8 +718,8 @@ namespace VoxelEngine.Rendering
             /// Marks a (dense index) brick direct; sets its lit bit when its nearest voxel is inside the reach.
             private bool MarkDirect(int di)
             {
-                int3 B = new int3(di % db.x, (di / db.x) % db.y, di / (db.x * db.y));
-                dirB[Pb(B.x, B.y, B.z)] = 1;
+                int3 B = UnpackPb(di);
+                dirB[di] = 1;
                 int3 bl = B << 3;
                 int3 dd = math.select(math.select(int3.zero, bl - t, bl > t), t - (bl + 7), bl + 7 < t);
                 if (Chamfer(dd) >= top) return false;
@@ -833,10 +834,9 @@ namespace VoxelEngine.Rendering
 
             /// The 10^3 open bits round a searched brick (the brick plus a 1-voxel apron), built once when the
             /// brick gets its first tentative cost; a voxel's 27-neighbourhood is then 9 row reads.
-            private void BuildPad(int pb, int s)
+            private void BuildPad(int pb, int3 bc, int s)
             {
-                int msk = (1 << shift) - 1;
-                int3 o = new int3(pb & msk, (pb >> shift) & msk, pb >> (2 * shift)) << 3;
+                int3 o = bc << 3;
                 ulong* pw = (ulong*)pad.GetUnsafePtr() + s * 16;
                 for (int i = 0; i < 16; i++) pw[i] = 0;
                 byte k = kind[pb];
@@ -859,7 +859,7 @@ namespace VoxelEngine.Rendering
                 }
             }
 
-            private int Slot(int npb)
+            private int Slot(int npb, int3 nbc)
             {
                 int s = slot[npb];
                 if (s >= 0) return s;
@@ -868,18 +868,20 @@ namespace VoxelEngine.Rendering
                 ushort* dp = (ushort*)dist.GetUnsafePtr() + (s << 9);
                 for (int i = 0; i < 512; i++) dp[i] = 0xFFFF;
                 pad.Resize((s + 1) * 16, NativeArrayOptions.UninitializedMemory);
-                BuildPad(npb, s);
+                BuildPad(npb, nbc, s);
                 slot[npb] = s;
                 return s;
             }
 
-            private void Relax(int id, int3 p, int d)
+            private void Relax(int id, int d)
             {
                 int pb = id >> 9, l = id & 511;
-                int3 lc = p & 7;
+                int3 lc = new int3(l & 7, (l >> 3) & 7, l >> 6);
                 int sOwn = slot[pb];
                 int nm;
                 bool interior = math.all(lc >= 1) && math.all(lc <= 6);
+                int3 pbc = default, p = default;
+                bool haveP = false;
                 if (interior && kind[pb] == 1) nm = (1 << 27) - 1;
                 else if (sOwn >= 0)
                 {
@@ -897,6 +899,9 @@ namespace VoxelEngine.Rendering
                 }
                 else
                 {
+                    pbc = UnpackPb(pb);
+                    p = (pbc << 3) | lc;
+                    haveP = true;
                     nm = 0;
                     for (int dz = -1; dz <= 1; dz++)
                     for (int dy = -1; dy <= 1; dy++)
@@ -918,10 +923,14 @@ namespace VoxelEngine.Rendering
                     }
                     return;
                 }
+                if (!haveP)
+                {
+                    pbc = UnpackPb(pb);
+                    p = (pbc << 3) | lc;
+                }
                 // the (at most 8) neighbour bricks this voxel's moves reach, looked up once each
                 int* nbS = stackalloc int[27];
                 for (int i = 0; i < 27; i++) nbS[i] = -2;
-                int3 pbc = p >> 3;
                 for (int m = 0; m < 26; m++)
                 {
                     int nd = need[m];
@@ -929,11 +938,12 @@ namespace VoxelEngine.Rendering
                     int c = d + w[m];
                     if (c >= top) continue;
                     int3 n = p + delta[m];
-                    int3 bo = (n >> 3) - pbc + 1;
+                    int3 nbc = n >> 3;
+                    int3 bo = nbc - pbc + 1;
                     int bi = bo.x + 3 * bo.y + 9 * bo.z;
-                    int npb = Pb(n.x >> 3, n.y >> 3, n.z >> 3);
+                    int npb = Pb(nbc.x, nbc.y, nbc.z);
                     int s = nbS[bi];
-                    if (s == -2) { s = dirB[npb] != 0 ? -1 : Slot(npb); nbS[bi] = s; }
+                    if (s == -2) { s = dirB[npb] != 0 ? -1 : Slot(npb, nbc); nbS[bi] = s; }
                     if (s < 0) continue;
                     int nl = (n.x & 7) | ((n.y & 7) << 3) | ((n.z & 7) << 6);
                     ushort* dp = (ushort*)dist.GetUnsafePtr() + ((s << 9) | nl);

@@ -393,4 +393,216 @@ public class SunCacheGpuTests
         string es = File.ReadAllText("Assets/CoreEngine/Gameplay/EditService.cs");
         Assert.AreEqual(2, es.Split(new[] { "VoxelEngine.Rendering.SunCache.NotifyEditedVoxel(" }, StringSplitOptions.None).Length - 1, "both write paths");
     }
+
+    // =====================================================================
+    // Task 270b6 (from agy/improvements wave 5): live slots and fluid boxes
+    // =====================================================================
+
+    static readonly float3 Fwd = new float3(0, 0, 1), Rt = new float3(1, 0, 0), Upv = new float3(0, 1, 0);
+
+    static void Frame(SunCache sc, SunCacheGpuTwin gpu, Scene scene, int f, float hours, float3 s)
+    {
+        sc.BeginFrame(f, hours, h => s, Cam, Fwd, Rt, Upv, 1f, 0.6f, int3.zero, scene.size, int3.zero);
+        sc.Build();
+        gpu.Execute(sc);
+    }
+
+    /// Texels of slot (k, idx) in the box's texel rect, in tiles the slot holds, whose twin word (what the shader reads)
+    /// differs from a line built now from the scene's mirror. checkedN = texels compared.
+    static int StaleTexels(SunCache sc, SunCacheGpuTwin gpu, Scene scene, SCR oracle, SCR.Slot rs, int k, int idx, int3 lo, int3 hi, out int checkedN)
+    {
+        var sl = sc.maps[k].ring[idx];
+        rs.s = sl.s; rs.U = sl.U; rs.V = sl.V; rs.anchor = sl.anchor;
+        int4 r = SunCache.BoxTexels(sl, k, lo, hi);
+        int g = k * SunCache.SLOTS + idx, bad = 0;
+        checkedN = 0;
+        for (int gv = r.y; gv <= r.w; gv++)
+        for (int gu = r.x; gu <= r.z; gu++)
+        {
+            if (!sl.Holds(gu >> 4, gv >> 4)) continue;
+            checkedN++;
+            if (gpu.tex[g][((gv & 511) << 9) | (gu & 511)] != oracle.BuildLine(rs, k, gu, gv, out _)) bad++;
+        }
+        return bad;
+    }
+
+    /// Cuts the leaf slab over [lo, hi) (y 62) through the edit hook, then the mirror upload.
+    static void CutSlab(SunCache sc, Scene scene, int3 lo, int3 hi)
+    {
+        SunCache.Active = sc;
+        try
+        {
+            for (int z = lo.z; z < hi.z; z++) for (int x = lo.x; x < hi.x; x++) { var v = new int3(x, 62, z); scene.Set(v, 0); SunCache.NotifyEditedVoxel(v); }
+            SunCache.NotifyChunkUploaded(int3.zero);
+        }
+        finally { SunCache.Active = null; }
+    }
+
+    /// Task 270b6's fix to agy/improvements wave 5: Gemini's LiveSlots skipped `next` while the sun clock was paused. An edit
+    /// made during the pause then never reached next, and the first rotation after the clock resumed swapped that slot in
+    /// as cur with the pre-edit lines (a stale shadow). Fails on Gemini's version (the cur check), passes with next kept live.
+    [Test]
+    public void Manager_PausedClock_EditStillReachesNext_RotatedInCurIsNotStale()
+    {
+        using (var scene = Canopy(1, 80))
+        {
+            float3 s = SunDir(50f, 120f);
+            var sc = new SunCache { demandAll = true, demandAllVox = 64f, lineBudget = 1 << 22 };
+            var gpu = new SunCacheGpuTwin(scene.mirror);
+            var oracle = new SCR(scene.mirror);
+            var rs = new SCR.Slot();
+            float hours = 12f, rate = 0.0005f;
+            int f = 1;
+            // the clock runs: every map rotates and fills next; stop mid-period of every map (184 = 11.5 x 16, 5.75 x 32, 2.9 x 64)
+            for (; f <= 185; f++, hours += rate) Frame(sc, gpu, scene, f, hours, s);
+            hours += 0.02f;   // a step >= 0.01 h: _hoursPerFrame drops to 0 at once (the clock is paused); 0.3 deg, no reset
+            long rot = sc.rotations, resets = sc.resets;
+            var nextAtPause = new int[4];
+            for (int k = 0; k < 4; k++) nextAtPause[k] = sc.maps[k].next;
+            for (int i = 0; i < 2 * SunCache.PERIOD_F; i++) Frame(sc, gpu, scene, f++, hours, s);
+            Assert.AreEqual(rot, sc.rotations, "paused: no rotation");
+            Assert.AreEqual(resets, sc.resets, "paused: no reset");
+
+            int3 lo = new int3(90, 62, 90), hi = new int3(93, 63, 93);
+            CutSlab(sc, scene, lo, hi);
+            Frame(sc, gpu, scene, f++, hours, s);   // still paused: the edit's frame
+            int heldNext = 0;
+            for (int k = 0; k < 4; k++) { StaleTexels(sc, gpu, scene, oracle, rs, k, sc.maps[k].next, lo, hi, out int n); heldNext += n; }
+            Assert.Greater(heldNext, 0, "next holds tiles over the edit (else the case proves nothing)");
+
+            hours += rate;   // resume: the first moving frame rotates every map (the pause outlasted every period)
+            Frame(sc, gpu, scene, f++, hours, s);
+            Assert.AreEqual(rot + SunCache.MAPS, sc.rotations, "the clock resumed: one rotation per map");
+            int bad = 0, checkedN = 0;
+            var sb = new System.Text.StringBuilder();
+            for (int k = 0; k < 4; k++)
+            {
+                Assert.AreEqual(nextAtPause[k], sc.maps[k].cur, $"map {k}: the paused next is cur now");
+                int b = StaleTexels(sc, gpu, scene, oracle, rs, k, sc.maps[k].cur, lo, hi, out int n);
+                bad += b; checkedN += n;
+                sb.Append($" N{k} {b}/{n}");
+            }
+            UnityEngine.Debug.Log($"[suncache-270b6] paused edit -> rotated cur, stale texels over the edit:{sb}");
+            Assert.Greater(checkedN, 0);
+            Assert.AreEqual(0, bad, $"the rotated-in cur shows the pre-edit shadow:{sb}");
+        }
+    }
+
+    /// prev is live (edits reach it) while its crossfade weight is above 0, with the clock running backwards too; once
+    /// Alpha reaches 1 (only possible with the clock paused) it is skipped, never sampled, and recycled by the next rotation.
+    [Test]
+    public void Manager_Prev_LiveWhileWeighted_ClockBackwards_DeadPrevNeverSampledAgain()
+    {
+        using (var scene = Canopy(1, 80))
+        {
+            float3 s = SunDir(50f, 120f);
+            var sc = new SunCache { demandAll = true, demandAllVox = 64f, lineBudget = 1 << 22 };
+            var gpu = new SunCacheGpuTwin(scene.mirror);
+            var oracle = new SCR(scene.mirror);
+            var rs = new SCR.Slot();
+            float hours = 14f, rate = -0.0005f;   // the clock runs BACKWARDS
+            int f = 1;
+            for (; f <= 140; f++, hours += rate) Frame(sc, gpu, scene, f, hours, s);
+            Assert.GreaterOrEqual(sc.maps[0].prev, 0, "the backwards clock rotates too");
+
+            // 1. while prev is weighted (Alpha < 1), an edit reaches it
+            int k0 = 0;
+            Assert.Less(sc.Alpha(k0), 1f);
+            int3 lo = new int3(90, 62, 90), hi = new int3(93, 63, 93);
+            CutSlab(sc, scene, lo, hi);
+            Frame(sc, gpu, scene, f++, hours, s); hours += rate;
+            Assert.Less(sc.Alpha(k0), 1f);
+            Assert.AreEqual(3, sc.LiveSlots(k0, out _, out _, out _));
+            int bad = StaleTexels(sc, gpu, scene, oracle, rs, k0, sc.maps[k0].prev, lo, hi, out int n);
+            Assert.Greater(n, 0, "prev holds tiles over the edit");
+            Assert.AreEqual(0, bad, "a weighted prev is kept exact");
+
+            // 2. pause for more than a period: Alpha reaches 1, prev has no weight and takes no work
+            hours += 0.02f;
+            for (int i = 0; i < 2 * SunCache.PERIOD_F; i++) Frame(sc, gpu, scene, f++, hours, s);
+            int deadPrev = sc.maps[k0].prev;
+            Assert.GreaterOrEqual(sc.Alpha(k0), 1f);
+            Assert.GreaterOrEqual(gpu.Sel[k0].z, 1f, "the shader's crossfade weight of prev is 0");
+            Assert.AreEqual(2, sc.LiveSlots(k0, out int a0, out int a1, out int a2), "cur and next (paused) are live, prev is not");
+            Assert.AreEqual(sc.maps[k0].cur, a0); Assert.AreEqual(sc.maps[k0].next, a1); Assert.AreEqual(-1, a2);
+            int3 lo2 = new int3(100, 62, 100), hi2 = new int3(103, 63, 103);
+            CutSlab(sc, scene, lo2, hi2);
+            sc.BeginFrame(f, hours, h => s, Cam, Fwd, Rt, Upv, 1f, 0.6f, int3.zero, scene.size, int3.zero);
+            sc.Build();
+            foreach (var j in sc.Jobs) Assert.AreNotEqual(k0 * SunCache.SLOTS + deadPrev, (int)(j.x & 0xFFu), "no work for a prev with no weight");
+            gpu.Execute(sc); f++;
+
+            // 3. resume (backwards): the rotation recycles the dead prev before anything could sample it again
+            hours += rate;
+            Frame(sc, gpu, scene, f, hours, s);
+            Assert.AreEqual(deadPrev, sc.maps[k0].next, "the dead prev is the new next");
+            Assert.AreEqual(f, sc.maps[k0].ring[deadPrev].created, "re-made this frame (NewSlot)");
+            Assert.AreNotEqual(deadPrev, sc.maps[k0].prev);
+        }
+    }
+
+    /// Task 270b6 (from agy/improvements wave 5): fluid writes reach the cache as one box per chunk (NotifyEditedBox): exact
+    /// dirty lines instead of the whole chunk going stale, without switching the near history off (not fresh). A box whose
+    /// N0 rect exceeds DIRTY_LINE_CAP marks its tiles stale instead.
+    [Test]
+    public void FluidBox_ExactDirtyLines_NotFresh_BigBoxFallsBackToStale()
+    {
+        using (var scene = Canopy(1, 80))
+        {
+            float3 s = SunDir(50f, 120f);
+            var (sc, gpu) = Built(scene, s);
+            var oracle = new SCR(scene.mirror);
+            var rs = new SCR.Slot();
+            int3 lo = new int3(90, 62, 90), hi = new int3(93, 63, 93);
+            SunCache.Active = sc;
+            try
+            {
+                for (int z = lo.z; z < hi.z; z++) for (int x = lo.x; x < hi.x; x++) scene.Set(new int3(x, 62, z), 0);   // the water left: the slab opens
+                SunCache.NotifyEditedBox(int3.zero, lo, hi);
+                SunCache.NotifyChunkUploaded(int3.zero);
+            }
+            finally { SunCache.Active = null; }
+            long stale0 = sc.staleChunks;
+            sc.BeginFrame(10, 12f, h => s, Cam, Fwd, Rt, Upv, 1f, 0.6f, int3.zero, scene.size, int3.zero);
+            sc.Build();
+            Assert.AreEqual(stale0, sc.staleChunks, "the upload is the box's, not a stale chunk");
+            Assert.AreEqual(1, sc.fluidBoxes);
+            Assert.AreEqual(0, sc.fluidBoxesStale);
+            Assert.IsFalse(sc.nearFresh, "a fluid box does not switch the near history off");
+            Assert.Greater(sc.Jobs.Count, 0);
+            foreach (var j in sc.Jobs) Assert.IsTrue(((j.x >> 8) & 1u) == 0u, "only dirty rectangles");
+            gpu.Execute(sc);
+            int bad = 0, checkedN = 0;
+            for (int k = 0; k < 4; k++) { bad += StaleTexels(sc, gpu, scene, oracle, rs, k, sc.maps[k].cur, lo, hi, out int n); checkedN += n; }
+            Assert.Greater(checkedN, 0);
+            Assert.AreEqual(0, bad, "same frame, exact");
+
+            // a box over the cap (a flood across the chunk): its held tiles go stale, no dirty lines
+            SunCache.Active = sc;
+            try { SunCache.NotifyEditedBox(int3.zero, new int3(0, 40, 0), new int3(128, 70, 128)); SunCache.NotifyChunkUploaded(int3.zero); }
+            finally { SunCache.Active = null; }
+            long dirty0 = sc.linesDirty;
+            sc.lineBudget = 0;   // nothing rebuilds this frame: the marks stay visible
+            sc.BeginFrame(11, 12f, h => s, Cam, Fwd, Rt, Upv, 1f, 0.6f, int3.zero, scene.size, int3.zero);
+            sc.Build();
+            Assert.AreEqual(1, sc.fluidBoxesStale);
+            Assert.AreEqual(dirty0, sc.linesDirty, "no dirty lines for a box over the cap");
+            int staleTiles = 0;
+            foreach (bool st in sc.maps[0].ring[sc.maps[0].cur].stale) if (st) staleTiles++;
+            Assert.Greater(staleTiles, 0, "its held tiles are stale (rebuilt at low priority inside the budget)");
+        }
+    }
+
+    [Test]
+    public void LiveSlots_ZeroAlloc()
+    {
+        var sc = new SunCache { demandAll = true, demandAllVox = 64f, lineBudget = 1 << 22 };
+        sc.BeginFrame(1, 12f, h => SunDir(40f, 30f), Cam, Fwd, Rt, Upv, 1f, 0.6f, int3.zero, new int3(192, 80, 192), int3.zero);
+        int sink = 0;
+        for (int i = 0; i < 64; i++) sink += sc.LiveSlots(i % SunCache.MAPS, out _, out _, out _);
+        long a0 = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10000; i++) sink += sc.LiveSlots(i % SunCache.MAPS, out _, out _, out _);
+        Assert.AreEqual(0L, GC.GetAllocatedBytesForCurrentThread() - a0, "LiveSlots allocates nothing");
+        Assert.Greater(sink, 0);
+    }
 }

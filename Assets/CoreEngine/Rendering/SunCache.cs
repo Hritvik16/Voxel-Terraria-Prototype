@@ -17,8 +17,9 @@
 //   - The line budget (sec. 2.2-2.4), in order: edit boxes (exact line rectangles, every live slot, <= DIRTY_LINE_CAP),
 //     cur's missing demanded tiles (N3, F, N2, N1, N0; nearest first), stale tiles (chunks the mirror re-uploaded for
 //     another reason: streaming, fluid; low priority), next's slice (missing / frames left in the period).
-//   - Hooks: EditService -> NotifyEditedVoxel (a voxel box per chunk), TerrainClipmap -> NotifyChunkUploaded (the
-//     mirror now holds that chunk: its edit boxes become ready, or the chunk's tiles go stale).
+//   - Hooks: EditService -> NotifyEditedVoxel (a voxel box per chunk), FluidOpListReadback -> NotifyEditedBox (task 270b6:
+//     the fluid writes of one apply, one box per chunk), TerrainClipmap -> NotifyChunkUploaded (the mirror now holds that
+//     chunk: its edit boxes become ready, or the chunk's tiles go stale).
 // The CPU keeps an exact copy of every key it asked the GPU to write, so it never reads anything back (counters only).
 // Coordinates: integer voxels and texels, bitwise tile math (texel >> 4, storage & 31 / & 511), CLAUDE.md invariants.
 // ==========================================
@@ -95,23 +96,35 @@ namespace VoxelEngine.Rendering
         // ---- counters (cumulative; the capture prints deltas) ----
         public long framesBuilt, linesTotal, linesDirty, linesCur, linesStale, linesNext, budgetHits, resets, rotations;
         public long dirtyBoxes, dirtyLinesQueued, staleChunks;
+        public long fluidBoxes, fluidBoxesStale;   // task 270b6: fluid boxes taken as dirty lines / too big, marked stale instead
         public int lastLines, maxLines;
         public readonly long[] linesPerMap = new long[MAPS];
 
         // ---- edit / upload hooks ----
         public static SunCache Active;   // set by RaymarchFeature while -suncache 1 draws; null = every hook is a no-op
-        readonly Dictionary<int3, int3x2> _editPending = new Dictionary<int3, int3x2>();
-        readonly List<int3x2> _editReady = new List<int3x2>();
+        /// A pending edit box [c0, c1) of one chunk. fresh = a player / tool edit (8.18 sec. 1.3a: within 25.6 m every near
+        /// leg runs that frame). Fluid boxes are not fresh (task 270b6): flowing water near the camera would otherwise switch
+        /// the near history off on every fluid tick; the near zone keeps its pre-270b6 behaviour there (the reuse-4 history
+        /// refreshes each pixel within 4 frames, the fluid ticks at 6.5 Hz).
+        struct EditBox { public int3x2 box; public bool fresh; }
+        readonly Dictionary<int3, EditBox> _editPending = new Dictionary<int3, EditBox>();
+        readonly List<EditBox> _editReady = new List<EditBox>();
         readonly List<int3> _staleChunks = new List<int3>();
 
         /// EditService: a voxel the CPU just wrote (beside its MarkDirty). Kept per chunk until the mirror holds it.
-        public static void NotifyEditedVoxel(int3 v)
+        public static void NotifyEditedVoxel(int3 v) => Active?.AddPending(v >> 7, v, v + 1, true);
+
+        /// Task 270b6 (from agy/improvements wave 5): FluidOpListReadback's coalesced writes of one apply, the voxel box
+        /// [lo, hiExcl) inside `chunk`. Before, a fluid write reached the cache only as its chunk's re-upload: every held
+        /// tile the whole chunk crosses went stale (low priority, full 256-line tiles, every live slot). Now it is the
+        /// edit path's exact line rectangles; a box too big for that falls back to stale tiles of the box (Build, step 1).
+        public static void NotifyEditedBox(int3 chunk, int3 lo, int3 hiExcl) => Active?.AddPending(chunk, lo, hiExcl, false);
+
+        void AddPending(int3 c, int3 lo, int3 hiExcl, bool fresh)
         {
-            var a = Active;
-            if (a == null) return;
-            int3 c = v >> 7;
-            if (a._editPending.TryGetValue(c, out var b)) a._editPending[c] = new int3x2(math.min(b.c0, v), math.max(b.c1, v + 1));
-            else a._editPending[c] = new int3x2(v, v + 1);
+            if (_editPending.TryGetValue(c, out var b))
+                _editPending[c] = new EditBox { box = new int3x2(math.min(b.box.c0, lo), math.max(b.box.c1, hiExcl)), fresh = b.fresh | fresh };
+            else _editPending[c] = new EditBox { box = new int3x2(lo, hiExcl), fresh = fresh };
         }
 
         /// TerrainClipmap: this chunk's GPU copy was just rewritten (2.4's "same place" hook).
@@ -173,7 +186,7 @@ namespace VoxelEngine.Rendering
                     rotations++;
                 }
                 ms.demand = DemandRect(ms.ring[ms.cur], k, cam, fwd, right, up, tanH, tanV);
-                ms.demandNext = DemandRect(ms.ring[ms.next], k, cam, fwd, right, up, tanH, tanV);
+                if (moving) ms.demandNext = DemandRect(ms.ring[ms.next], k, cam, fwd, right, up, tanH, tanV);   // task 270b6: only steps 3-4 read it, both while moving
             }
             // F on its period with the clock STOPPED too (8.18 sec. 2.4: until step 2, F refreshes on its 64-frame period; while the
             // clock runs the rotation does it). F marches the shells, which stream in after an arrival: task 256's cliff1 F was
@@ -260,34 +273,55 @@ namespace VoxelEngine.Rendering
             for (; done < _editReady.Count; done++)
             {
                 if (dirtyBuilt >= DIRTY_LINE_CAP && done > 0) break;
-                var box = _editReady[done];
-                if (math.distance(math.clamp(camVox, (float3)box.c0, (float3)box.c1), camVox) < NEAR_FRESH_VOX) nearFresh = true;
+                var e = _editReady[done];
+                var box = e.box;
+                if (!e.fresh)
+                {
+                    // a fluid box: N0's texel rect in cur bounds its lines per slot (N1-N3 hold 1/4, 1/16, 1/64 of it).
+                    // Over the cap, the box's held tiles go stale instead (step 3, inside the line budget): one flood
+                    // spreading over a chunk must not queue 100 k unbudgeted lines in one frame.
+                    fluidBoxes++;
+                    int4 r0 = BoxTexels(maps[0].ring[maps[0].cur], 0, box.c0, box.c1);
+                    if ((long)(r0.z - r0.x + 1) * (r0.w - r0.y + 1) > DIRTY_LINE_CAP) { MarkStaleBox(box.c0, box.c1); fluidBoxesStale++; continue; }
+                }
+                else if (math.distance(math.clamp(camVox, (float3)box.c0, (float3)box.c1), camVox) < NEAR_FRESH_VOX) nearFresh = true;
                 dirtyBoxes++;
                 for (int k = 0; k < 4; k++)
-                    foreach (int si in LiveSlots(k))
+                {
+                    int nSlots = LiveSlots(k, out int s0, out int s1, out int s2);
+                    for (int i = 0; i < nSlots; i++)
+                    {
+                        int si = i == 0 ? s0 : (i == 1 ? s1 : s2);
                         dirtyBuilt += DirtyRect(maps[k].ring[si], k * SLOTS + si, k, box.c0, box.c1, stamp);
+                    }
+                }
             }
             _editReady.RemoveRange(0, done);
             built += dirtyBuilt; linesDirty += dirtyBuilt; dirtyLinesQueued += dirtyBuilt;
 
             // 2. cur: every demanded tile it does not hold, coarse maps first (the fallbacks), nearest first
             bool hit = false;
+            bool moving = math.abs(_hoursPerFrame) > 1e-9f;
             foreach (int k in BuildOrder)
             {
                 var ms = maps[k];
                 int n = FullTiles(ms.ring[ms.cur], k * SLOTS + ms.cur, k, ms.demand, stamp, ref built, int.MaxValue, false, ref hit);
                 linesCur += n;
             }
-            // 3. stale tiles (low priority): cur, next, prev
+            // 3. stale tiles (low priority): cur; next while the clock runs (task 270b6: a stopped clock never swaps it in,
+            // and its stale marks stay set until the clock runs again, the same low priority cur's own stale tiles get);
+            // prev while it still has crossfade weight (Alpha < 1; LiveSlots)
             foreach (int k in BuildOrder)
             {
                 var ms = maps[k];
                 linesStale += FullTiles(ms.ring[ms.cur], k * SLOTS + ms.cur, k, ms.demand, stamp, ref built, int.MaxValue, true, ref hit);
-                linesStale += FullTiles(ms.ring[ms.next], k * SLOTS + ms.next, k, ms.demandNext, stamp, ref built, int.MaxValue, true, ref hit);
-                if (ms.prev >= 0) linesStale += FullTiles(ms.ring[ms.prev], k * SLOTS + ms.prev, k, ms.demand, stamp, ref built, int.MaxValue, true, ref hit);
+                if (moving)
+                    linesStale += FullTiles(ms.ring[ms.next], k * SLOTS + ms.next, k, ms.demandNext, stamp, ref built, int.MaxValue, true, ref hit);
+                if (ms.prev >= 0 && Alpha(k) < 1f)
+                    linesStale += FullTiles(ms.ring[ms.prev], k * SLOTS + ms.prev, k, ms.demand, stamp, ref built, int.MaxValue, true, ref hit);
             }
             // 4. next: its slice of the period (only while the clock runs: a stopped clock never swaps it in)
-            if (math.abs(_hoursPerFrame) > 1e-9f)
+            if (moving)
                 foreach (int k in BuildOrder)
                 {
                     var ms = maps[k];
@@ -300,12 +334,26 @@ namespace VoxelEngine.Rendering
             lastLines = built; maxLines = math.max(maxLines, built); linesTotal += built; framesBuilt++;
         }
 
-        IEnumerable<int> LiveSlots(int k)
+        /// The slots of map k an edit or a stale chunk must reach, in s0..s2 (returns how many; unused = -1). Zero-alloc
+        /// (task 270b6, from agy/improvements wave 5; was an IEnumerable, one allocation per call).
+        ///   prev: only while its crossfade weight is above 0 (Alpha(k) < 1; the shader samples prev only then,
+        ///         _SunCacheMapSel.z). Alpha only falls back below 1 through a rotation or a reset, and both recycle prev
+        ///         (NewSlot clears it), so a prev skipped here is never sampled again. That holds with the clock running
+        ///         backwards too: the rotation does not depend on the clock's direction.
+        ///   cur:  always.
+        ///   next: ALWAYS, the clock paused included. Gemini's version skipped next while paused, but next becomes cur at the
+        ///         first rotation after the clock resumes (at once, if the pause outlasted a period), so an edit made during
+        ///         the pause never reached it and the rotation showed the pre-edit shadow (test
+        ///         SunCacheGpuTests.Manager_PausedClock_EditStillReachesNext_RotatedInCurIsNotStale).
+        public int LiveSlots(int k, out int s0, out int s1, out int s2)
         {
             var ms = maps[k];
-            if (ms.prev >= 0) yield return ms.prev;
-            yield return ms.cur;
-            yield return ms.next;
+            int n = 0;
+            s0 = s1 = s2 = -1;
+            if (ms.prev >= 0 && Alpha(k) < 1f) { s0 = ms.prev; n = 1; }
+            if (ms.cur >= 0) { if (n == 0) s0 = ms.cur; else s1 = ms.cur; n++; }
+            if (ms.next >= 0) { if (n == 0) s0 = ms.next; else if (n == 1) s1 = ms.next; else s2 = ms.next; n++; }
+            return n;
         }
 
         /// Full-tile jobs over rect r of one slot, nearest the camera's tile first (Chebyshev rings). staleOnly: rebuild held
@@ -394,15 +442,18 @@ namespace VoxelEngine.Rendering
         void MarkStaleBox(int3 lo, int3 hi)
         {
             for (int k = 0; k < MAPS; k++)
-                foreach (int si in LiveSlots(k))
+            {
+                int nSlots = LiveSlots(k, out int s0, out int s1, out int s2);
+                for (int i = 0; i < nSlots; i++)
                 {
-                    var sl = maps[k].ring[si];
+                    var sl = maps[k].ring[i == 0 ? s0 : (i == 1 ? s1 : s2)];
                     int4 r = BoxTexels(sl, k, lo, hi);
                     int tu0 = r.x >> 4, tu1 = math.min(r.z >> 4, tu0 + 31), tv0 = r.y >> 4, tv1 = math.min(r.w >> 4, tv0 + 31);
                     for (int tv = tv0; tv <= tv1; tv++)
                     for (int tu = tu0; tu <= tu1; tu++)
                         if (sl.Holds(tu, tv)) sl.stale[StorageTile(tu, tv)] = true;
                 }
+            }
         }
 
         // =====================================================================
@@ -433,13 +484,14 @@ namespace VoxelEngine.Rendering
             double f = math.max(1, framesBuilt);
             return $"[suncache] frames {framesBuilt}: lines/frame mean {linesTotal / f:F0} max {maxLines} (last {lastLines}); dirty {linesDirty} " +
                    $"(boxes {dirtyBoxes}), cur {linesCur}, stale {linesStale} (chunks {staleChunks}), next {linesNext}; budget {lineBudget} hits {budgetHits}; " +
-                   $"resets {resets} rotations {rotations}; per map N0 {linesPerMap[0]} N1 {linesPerMap[1]} N2 {linesPerMap[2]} N3 {linesPerMap[3]} F {linesPerMap[4]}";
+                   $"resets {resets} rotations {rotations}; per map N0 {linesPerMap[0]} N1 {linesPerMap[1]} N2 {linesPerMap[2]} N3 {linesPerMap[3]} F {linesPerMap[4]}; " +
+                   $"fluid boxes {fluidBoxes} (too big, stale {fluidBoxesStale})";
         }
 
         public void ResetCounters()
         {
             framesBuilt = linesTotal = linesDirty = linesCur = linesStale = linesNext = budgetHits = resets = rotations = 0;
-            dirtyBoxes = dirtyLinesQueued = staleChunks = 0; lastLines = maxLines = 0;
+            dirtyBoxes = dirtyLinesQueued = staleChunks = fluidBoxes = fluidBoxesStale = 0; lastLines = maxLines = 0;
             Array.Clear(linesPerMap, 0, linesPerMap.Length);
         }
     }

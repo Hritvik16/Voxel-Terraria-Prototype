@@ -174,22 +174,22 @@ public class EditService : IEditService
                 "EditService.AttachWorld has not been called. The engine's terrain writer is " +
                 "ChunkStore.SetVoxel (§8.3); this class orchestrates it and cannot run alone.");
 
-        if (!_residency.IsResident(CoordMath.VoxelToChunk(worldVoxelCoord)))
+        int3 chunkCoord = CoordMath.VoxelToChunk(worldVoxelCoord);
+        if (!_residency.IsResident(chunkCoord))
         {
             EditsRejectedNotResident++;
             return false;
         }
 
-        if (_world.GetVoxel(worldVoxelCoord) == material)
+        byte previous = _world.GetVoxel(worldVoxelCoord);   // task 270b6 (from agy/improvements wave 5): read once
+        if (previous == material)
         {
             EditsNoOp++;
             return false;                      // §8.3's two no-op fast paths, observed here too
         }
 
-        byte previous = _world.GetVoxel(worldVoxelCoord);
-
         _writer.SetVoxel(worldVoxelCoord, material);
-        _dirty?.MarkDirty(CoordMath.VoxelToChunk(worldVoxelCoord));
+        _dirty?.MarkDirty(chunkCoord);
         VoxelEngine.Rendering.SunCache.NotifyEditedVoxel(worldVoxelCoord);   // task 256: the sun cache's dirty box (no-op while off)
         VoxelEngine.Rendering.SkyFillSettle.NotifyEditedVoxel(worldVoxelCoord);   // task 270b: sky fill's reset box (no-op while off)
         VoxelsWritten++;
