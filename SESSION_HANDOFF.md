@@ -29,6 +29,12 @@ the old version is unchanged (`63bd0dd`). Worker reports 125 tests pass / 0 fail
   Cause: PRESSURE_REACH 32 -> terraces; parked chunk seams -> square puddles; basins >=30k not flat; BUG: pass3 one wake slot per face loses liquid.
 - Waiting on owner: which fixes (recommended: wake-slot bug + seam wake, then reach 64 / mixed as a toggle). Thin puddles, splashes not approved.
 
+## Noita round 2 (owner, 2026-12-04 ~12:00)
+- APPROVED, Sonnet agent running on `whole-voxel`: vanishing-liquid fix + glass-bordered stage in the arena.
+- Proposed, waiting: consolidate whole-voxel + fluid-measure into main (one folder), modular levels; speed ideas (momentum, multi-voxel hop, pull memory,
+  edge "signposts" / coarse levelling) tried in the headless harness first. Seam wake / longer reach NOT approved (owner wants something smarter).
+- Astral cutaway: IDEAS ONLY, do not implement yet. Owner: scroll zoom (capped), 360 orbit at any zoom, middle-click cycles normal / fluids / static blocks.
+
 ## Next supervisor
 - FIRST: `tail -8 Logs/overnight/runner.log` (270b6 retry count x/18; if it runs out and blocks, requeue it once the limit is back); arm `tools/overnight/wait-task-end.sh` in the background; check a watch-task Terminal tab exists.
 - **PENDING: report 270b5** (done 02:14, commit `c0bb219`; `tools/overnight/HANDOFF.md` `## For the doc` -- read it before 270b6 overwrites it, or `git log -p -1 -- tools/overnight/HANDOFF.md`):
