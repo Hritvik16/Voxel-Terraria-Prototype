@@ -1,52 +1,45 @@
-270b5 gemini stream + worldgen: DONE, commit c0bb219 (code, tests, TASKS.md, logs). Wave 4 (88d9fa4) taken without the valve hysteresis, plus wave 1's resident list. No owner decision needed.
+270b6 gemini sun cache / torch / far band: DONE, commits 0afea9e (code, tests, TASKS.md) + 1 ledger fix + handoff. Wave 5 (b806dcd) reviewed subset, agy's paused-`next` bug FIXED. No owner decision needed.
 
-## Taken (from agy/improvements)
-- StreamManager: pending queue sorted descending, popped from the tail (O(1)); `_pendingSet` is the truth; column mates looked up by column key (`_pendingByCol`, pooled MateBuffer).
-  Each chunk's scratch is taken on the worker, behind a SemaphoreSlim paired with the bag (no 1 ms poll; honours cancel).
-  Stale or failed completions now return their cascade arrays and handle array, and no longer trigger a false SCRATCH POOL LEAK report.
-- Failed save: `EvictChunk` writes the delta BEFORE Resident -> Saving and enters Saving only after the rename lands. A failed write leaves the chunk Resident + deltaDirty;
-  out-of-range eviction, the slice queue and both valve orders retry it later. `RelievePoolFromQueue` stops when nothing moved.
-  NOT Gemini's version: it wrote `rec.state = Resident` from Saving, which §4.4 forbids. Before this, a failed save threw out of Update and left the record stuck in Saving.
-- ChunkStore: compact resident list (swap-remove), exposed as a read-only `ResidentView` (zero-alloc foreach). Every caller checked: none evicts inside the loop,
-  and an evict inside a foreach now throws (tested). The legacy LRU valve now breaks full ties by lowest (x, z, y), because list order follows worker timing.
-- Burst Coalescer / ChunkFluidMask / PackBricks; halo columns height-only (`surfaceBiome:false`; checked: GroundRules/Cover never write height); VoxelScratchBytes fix;
-  shell TreeScratch trim; `Trees2Library.ReleaseManagedBuilt` (nothing at runtime reads `Built`); Interlocked phase counters; WorldMeta CRC table in the static constructor.
-- Comments kept: the "PUT IT BACK" dropped-chunk history (now guards any future early exit), the WaitForIdle valve note, "a bit, not a count".
-  Update / WaitForIdle / PrimeWindow call ORDER not changed (Gemini moved dispatch last; that gains nothing once the worker takes the scratch).
-
-## Judged and left out
-- PruneRecordIfClean. ABA cannot happen: §4.4 forbids Loading -> Unloaded and there is one dispatch per Unloaded -> Loading, so a coord never has more than one job
-  in flight, and only Unloaded records (no job) would be pruned. Left out anyway: it changes §3.2/A.1's table ("every chunk ever generated") and the Gate E line,
-  and saves about 100 B per chunk visited. That is a contract change for the owner to approve, not a fix.
-- Trees2 pre-filter. It is exact by reading (surfBiome and the GroundRules skin both equal b0 outside the blend reach; SlotMul <= 256), but it is dead in today's world:
-  blend reach 2.258 > the largest `border` on the whole map, 1.525 (97,969 samples, every 25.6 m; biomeVary 1, set 6; `Logs/overnight/270b5/prefilter_band.txt`).
-  It could never reject, and it adds one BiomeAndBorder per cell. My Burst-vs-Mono test caught this ("scan never leaves the band"), so test and code were both removed.
-- Order: the same score formula; pop order = ascending score as before (ties were already arbitrary with List.Sort). Mates still come in priority order.
-- Valve hysteresis, IsValveSuppressed and its test: not taken (task rule).
-
-## Valve thrash (existing counters only, no new design)
-At 270b4's forest_eye pose, standing still, the LRU valve count rose +194 (OLD arm) / +303 (NEW arm) in 5 s, with 265 pending and 77 in flight, and 0 of them in view
-(`Screenshots/270b4/{old,new}/lookreview.txt` lines 72/76). Totals per launch were 9.6k / 19.8k. So it is real: about 40-60 out-of-view evictions/s that get re-generated.
-In today's 60 s walk the valve fired 0 times.
+## Taken (from agy/improvements wave 5)
+- SunCache: zero-alloc `LiveSlots(k, out s0..s2)`; `prev` skipped once Alpha >= 1 (the shader never samples it again and the next rotation recycles it; same with the clock running backwards).
+  FIX: `next` stays live while the clock is PAUSED. Agy skipped it, so an edit during a pause never reached next, and the first rotation after the resume showed the pre-edit shadow.
+  The test written first fails on agy's rule (N0 37/144, N1 9/56, N2 3/36, N3 1/25 stale texels over the edit) and passes with the fix (0 everywhere; `Logs/overnight/270b6/gemini_variant.out` vs `fixed.out`).
+- Fluid writes reach the cache as ONE box per chunk per apply (`SunCache.NotifyEditedBox`, through the new `FluidWriteCoalescer`, moved out of FluidOpListReadback so it can be tested without a GPU).
+  The result is exact dirty lines; before, every held tile the whole chunk crossed went stale. Two changes beyond agy:
+  (a) fluid boxes are NOT "fresh". Flowing water near the camera would otherwise switch the near history off on every fluid tick, which costs frame time.
+  (b) a box whose N0 rect is larger than DIRTY_LINE_CAP marks its tiles stale instead, so a flood across a chunk cannot queue 100 k unbudgeted lines in one frame.
+- RaymarchFeature.SunCache: cached kernels, Vector4 arrays and sun delegate (no per-frame allocation). TorchFloodPool: `HasActiveTorches`; the notify hooks return at once when no torch box covers the chunk.
+  This is exact: Step dropped those edits anyway, and a new torch registers its chunks before its snapshot. Fluid air <-> solid writes now come as one box per brick.
+- TorchFloodBuild: compact flat scratch. At 12 m reach, db 34: 262,144 -> 39,304 bricks, 2,560 -> 383 KiB per flood slot.
+- FarField borrows the chunk source's map planes in the tg2 world (21.46 MiB, test log). The spec still comes from the map, not `source.Spec` as agy had it.
+  Lifetime is safe: OnDestroy disposes `_far` before Streamer, and Dispose completes the fill jobs. Every job field on both sides is [ReadOnly].
+  Also: `UpdateResidency` uploads only a changed bitmap; `GpuBytes` counts RiverFlow + Resident; `EditService.TrySetVoxel` reads the voxel once. Every comment kept.
+- MemoryLedger: a NativeArray reached through two owners now counts once. Without this, borrowed planes would have shown twice.
+## Not taken
+TorchFlood `GpuGrowCap` / geometric growth (task rule). The source-grep test `RaymarchFeature_SunCache_ZeroAllocCachesPresent` asserts nothing real, so it is dropped.
 
 ## Evidence
-- SUITE=all before: PASS 1285 FAIL 0 SKIP 38 (`Logs/overnight/270b5/suite_all_before.out`). After: PASS 1291 FAIL 0 SKIP 38 (`suite_all_after.out`, +6 = `StreamWorldgen270b5Tests`).
-  Terrain FNV pins (Fringe, SolidProps, CavernCellCache, FluidPocket, GenScratchHash, WorldMapBurst, TreeGallery, ColumnPassSharing) all pass.
-- One rebuild + a 60 s playwalk (`MODE=playwalk MINUTES=1`, `Logs/overnight/270b5/walk.out`, `player_walk.log`): build 0 errors; exceptions 0; new VALVE line:
-  evicted 8,901, LRU valve 0, in view 0, discarded on arrival 151, delta save failures 0, scratch leak reports 0, generation errors 0; admitted 6,444 (107/s);
-  load deficit at end 1,975 (pending 1,938). No same-config baseline: the 2026-11-02 3-min playwalk had 1,787 / 1,764 (older world, not comparable). PrimeWindow 847 chunks.
-- P1 memory: process peak 2,195 MB (no OFF switch: these are exact refactors). Pool peaks/refusals are not printed in this mode. Expected: -10.6 MiB Trees2 `Built`,
-  idle shell tree scratch trimmed to < 512 KiB each, +64 KiB resident index. P2: no GPU pass added or changed. P4: no content change. Slice: none taken.
+- Filtered tests (SunCache|new file|EditService|TorchFlood): PASS 95 FAIL 0 SKIP 1 (`filtered1.out`). Fast suite: PASS 1206 FAIL 0 SKIP 24 (`fast.out`); re-run after the log/ledger edits: PASS 1206 FAIL 0 SKIP 24 (`fast_final.out`).
+  The borrowed-planes test takes 25.1 s, so it is tagged Nightly (task 263's rule).
+- `./run-phase7-rig.sh`: PASS 37 FAIL 0, correctness proven (`Logs/overnight/270b6/phase7.out`).
+- Old/new pair (`Logs/overnight/270b6/pair.sh`): 28535fd vs HEAD, one build + one fluid probe each, play flags + `-suncache 1 -startsun 16 -fluidsettle 45 -memledger`.
+  The cache drew in both (`[suncache] allocated 15.12 MiB`). Exceptions 0 / 0.
+  Run 1 lacked play flags: the cache never drew, so it is not used (kept in `run1/`).
+- P1 memory, old -> new:
+  phys_footprint peak 2,217 -> 2,168 MB; ledger process peak 2,302.3 -> 2,307.9 MB (now 2,127.6 -> 2,109.4).
+  GPU body pool peak 120,443 -> 120,405, refused 0 -> 0. CPU pool peak 236,347 -> 236,309, valve 484,500 both.
+  Ledger FarField native 21.5 -> 0.0 MB. The ChunkStore row also drops by 14.2 MB, but that is the ledger now counting duplicates once (accounting, not memory).
+  Process numbers are within noise; expected real cut: -21.5 MiB (planes) and -2.1 MiB per busy torch flood slot.
+- P2: no GPU pass added or changed (uniform caching only). P4: no content change. Slice: none taken (memory only goes down).
 
 ## Next
-270b6 per the queue. For a later streaming/perf task (not queued: measure-only): an old/new playwalk pair for admission rate and deficit. Owner question for later:
-should the out-of-view valve churn at forest/jungle (~50/s) be damped in a way that keeps 8.15's 128 m?
+270c per the queue. Not queued (measure-only): the sun cache's `fluid boxes N (too big, stale M)` Summary counters in a cost-split launch with flowing water.
 
 ## For the doc
-- Failed delta save: before, Update threw and the chunk stayed stuck in Saving. Now it stays Resident + dirty and saves on retry (test `FailedSaveDelta_*`).
-- SUITE=all 1285 -> 1291 pass, 0 fail; terrain hashes unchanged (`Logs/overnight/270b5/suite_all_after.out`).
-- 60 s walk: 0 save failures, 0 scratch leak reports, 0 generation errors, valve 0, load deficit at end 1,975 (`Logs/overnight/270b5/walk.out`).
-- Trees2 pre-filter rejected as a no-op: blend reach 2.26 > max border 1.53 over the map (`Logs/overnight/270b5/prefilter_band.txt`).
-- Valve churn at forest_eye standing still: +194 / +303 LRU evictions in 5 s, all out of view (270b4 lookreview).
-- `Screenshots/270b5/99_end_pose.png`: end of the 60 s walk. Near steep sandstone slope on the left, ridge and orange rock bands on the right, hills and sea far right.
-  The whole frame is filled, with no holes or floating pieces. (`00_start_pose.png` is a flat orange frame: the start eye faces a rock face; earlier runs' start frames were flat black.)
+- Bug fixed before landing: a sun-cache edit made while the sun clock was paused showed the OLD shadow after the clock resumed. Agy's rule: 37 of 144 N0 texels stale; fixed: 0 (`SunCacheGpuTests.Manager_PausedClock_*`).
+- Far band map planes no longer copied twice: -21.46 MiB (ledger FarField native 21.5 -> 0.0 MB, `Logs/overnight/270b6/probe_{old,new}.out`).
+- Torch flood scratch at 12 m reach: 2,560 -> 383 KiB per flood slot, flood identical to the reference (test log).
+- Memory peak old -> new 2,217 -> 2,168 MB phys_footprint, GPU refusals 0 -> 0; phase 7 rig PASS 37 / FAIL 0.
+- `Screenshots/270b6/new/settle_1_pour_3s.png`: 3 s into the pour at a 16 deg sun, cache on. The orange lava column falls past the cliff (centre); a dark shadow sits on the pale ledge under its base (bottom centre).
+- `Screenshots/270b6/new/settle_3_end.png`: the same view 45 s later. The lava has pooled on the ledge (bottom centre) and the column is gone. There is NO leftover dark streak where the column stood: the moved fluid's shadow updated.
+  (`Screenshots/270b6/old/settle_3_end.png` is the old build, the same.) The orange specks in the sky are rising steam, in both builds.

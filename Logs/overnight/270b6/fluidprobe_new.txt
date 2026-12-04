@@ -1,0 +1,69 @@
+FLUID PROBE -- 2026-12-04_061134  world tg2  fps cap none
+task-07 site (no open ground ahead, a guess) (4590.8, 644.4, 3996.1): solid voxels in water box 1029/1029, in lava box 784/784
+site: turned 90 deg from the task-07 heading, both boxes all air
+view: eye (4600.0, 646.1, 4000.0), ground target (4596.1, 644.8, 4009.2) (10.1 m)
+dug 8650 voxels at int3(45960, 6443, 40091) on frame 1592
+
+---- BEFORE placement (FLUID RATE here = the last 0 s) ----
+  CPU store: water in box 0, elsewhere nearby 0; lava in box 0, elsewhere nearby 0
+  centre: PlayerVoxel int3(46000, 6459, 40000), water centre int3(45960, 6473, 40091), dist 100v; wake r 1280v, sleep r 1472v, within wake True; re-centres 2
+  water voxel int3(45960, 6473, 40091) chunk int3(359, 50, 313): mask bit 0 (mask 0x0000000000000000, dirty 0x0000000000000000); tile int3(1436, 202, 1252) slot -1; mirror window originBricks int3(5616, 672, 4864) dimsBricks int3(256, 256, 256) -> in window True; chunk dirty False, lastUpload 1594 / epoch 1659; in mirror box True, fluid terrain dir on: holds it False, entries 0 (peak 0), uploads 0, refused 0
+  lava voxel int3(45988, 6470, 40103) chunk int3(359, 50, 313): mask bit 0 (mask 0x0000000000000000, dirty 0x0000000000000000); tile int3(1437, 202, 1253) slot -1; mirror window originBricks int3(5616, 672, 4864) dimsBricks int3(256, 256, 256) -> in window True; chunk dirty False, lastUpload 1594 / epoch 1659; in mirror box True, fluid terrain dir on: holds it False, entries 0 (peak 0), uploads 0, refused 0
+  tiles: resident 0/480 (peak 0), acquired 0, released 0, POOL EXHAUSTIONS 0; gpu active tiles 0
+  residency refresh: chunks scanned 0, non-resident 0, tiles w/ fluid 0, acquired 0, already 0, REFUSED POOL FULL 0, released radius 0, orphaned 0
+  wake: queued 0, dispatched 0, pending 0, deferred 0, coalesced 0, released-stale 0, rej_region 0, rej_full 0
+  readback: ticks issued 255, canIssue False, inFlight 1, pendingOps 0, ops total 0, applied writes 0, stale dropped 0, non-resident dropped 0, skipped issues 0, overflow frames 0
+  FLUID RATE (task 91): fixed 6.50 Hz, lava 1.08 Hz; since placement 0.00 s, 0 frames = 0.0 FPS: ticks 0 = 0.00/s, SHORTFALL missed 0 = 0.00/s, blocked frames (total) 663
+  DRAIN (task 97): whole-batch threshold 4096 ops, budget 1024/frame; since placement: batches landed 0, ops/batch 0, latency 0.00 + drain 0.00 + gap 0.00 frames, carried 0, applied whole 0; apply ms mean 0.00 p99 0.0 max (run) 0.00 over 0 frames
+  slots: live (last async) 0 / cap 750000; suspended False
+  GPU last tick: cpu.wake_queued_total=0 cpu.wake_dispatched_total=0 cpu.promote_dispatches=0 cpu.wake_dispatched_lasttick=0 cpu.wake_rej_region=0 cpu.wake_rej_full=0 | promote.seen=0 promote.ALLOCATED=0 promote.rej_owned=0 promote.rej_notmobile=0 intent.awake=0 intent.CLAIMS=0 commit.claims_seen=0 commit.APPLIED=0 intent.orphan_freed=0 intent.no_destination=0 commit.rej_home=0 commit.rej_dst_not_air=0 PROBE.promote_ran(ABCD)=0 PROBE.saw_wakecount=0 PROBE.saw_regioncells=0 PROBE.saw_tick=0 promote.rej_radius=0 PROBE.saw_material_at_wake0=0 promote.rej_poolfull=0
+
+PLACED water 1029 voxels int3(45957, 6463, 40088)..int3(45963, 6483, 40094), lava 784 voxels at int3(45988, 6463, 40103)+(-3,0,-3)..(3,15,3), frame 1658
+  same frame: wake queued 1813, deferred 1813, rej_region 0, rej_full 0
+lava box over the hole at +6 s: 294 voxels
+
+SETTLED after 44.8 s (STILL MOVING at the limit); ticks 179
+SETTLED counts: water 606, lava 591, obsidian 0, cooled stone 326, steam 35; floating (air below) 62
+SETTLED water per layer (y - hole.y : voxels): -29:2 -28:167 -27:90 -26:3 -15:1 -14:97 -13:148 -12:81 -11:17
+SETTLED lava per layer: -60:7 -59:9 -58:3 -57:6 -56:5 -55:5 -54:7 -53:11 -52:5 -51:7 -50:9 -49:10 -48:10 -47:9 -46:9 -45:8 -44:8 -43:12 -42:9 -41:11 -40:8 -39:10 -38:8 -37:6 -36:8 -35:5 -34:6 -33:9 -32:6 -31:6 -30:88 -29:193 -28:72 -27:2 -11:2 -10:2
+fluid GPU: all 161981936 B (154.5 MiB), active set 131802496 B (125.7 MiB)
+  CPU store: water in box 0, elsewhere nearby 344; lava in box 0, elsewhere nearby 0
+  centre: PlayerVoxel int3(46000, 6459, 40000), water centre int3(45960, 6473, 40091), dist 100v; wake r 1280v, sleep r 1472v, within wake True; re-centres 2
+  water voxel int3(45960, 6473, 40091) chunk int3(359, 50, 313): mask bit 1 (mask 0x0000000013331333, dirty 0x0000000013331333); tile int3(1436, 202, 1252) slot 1; mirror window originBricks int3(5616, 672, 4864) dimsBricks int3(256, 256, 256) -> in window True; chunk dirty False, lastUpload 2725 / epoch 2730; in mirror box True, fluid terrain dir on: holds it False, entries 0 (peak 0), uploads 0, refused 0
+  lava voxel int3(45988, 6470, 40103) chunk int3(359, 50, 313): mask bit 1 (mask 0x0000000013331333, dirty 0x0000000013331333); tile int3(1437, 202, 1253) slot 3; mirror window originBricks int3(5616, 672, 4864) dimsBricks int3(256, 256, 256) -> in window True; chunk dirty False, lastUpload 2725 / epoch 2730; in mirror box True, fluid terrain dir on: holds it False, entries 0 (peak 0), uploads 0, refused 0
+  tiles: resident 30/480 (peak 30), acquired 30, released 0, POOL EXHAUSTIONS 0; gpu active tiles 30
+  wake: queued 1948348, dispatched 1659150, pending 0, deferred 0, coalesced 289198, released-stale 0, rej_region 0, rej_full 0
+  readback: ticks issued 434, canIssue False, inFlight 1, pendingOps 0, ops total 116170, applied writes 229881, stale dropped 855, non-resident dropped 0, skipped issues 0, overflow frames 0
+  FLUID RATE (task 91): fixed 6.50 Hz, lava 1.08 Hz; since placement 45.04 s, 1070 frames = 23.8 FPS: ticks 179 = 3.97/s, SHORTFALL missed 113 = 2.51/s, blocked frames (total) 1283
+  DRAIN (task 97): whole-batch threshold 4096 ops, budget 1024/frame; since placement: batches landed 179, ops/batch 649, latency 4.96 + drain 1.00 + gap 1.00 frames, carried 0, applied whole 14; apply ms mean 1.20 p99 2.3 max (run) 2.35 over 178 frames
+  slots: live (last async) 0 / cap 750000; suspended False
+  GPU last tick: cpu.wake_queued_total=1948348 cpu.wake_dispatched_total=1659150 cpu.promote_dispatches=179 cpu.wake_dispatched_lasttick=12376 cpu.wake_rej_region=0 cpu.wake_rej_full=0 | promote.seen=12376 promote.ALLOCATED=579 promote.rej_owned=1376 promote.rej_notmobile=10998 intent.awake=1753 intent.CLAIMS=634 commit.claims_seen=601 commit.APPLIED=601 intent.orphan_freed=575 intent.no_destination=73 commit.rej_home=0 commit.rej_dst_not_air=0 PROBE.promote_ran(ABCD)=43981 PROBE.saw_wakecount=12376 PROBE.saw_regioncells=15728640 PROBE.saw_tick=434 promote.rej_radius=0 PROBE.saw_material_at_wake0=0 promote.rej_poolfull=0
+
+  --- MEMORY LEDGER (end of run; GPU = Metal buffers, native = NativeArray, managed = arrays) ---
+  owner                                           GPU MB  native MB  managed MB
+  TerrainClipmap (GPU mirror)                      189.6      278.3        72.3
+  BrickDataPool (CPU bricks)                         0.0        0.0         0.0
+  ChunkStore                                       390.3       72.5        58.6
+  LODCascadeManager                             (not present)
+  StreamManager (+TerrainGen map, workers)           0.0        0.0         0.1
+  CoalesceScheduler                                  0.0        0.0         0.0
+  FarField (far band)                               29.2        0.0         0.0
+  Fluid simulation                                 154.5        0.0         1.5
+  LightingDriver                                     0.0        0.0         0.0
+  RaymarchFeature statics                           61.0        0.0         0.2
+  SUM of the above                                 824.5      350.8       132.7   = 1308.0 MB
+  Unity totals: allocated 618.8 MB, reserved 797.8 MB, graphics driver 0.0 MB, managed heap 172.0 MB  (Profiler figures may read 0 in a release player)
+
+  --- POOL PEAKS (capacity / in use / peak since start; MB = whole cap and cap at peak x 1.25) ---
+  pool                    capacity    in use      peak  peak/cap  B/unit   cap MB  1.25pk MB
+  tier0 bricks              570000    236309    236309     41.5%     512    278.3      144.2
+  cascade tier 1          (not present)
+  cascade tier 2          (not present)
+  GPU brick pool            254400    120405    120405     47.3%     512    124.2       73.5
+  GPU brick pool: refused (pool full) 0, held as air now 0, CPU->GPU table 3.3 MB
+  fluid terrain dir             64         0         0      0.0%   32800      2.0        0.0
+  fluid terrain dir: GPU 1.1 MB, uploads 0, refused (at 1024) 0
+  fluid tiles (32^3)           480        30        30      6.3%  274472    125.6        9.9
+  fluid tiles refused (pool full, since start): 0   acquired 30  released 0
+
+  STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 236,309 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 120,405 refused 0 (124.2 MB), in use 120,405, sealed 30,621 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2109.4 MB, peak 2307.9 MB of the 3,000 MB cap
