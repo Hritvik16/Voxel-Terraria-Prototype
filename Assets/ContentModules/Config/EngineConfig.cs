@@ -503,6 +503,8 @@ public static class EngineConfig
     // hangs in the air as a raw cube. 1024 clears real demand with ~35%
     // headroom and took that artifact to 0.0% of sampled mobile voxels.
     //
+    // (Figures below are the 16 B/cell of that time; task 270b3 packed it to
+    // 8.375 B = 0.26 MiB per tile, 268 MiB at 1024 and 125.6 at the play pool's 480.)
     // THE COST IS MEMORY, AND IT IS PAID UP FRONT: the per-cell buffers are
     // 16 B/cell x 32,768 cells = 0.5 MiB PER TILE, allocated at this cap
     // whether or not any fluid exists. 512 -> 1024 is 264 -> 520 MB on an

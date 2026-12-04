@@ -1,0 +1,402 @@
+== isolated_awake_cap64: 500 ticks
+t    0 ops+     36 applied       72 stale     0 hash 5914e1e4647e0137 tiles  33 floating    36
+t    1 ops+     36 applied      144 stale     0 hash 602c4b9392dd5ab7 tiles  34 floating    36
+t    2 ops+     36 applied      216 stale     0 hash abbdc6777fd35a37 tiles  42 floating    36
+t   49 ops+    944 applied     2104 stale     0 hash 50f780442768e3b7 tiles  56 floating    11
+t   99 ops+   1204 applied     4512 stale     0 hash 17d883bf26b01e87 tiles  59 floating    13
+t  149 ops+   1196 applied     6904 stale     0 hash 538c4179d2f60fc7 tiles  60 floating    16
+t  199 ops+   1102 applied     9108 stale     0 hash 7186eb059caaddd7 tiles  60 floating    21
+t  249 ops+   1020 applied    11148 stale     0 hash a70cc4b3ac8c7417 tiles  60 floating    23
+t  299 ops+    865 applied    12878 stale     0 hash 2f06f794a31a156f tiles  60 floating     9
+t  349 ops+    129 applied    13136 stale     0 hash 7603cac007de2ebf tiles  60 floating     0
+t  399 ops+      0 applied    13136 stale     0 hash 7603cac007de2ebf tiles  60 floating     0
+t  449 ops+      0 applied    13136 stale     0 hash 7603cac007de2ebf tiles  60 floating     0
+t  499 ops+      0 applied    13136 stale     0 hash 7603cac007de2ebf tiles  60 floating     0
+END counts: water 90 lava 0 honey 0 oil 0 sand 90 steam 0 obsidian 0 cooled 0 stone 28909; floating 0; last tick with an op 324
+layers (fluid voxels, y up from -64): 0,0,0,0,0,90,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+marks: cells 12270 narrow 866 broad 11404 both 0
+tiles: acquired 60 released 0 peak 60 displaced 0
+#counters (may differ): exhaustions 0 queued 308088 coalesced 94188 rej_region 0 rej_full 0
+#dedup skips 93646 of which a repeat would have done something 0; requested 214262
+#memory: GPU all 28644912 active set 17630464 bytes, 2097152 cells
+== isolated_dense: 500 ticks
+t    0 ops+     18 applied       36 stale     0 hash fb4e81b3953e0137 tiles  -1 floating    36
+t    1 ops+     18 applied       72 stale     0 hash 92263494c6987fb7 tiles  -1 floating    36
+t    2 ops+     18 applied      108 stale     0 hash 0436827ba90d49b7 tiles  -1 floating    36
+t   49 ops+    420 applied      948 stale     0 hash 839130df99a55567 tiles  -1 floating    20
+t   99 ops+    458 applied     1864 stale     0 hash 856bc711aec458a7 tiles  -1 floating    40
+t  149 ops+    442 applied     2748 stale     0 hash 62908f63f3074a77 tiles  -1 floating    61
+t  199 ops+    401 applied     3550 stale     0 hash ca06bf7c221374bf tiles  -1 floating    81
+t  249 ops+    391 applied     4332 stale     0 hash a628ae96a05a33ef tiles  -1 floating    99
+t  299 ops+    314 applied     4960 stale     0 hash 4c6c446cad9ac62f tiles  -1 floating    90
+t  349 ops+      0 applied     4960 stale     0 hash 4c6c446cad9ac62f tiles  -1 floating    90
+t  399 ops+      0 applied     4960 stale     0 hash 4c6c446cad9ac62f tiles  -1 floating    90
+t  449 ops+      0 applied     4960 stale     0 hash 4c6c446cad9ac62f tiles  -1 floating    90
+t  499 ops+      0 applied     4960 stale     0 hash 4c6c446cad9ac62f tiles  -1 floating    90
+END counts: water 90 lava 0 honey 0 oil 0 sand 90 steam 0 obsidian 0 cooled 0 stone 28909; floating 90; last tick with an op 292
+layers (fluid voxels, y up from -64): 0,0,0,0,0,45,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,10,0,0,0,0,0,0,0,10,0,0,0,0,0,0,0,15,0,0,0,0,0,0,0,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+marks: cells 4538 narrow 422 broad 4116 both 0
+#counters (may differ): exhaustions 0 queued 111222 coalesced 33417 rej_region 162 rej_full 0
+#dedup skips 126871 of which a repeat would have done something 0; requested 292169
+#memory: GPU all 19796272 active set 8781824 bytes, 1048576 cells
+== settle_awake_cap64: 2000 ticks
+t    0 ops+      0 applied        0 stale     0 hash 7c78d50f00038e45 tiles   0 floating     0
+t    1 ops+      0 applied        0 stale     0 hash 7c78d50f00038e45 tiles   0 floating     0
+t    2 ops+      0 applied        0 stale     0 hash 7c78d50f00038e45 tiles   0 floating     0
+t   49 ops+   5310 applied    10620 stale     0 hash 7997576dfc190545 tiles  16 floating   110
+t   99 ops+   8648 applied    27916 stale     0 hash 7fb0bb6243368445 tiles  16 floating    91
+t  149 ops+   6936 applied    41788 stale     0 hash 35c1159e76ad73b5 tiles  16 floating    71
+t  199 ops+   5976 applied    53740 stale     0 hash 47a655f3baaef795 tiles  16 floating    50
+t  249 ops+   5146 applied    64032 stale     0 hash 657e0d4fca4f8065 tiles  16 floating    26
+t  299 ops+   3190 applied    70412 stale     0 hash 4319a050aaf5c385 tiles  16 floating     1
+t  349 ops+    339 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles  16 floating     0
+t  399 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles  16 floating     0
+t  449 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles  16 floating     0
+t  499 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles  16 floating     0
+t  549 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles  12 floating     0
+t  599 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles  12 floating     0
+t  649 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles  12 floating     0
+t  699 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles  12 floating     0
+t  749 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles  12 floating     0
+t  799 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles  12 floating     0
+t  849 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t  899 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t  949 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t  999 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1049 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1099 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1149 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1199 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1249 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1299 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1349 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1399 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1449 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1499 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1549 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1599 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1649 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1699 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1749 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1799 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1849 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1899 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1949 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+t 1999 ops+      0 applied    71090 stale     0 hash f1972a3e8f4c26d5 tiles   0 floating     0
+END counts: water 1000 lava 0 honey 0 oil 0 sand 0 steam 0 obsidian 0 cooled 0 stone 2212; floating 0; last tick with an op 322
+layers (fluid voxels, y up from -64): 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,196,196,196,196,157,8,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,50,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+marks: cells 48360 narrow 22730 broad 25630 both 0
+tiles: acquired 16 released 16 peak 16 displaced 0
+#counters (may differ): exhaustions 0 queued 692046 coalesced 413428 rej_region 0 rej_full 0
+#dedup skips 497558 of which a repeat would have done something 0; requested 613492
+#memory: GPU all 28644912 active set 17630464 bytes, 2097152 cells
+== settle_mask_cap64: 2000 ticks
+t    0 ops+      0 applied        0 stale     0 hash 7c78d50f00038e45 tiles   4 floating     0
+t    1 ops+      0 applied        0 stale     0 hash 7c78d50f00038e45 tiles   4 floating     0
+t    2 ops+      0 applied        0 stale     0 hash 7c78d50f00038e45 tiles   4 floating     0
+t   49 ops+   4698 applied     9396 stale     0 hash b53aff59bf73d6f5 tiles  12 floating   100
+t   99 ops+   7988 applied    25372 stale     0 hash 430c3e04bf2a2fd5 tiles  12 floating    99
+t  149 ops+   7665 applied    40702 stale     0 hash 883db1594a116c65 tiles  12 floating    76
+t  199 ops+   6426 applied    53554 stale     0 hash 0b7c3ef3e8fecfa5 tiles  12 floating    55
+t  249 ops+   5299 applied    64152 stale     0 hash 06a810b8c3af2815 tiles  12 floating    30
+t  299 ops+   3088 applied    70328 stale     0 hash a2af9e0de808e835 tiles  12 floating     3
+t  349 ops+    221 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  399 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  449 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  499 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  549 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  599 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  649 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  699 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  749 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  799 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  849 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  899 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  949 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t  999 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1049 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1099 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1149 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1199 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1249 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1299 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1349 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1399 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1449 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1499 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1549 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1599 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1649 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1699 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1749 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1799 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1849 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1899 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1949 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+t 1999 ops+      0 applied    70770 stale     0 hash f4e01aabec928f85 tiles  12 floating     1
+END counts: water 1000 lava 0 honey 0 oil 0 sand 0 steam 0 obsidian 0 cooled 0 stone 2212; floating 1; last tick with an op 319
+layers (fluid voxels, y up from -64): 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,196,196,196,196,163,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,46,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+marks: cells 48234 narrow 22536 broad 25698 both 0
+tiles: acquired 12 released 0 peak 12 displaced 0
+#counters (may differ): exhaustions 0 queued 693882 coalesced 417118 rej_region 0 rej_full 0
+#dedup skips 872194 of which a repeat would have done something 0; requested 932702
+#memory: GPU all 28644912 active set 17630464 bytes, 2097152 cells
+== breach_awake_cap256: 1600 ticks
+t    0 ops+      0 applied        0 stale     0 hash 283b39704e0a9f32 tiles   0 floating     0
+t    1 ops+      0 applied        0 stale     0 hash 283b39704e0a9f32 tiles   0 floating     0
+t    2 ops+      0 applied        0 stale     0 hash 283b39704e0a9f32 tiles   0 floating     0
+t   49 ops+  21845 applied    43690 stale     0 hash ad8a14dd04cac5f2 tiles  16 floating   612
+t   99 ops+  48747 applied   141184 stale     0 hash 5fbf102a15a82a7a tiles  16 floating   768
+t  149 ops+  53954 applied   249092 stale     0 hash df84835604de939e tiles  22 floating   693
+t  199 ops+  56975 applied   363042 stale     0 hash fb8ceb725f4e4996 tiles  23 floating   670
+t  249 ops+  61867 applied   486776 stale     0 hash cb485dd8cdb4ac8e tiles  24 floating   693
+t  299 ops+  66649 applied   620074 stale     0 hash 04267f64f6d4498e tiles  25 floating   732
+t  349 ops+  69961 applied   759996 stale     0 hash 893bd466c077c936 tiles  25 floating   709
+t  399 ops+  71501 applied   902904 stale    28 hash 96fb043cd08f4246 tiles  25 floating   739
+t  449 ops+  78550 applied  1059776 stale   100 hash f24d2ffbc4e35ba8 tiles  29 floating   703
+t  499 ops+  79744 applied  1219148 stale   132 hash 9c5e21c254702098 tiles  34 floating   707
+t  549 ops+  84197 applied  1387483 stale   149 hash f2165c390ce06238 tiles  37 floating   705
+t  599 ops+  85273 applied  1557934 stale   178 hash f3d99b7e584a989c tiles  42 floating   689
+t  649 ops+  85007 applied  1727878 stale   197 hash 497511301c5b5364 tiles  46 floating   682
+t  699 ops+  86556 applied  1900704 stale   241 hash 0053c26bee42ad0e tiles  48 floating   678
+t  749 ops+  92801 applied  2082763 stale   529 hash 045802da9af77fe0 tiles  49 floating   628
+t  799 ops+  93422 applied  2262433 stale   738 hash e369f6da911f3656 tiles  48 floating   607
+t  849 ops+  97652 applied  2448694 stale   878 hash e3541a589e82dbda tiles  48 floating   593
+t  899 ops+  98259 applied  2634914 stale   963 hash 148dab8ea4f93678 tiles  46 floating   586
+t  949 ops+  99452 applied  2822615 stale  1007 hash 6621c2f6c73b7ad8 tiles  51 floating   575
+t  999 ops+  99406 applied  3008383 stale  1045 hash 5660cd12a2a544a4 tiles  51 floating   592
+t 1049 ops+  99282 applied  3184378 stale  1074 hash 9f632fb0881f7174 tiles  50 floating   530
+t 1099 ops+  98917 applied  3349683 stale  1126 hash 9ab9e3028e211f42 tiles  51 floating   524
+t 1149 ops+  98424 applied  3506407 stale  1156 hash 88644f767daf64ea tiles  50 floating   500
+t 1199 ops+ 101230 applied  3662588 stale  1177 hash eb2c158fb42c2418 tiles  51 floating   504
+t 1249 ops+  99509 applied  3813406 stale  1203 hash 3257e5d761a2c9d6 tiles  52 floating   496
+t 1299 ops+  97831 applied  3957720 stale  1215 hash cf355bebfbc5ac16 tiles  52 floating   467
+t 1349 ops+  97102 applied  4099514 stale  1225 hash aa507a817101ecb6 tiles  52 floating   467
+t 1399 ops+  99522 applied  4243362 stale  1231 hash eae4307d1466f472 tiles  54 floating   444
+t 1449 ops+  98256 applied  4383417 stale  1234 hash 197c564b36444df2 tiles  55 floating   484
+t 1499 ops+  95613 applied  4515777 stale  1240 hash f6e54581c84be28e tiles  54 floating   396
+t 1549 ops+  93803 applied  4644595 stale  1254 hash 3c7d302e1e0a3dd4 tiles  53 floating   407
+t 1599 ops+  92605 applied  4768771 stale  1256 hash 33c384e8a85307a4 tiles  55 floating   367
+END counts: water 29295 lava 1630 honey 0 oil 0 sand 0 steam 37 obsidian 0 cooled 729 stone 77604; floating 367; last tick with an op 1599
+layers (fluid voxels, y up from -64): 0,0,0,0,0,5422,3759,2249,1336,805,495,324,218,156,96,75,48,30,19,57,26,4,1,0,2,28,10,5,7,0,3,57,9,0,0,0,0,46,1,0,0,0,1,49,3,4,0,0,3,54,3,0,2,0,1,50,5,5,3,0,1,61,6,0,5,0,8,28,8,5,7,1,7,1158,1154,1151,1144,1141,1128,1109,1094,1057,1009,942,823,727,626,503,360,190,33,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,2,0,0,0,0,0,0,0,0,0,0
+marks: cells 3877188 narrow 1525327 broad 2351859 both 2
+tiles: acquired 246 released 191 peak 56 displaced 0
+#counters (may differ): exhaustions 0 queued 46379161 coalesced 26962000 rej_region 299 rej_full 0
+#dedup skips 25809304 of which a repeat would have done something 0; requested 22364960
+#memory: GPU all 81339696 active set 70325248 bytes, 8388608 cells
+== breach_mask_cap256: 1000 ticks
+t    0 ops+      0 applied        0 stale     0 hash 283b39704e0a9f32 tiles  12 floating     0
+t    1 ops+      0 applied        0 stale     0 hash 283b39704e0a9f32 tiles  12 floating     0
+t    2 ops+      0 applied        0 stale     0 hash 283b39704e0a9f32 tiles  12 floating     0
+t   49 ops+  21979 applied    43958 stale     0 hash 2ac8f668a47455c6 tiles  16 floating   618
+t   99 ops+  48722 applied   141402 stale     0 hash 372cac4eee476e1a tiles  18 floating   747
+t  149 ops+  53816 applied   249034 stale     0 hash adb15a1fe4c6c9a6 tiles  18 floating   704
+t  199 ops+  56954 applied   362942 stale     0 hash b2f8fc12a2e5ffd2 tiles  20 floating   724
+t  249 ops+  62227 applied   487396 stale     0 hash 3cf9118da2b10b82 tiles  20 floating   715
+t  299 ops+  66337 applied   620070 stale     0 hash 3b8bc06e960534d6 tiles  20 floating   740
+t  349 ops+  70185 applied   760440 stale     0 hash a3610201f2731816 tiles  20 floating   709
+t  399 ops+  71286 applied   902877 stale    41 hash 86bd77879015ab9a tiles  20 floating   736
+t  449 ops+  77810 applied  1058269 stale   113 hash 3f13ce53a8b070a4 tiles  22 floating   713
+t  499 ops+  79870 applied  1217930 stale   132 hash b3f4d1ed35ba9668 tiles  25 floating   716
+t  549 ops+  82235 applied  1382354 stale   146 hash 41b15b175a41e286 tiles  29 floating   718
+t  599 ops+  85895 applied  1554018 stale   182 hash c62d50e5b33e18c2 tiles  32 floating   667
+t  649 ops+  85641 applied  1725225 stale   201 hash 3aeebf8d73dc3eee tiles  35 floating   657
+t  699 ops+  84067 applied  1893103 stale   235 hash 988349af3f007886 tiles  38 floating   641
+t  749 ops+  90287 applied  2069405 stale   524 hash 404547f51b5dc16a tiles  40 floating   667
+t  799 ops+  93858 applied  2249555 stale   737 hash eb131462261b3760 tiles  42 floating   607
+t  849 ops+  94598 applied  2435226 stale   890 hash 11a7e9f04b2c5bb4 tiles  41 floating   618
+t  899 ops+  95900 applied  2621510 stale   974 hash e03bd68cf7f802ec tiles  42 floating   588
+t  949 ops+  99068 applied  2809390 stale  1049 hash 1acc9a295b8a85a4 tiles  42 floating   528
+t  999 ops+  99304 applied  2998008 stale  1097 hash 0804cc65466a62e2 tiles  42 floating   531
+END counts: water 29387 lava 1706 honey 0 oil 0 sand 0 steam 88 obsidian 0 cooled 653 stone 77604; floating 531; last tick with an op 999
+layers (fluid voxels, y up from -64): 0,0,0,0,0,4240,2462,1401,743,468,331,237,176,123,90,65,44,36,28,79,55,41,28,15,7,37,15,4,8,4,2,62,13,2,0,0,2,61,14,0,1,0,2,70,10,1,1,0,2,59,12,1,3,1,1,56,15,7,2,1,0,67,7,1,3,3,11,34,18,5,5,8,6,1163,1160,1152,1150,1148,1144,1131,1128,1113,1099,1079,1056,1013,968,877,799,704,624,531,434,278,90,7,0,0,0,2,0,0,1,1,2,2,0,1,0,2,0,2,1,3,1,0,0,0,1,1,0,3,1,0,3,0,0,0
+marks: cells 2135169 narrow 900238 broad 1234931 both 0
+tiles: acquired 71 released 29 peak 42 displaced 0
+#counters (may differ): exhaustions 0 queued 32325568 coalesced 19511173 rej_region 54 rej_full 0
+#dedup skips 43998333 of which a repeat would have done something 0; requested 36491664
+#memory: GPU all 81339696 active set 70325248 bytes, 8388608 cells
+== mixed_awake_cap128: 1200 ticks
+t    0 ops+   2328 applied     4656 stale     0 hash 57c7a0839d12a189 tiles   8 floating  1111
+t    1 ops+   4094 applied    12844 stale     0 hash a84ca947b383b569 tiles  13 floating  2628
+t    2 ops+   4705 applied    22254 stale     0 hash 829477ef69ffad15 tiles  15 floating  3716
+t   49 ops+ 245828 applied   511678 stale  1116 hash b15359e2a73e242d tiles  27 floating  1914
+t   99 ops+  75486 applied   662570 stale  1156 hash d2d0d09835c4a9eb tiles  31 floating   281
+t  149 ops+  52041 applied   766614 stale  1175 hash 2b1639b5d735753f tiles  34 floating   156
+t  199 ops+  48054 applied   862690 stale  1190 hash f17f46beea39ea5d tiles  39 floating    65
+t  249 ops+  75496 applied  1010043 stale  2487 hash 7af27c87cec3df79 tiles  42 floating   118
+t  299 ops+  68955 applied  1138152 stale  2590 hash d388b30a57c45897 tiles  46 floating    25
+t  349 ops+  59988 applied  1215548 stale  2594 hash 55f15c1f79d79655 tiles  51 floating     8
+t  399 ops+  57663 applied  1278676 stale  2594 hash b2ce151f5965bffb tiles  56 floating    28
+t  449 ops+  65446 applied  1355446 stale  2598 hash 5f5d3c02c4cfa27d tiles  62 floating    23
+t  499 ops+  59509 applied  1417578 stale  2598 hash 9e452c5bacc59f51 tiles  65 floating     1
+t  549 ops+  51280 applied  1450106 stale  2598 hash 1452de294b9470c1 tiles  57 floating    13
+t  599 ops+  53743 applied  1468112 stale  2598 hash 801ec74a16fc7069 tiles  59 floating     0
+t  649 ops+  53867 applied  1480196 stale  2598 hash 3c5312c7f1f4e3d9 tiles  60 floating     0
+t  699 ops+  54653 applied  1488212 stale  2598 hash 617a9e0753cf80cd tiles  59 floating     3
+t  749 ops+  54287 applied  1495432 stale  2598 hash 9993648824a643b9 tiles  60 floating     0
+t  799 ops+  55333 applied  1501238 stale  2598 hash fbd51e4ec78c7965 tiles  60 floating     0
+t  849 ops+  54332 applied  1506000 stale  2598 hash e9cc7eb602603071 tiles  56 floating     6
+t  899 ops+  55496 applied  1510022 stale  2598 hash 4ab9acfdca76e02d tiles  51 floating     0
+t  949 ops+  54787 applied  1514236 stale  2598 hash e7b9f8f7d810910d tiles  42 floating     0
+t  999 ops+  55397 applied  1517102 stale  2598 hash ea1295399ff20909 tiles  38 floating     1
+t 1049 ops+  54906 applied  1520866 stale  2598 hash f333530389815475 tiles  27 floating     0
+t 1099 ops+  55716 applied  1523838 stale  2598 hash bb657831c39f012d tiles  23 floating     1
+t 1149 ops+  54839 applied  1527296 stale  2598 hash 3215e4878536e0e1 tiles  22 floating     2
+t 1199 ops+  55755 applied  1530326 stale  2598 hash 012cd18956353b01 tiles  22 floating     0
+END counts: water 3160 lava 178 honey 1485 oil 1088 sand 3018 steam 0 obsidian 0 cooled 632 stone 16951; floating 0; last tick with an op 1199
+layers (fluid voxels, y up from -64): 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2613,1992,1056,243,6,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+marks: cells 2980136 narrow 181391 broad 2798362 both 383
+tiles: acquired 328 released 306 peak 65 displaced 0
+#counters (may differ): exhaustions 0 queued 31634063 coalesced 24715378 rej_region 279 rej_full 0
+#dedup skips 65907378 of which a repeat would have done something 0; requested 46068372
+#memory: GPU all 46209840 active set 35195392 bytes, 4194304 cells
+== walk_awake_cap128: 1200 ticks
+t    0 ops+   1503 applied     3006 stale     0 hash 3fdd7fd568928ee5 tiles   5 floating  1020
+t    1 ops+   2168 applied     7342 stale     0 hash 2222a9dc5957990d tiles   7 floating  1840
+t    2 ops+   2523 applied    12388 stale     0 hash 3b7d530cbb1e232d tiles   8 floating  2478
+t   49 ops+ 120620 applied   253610 stale     9 hash d0d7c5f981cd4025 tiles  11 floating  1255
+t   99 ops+ 100394 applied   454398 stale     9 hash c1ff49a6e546b22d tiles  19 floating  2384
+t  149 ops+  88701 applied   631430 stale   194 hash 6fe4a5ca2c4a5e9d tiles  14 floating  2235
+t  199 ops+  45022 applied   721474 stale   194 hash 6230788f7af0447d tiles  10 floating   110
+t  249 ops+   1686 applied   724846 stale   194 hash c72790ee14363855 tiles  10 floating   112
+t  299 ops+   6717 applied   738280 stale   194 hash 23c7e47236389595 tiles  13 floating    85
+t  349 ops+   6809 applied   751898 stale   194 hash 2316dbefee21c8c5 tiles  12 floating    86
+t  399 ops+   6756 applied   765410 stale   194 hash e93d9d82e1f3cc05 tiles   8 floating    84
+t  449 ops+   5871 applied   777152 stale   194 hash 8164916e460a0025 tiles  10 floating    32
+t  499 ops+   2330 applied   781812 stale   194 hash 636777cf3165f945 tiles  12 floating    28
+t  549 ops+   1289 applied   784390 stale   194 hash 64f7602107cd0435 tiles  13 floating    22
+t  599 ops+    439 applied   785268 stale   194 hash 4120b0b12ce3ccb5 tiles  10 floating    21
+t  649 ops+      0 applied   785268 stale   194 hash 4120b0b12ce3ccb5 tiles  10 floating    21
+t  699 ops+     11 applied   785290 stale   194 hash f6aa6027240b6f65 tiles  13 floating    19
+t  749 ops+    241 applied   785772 stale   194 hash f4d0889dba291975 tiles  12 floating    20
+t  799 ops+    970 applied   787712 stale   194 hash 1a0035661785e985 tiles   8 floating    14
+t  849 ops+    815 applied   789342 stale   194 hash 01ee69278341b835 tiles  10 floating    11
+t  899 ops+     18 applied   789378 stale   194 hash 2bb71d5d0876cea5 tiles  12 floating    11
+t  949 ops+      0 applied   789378 stale   194 hash 2bb71d5d0876cea5 tiles  13 floating    11
+t  999 ops+      0 applied   789378 stale   194 hash 2bb71d5d0876cea5 tiles  10 floating    11
+t 1049 ops+      0 applied   789378 stale   194 hash 2bb71d5d0876cea5 tiles  10 floating    11
+t 1099 ops+      0 applied   789378 stale   194 hash 2bb71d5d0876cea5 tiles  13 floating    11
+t 1149 ops+      0 applied   789378 stale   194 hash 2bb71d5d0876cea5 tiles  12 floating    11
+t 1199 ops+      0 applied   789378 stale   194 hash 2bb71d5d0876cea5 tiles   8 floating    11
+END counts: water 6171 lava 0 honey 0 oil 0 sand 6171 steam 0 obsidian 0 cooled 0 stone 24889; floating 11; last tick with an op 894
+layers (fluid voxels, y up from -64): 0,0,0,0,0,2613,1885,1201,431,41,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+marks: cells 719827 narrow 68438 broad 651389 both 0
+tiles: acquired 619 released 611 peak 19 displaced 0
+#counters (may differ): exhaustions 0 queued 17752572 coalesced 15637397 rej_region 6318 rej_full 0
+#dedup skips 79787150 of which a repeat would have done something 0; requested 49793734
+#memory: GPU all 46209840 active set 35195392 bytes, 4194304 cells
+== walk_mask_cap128: 800 ticks
+t    0 ops+   1503 applied     3006 stale     0 hash 3fdd7fd568928ee5 tiles   5 floating  1020
+t    1 ops+   2168 applied     7342 stale     0 hash ebe3154b42885bfd tiles   5 floating  1830
+t    2 ops+   2526 applied    12394 stale     0 hash c2e1adb35282269d tiles   6 floating  2470
+t   49 ops+ 121026 applied   254444 stale     1 hash 48b3c5cf143e03d5 tiles   9 floating  1237
+t   99 ops+ 101081 applied   456606 stale     1 hash 9b7ebb01ef08a06d tiles  15 floating  2305
+t  149 ops+  87394 applied   630902 stale   247 hash ccbd84d82e88a7f5 tiles  12 floating  2262
+t  199 ops+  44277 applied   719456 stale   247 hash 301f685bf631ef9d tiles   9 floating    86
+t  249 ops+   1647 applied   722750 stale   247 hash 452f7150ddc1bf2d tiles   9 floating   100
+t  299 ops+   5384 applied   733518 stale   247 hash 5e4f6c853e490ecd tiles  12 floating    81
+t  349 ops+   6366 applied   746250 stale   247 hash b65020448537badd tiles  12 floating    79
+t  399 ops+   6855 applied   759960 stale   247 hash 05aed5267b089cbd tiles   8 floating    96
+t  449 ops+   6495 applied   772950 stale   247 hash e4aeed6c108687b5 tiles  10 floating    44
+t  499 ops+   2861 applied   778672 stale   247 hash d584a677cd93b945 tiles  12 floating    34
+t  549 ops+    735 applied   780142 stale   247 hash 6ab51a340c618235 tiles  12 floating    23
+t  599 ops+    426 applied   780994 stale   247 hash afdc186180835965 tiles   9 floating    24
+t  649 ops+      0 applied   780994 stale   247 hash afdc186180835965 tiles   9 floating    24
+t  699 ops+     21 applied   781036 stale   247 hash a5ef227cedf30c45 tiles  12 floating    23
+t  749 ops+    291 applied   781618 stale   247 hash c2dbde9a2bbfc9d5 tiles  12 floating    21
+t  799 ops+   1156 applied   783930 stale   247 hash bd58ec631528eff5 tiles   8 floating    17
+END counts: water 6171 lava 0 honey 0 oil 0 sand 6171 steam 0 obsidian 0 cooled 0 stone 24889; floating 17; last tick with an op 799
+layers (fluid voxels, y up from -64): 0,0,0,0,0,2558,1895,1214,467,37,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+marks: cells 715315 narrow 66311 broad 649004 both 0
+tiles: acquired 382 released 374 peak 15 displaced 0
+#counters (may differ): exhaustions 0 queued 17728056 coalesced 15605435 rej_region 6309 rej_full 0
+#dedup skips 93637503 of which a repeat would have done something 0; requested 53523999
+#memory: GPU all 46209840 active set 35195392 bytes, 4194304 cells
+== breach_starved_cap10: 800 ticks
+t    0 ops+      0 applied        0 stale     0 hash 283b39704e0a9f32 tiles   0 floating     0
+t    1 ops+      0 applied        0 stale     0 hash 283b39704e0a9f32 tiles   0 floating     0
+t    2 ops+      0 applied        0 stale     0 hash 283b39704e0a9f32 tiles   0 floating     0
+t   49 ops+  22031 applied    44062 stale     0 hash 932cd96464a67a02 tiles  10 floating   642
+t   99 ops+  46254 applied   136570 stale     0 hash c84b6576e9870d06 tiles  10 floating   755
+t  149 ops+  43808 applied   224186 stale     0 hash b1eec36626611382 tiles  10 floating   875
+t  199 ops+  43178 applied   310542 stale     0 hash 2b882406f50a5f3e tiles  10 floating  1076
+t  249 ops+  48231 applied   407004 stale     0 hash 562c7cbb2c647816 tiles  10 floating  1264
+t  299 ops+  51578 applied   510158 stale     0 hash 8b956da53c69de12 tiles  10 floating  1432
+t  349 ops+  54580 applied   619269 stale    13 hash 4a5a6310459bd204 tiles  10 floating  1615
+t  399 ops+  43158 applied   705579 stale    15 hash ed444b80c90fab5a tiles  10 floating  1697
+t  449 ops+  39541 applied   784661 stale    15 hash c91976db7481d62e tiles  10 floating  1790
+t  499 ops+  35704 applied   856069 stale    15 hash c05aebfb09aeaa56 tiles  10 floating  1900
+t  549 ops+  31238 applied   918545 stale    15 hash 4e9fedf150438af6 tiles  10 floating  1951
+t  599 ops+  25651 applied   969847 stale    15 hash 6d627d405089eb36 tiles  10 floating  2008
+t  649 ops+  22332 applied  1014511 stale    15 hash 567deab859d0f846 tiles  10 floating  2004
+t  699 ops+  20908 applied  1056327 stale    15 hash 5e4e7a9b6cdbd5e2 tiles  10 floating  2089
+t  749 ops+  24289 applied  1104487 stale   153 hash 5be6a200440ce924 tiles  10 floating  2049
+t  799 ops+  22881 applied  1150239 stale   155 hash f63c1f2587d3d8a6 tiles  10 floating  2049
+END counts: water 29856 lava 2277 honey 0 oil 0 sand 0 steam 93 obsidian 0 cooled 82 stone 77604; floating 2049; last tick with an op 799
+layers (fluid voxels, y up from -64): 0,0,0,0,0,809,716,640,118,102,62,55,38,22,20,16,9,7,12,74,60,50,51,50,50,73,52,50,55,50,56,82,1352,804,506,352,280,287,198,177,151,123,97,106,31,4,1,0,1,45,0,0,0,0,0,47,1,2,0,0,0,51,1,0,3,0,0,12,0,0,4,0,1,1141,1112,1081,1034,980,943,943,941,944,939,942,938,938,936,933,931,925,901,878,843,794,713,569,945,945,945,1,1,2,0,0,1,1,0,3,1,1,0,2,4,0,1,0,0,4,3,5,0,1,0,3,8,4,1,29
+marks: cells 787396 narrow 362670 broad 424726 both 0
+tiles: acquired 23 released 13 peak 10 displaced 12
+#counters (may differ): exhaustions 298274 queued 11329271 coalesced 7455709 rej_region 153089 rej_full 0
+#dedup skips 100450069 of which a repeat would have done something 0; requested 58181492
+#memory: GPU all 13824504 active set 2810056 bytes, 327680 cells
+== pour_dense: 1000 ticks
+t    0 ops+     49 applied       98 stale     0 hash a98ab363df5e7341 tiles  -1 floating    49
+t    1 ops+     49 applied      196 stale     0 hash 84e92af097d47341 tiles  -1 floating    49
+t    2 ops+     49 applied      294 stale     0 hash c0b728f5d40c7341 tiles  -1 floating    49
+t   49 ops+   6760 applied    13814 stale     0 hash a7b378156a612881 tiles  -1 floating   105
+t   99 ops+  12264 applied    38342 stale     0 hash 5d5747a4560b5c61 tiles  -1 floating   105
+t  149 ops+  47050 applied   132442 stale     0 hash 4c549b78fe5ba5bb tiles  -1 floating   251
+t  199 ops+  19959 applied   172360 stale     0 hash 2f7b73b6c464c6ab tiles  -1 floating   167
+t  249 ops+  24951 applied   222262 stale     0 hash da27d6f35216eccd tiles  -1 floating   264
+t  299 ops+  31105 applied   284472 stale     0 hash 190fbda96eeb4ddd tiles  -1 floating   281
+t  349 ops+  46106 applied   375098 stale   560 hash 7cff388da860089a tiles  -1 floating   355
+t  399 ops+  49285 applied   473130 stale   737 hash f68226edadbb49d6 tiles  -1 floating   338
+t  449 ops+  42897 applied   558624 stale   834 hash fa669a3e2c3f42c8 tiles  -1 floating   277
+t  499 ops+  38859 applied   636150 stale   897 hash 2c4c1eb661204ea0 tiles  -1 floating   234
+t  549 ops+  32442 applied   700982 stale   915 hash 32a42ca5d5723d00 tiles  -1 floating   179
+t  599 ops+  28372 applied   757695 stale   924 hash 69934ffecedd9612 tiles  -1 floating   139
+t  649 ops+  24401 applied   806485 stale   926 hash 1421b287fee23388 tiles  -1 floating    69
+t  699 ops+  18667 applied   843813 stale   928 hash 98762fab79b5f914 tiles  -1 floating    44
+t  749 ops+   9956 applied   863723 stale   928 hash 79883e78a9756546 tiles  -1 floating    23
+t  799 ops+   3659 applied   871041 stale   928 hash d5bdd2b0605c58f8 tiles  -1 floating     7
+t  849 ops+     17 applied   871075 stale   928 hash 169bde19d9648e10 tiles  -1 floating     7
+t  899 ops+      0 applied   871075 stale   928 hash 169bde19d9648e10 tiles  -1 floating     7
+t  949 ops+      0 applied   871075 stale   928 hash 169bde19d9648e10 tiles  -1 floating     7
+t  999 ops+      0 applied   871075 stale   928 hash 169bde19d9648e10 tiles  -1 floating     7
+END counts: water 4433 lava 171 honey 0 oil 0 sand 891 steam 467 obsidian 0 cooled 396 stone 41051; floating 7; last tick with an op 803
+layers (fluid voxels, y up from -64): 0,0,0,0,0,1965,746,111,0,0,0,0,0,0,0,1115,530,154,1,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,441,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+marks: cells 566070 narrow 304244 broad 261801 both 25
+#counters (may differ): exhaustions 0 queued 7110692 coalesced 4604105 rej_region 3969 rej_full 0
+#dedup skips 104840188 of which a repeat would have done something 0; requested 60869180
+#memory: GPU all 19796272 active set 8781824 bytes, 1048576 cells
+== pour_awake_cap64: 1000 ticks
+t    0 ops+     49 applied       98 stale     0 hash a98ab363df5e7341 tiles   8 floating    49
+t    1 ops+     49 applied      196 stale     0 hash 84e92af097d47341 tiles   8 floating    49
+t    2 ops+     49 applied      294 stale     0 hash c0b728f5d40c7341 tiles   8 floating    49
+t   49 ops+   6693 applied    13680 stale     0 hash 5ab1e2200ac723e1 tiles  12 floating   114
+t   99 ops+  12320 applied    38320 stale     0 hash 8cce4a0bfd437ae1 tiles  12 floating   114
+t  149 ops+  46816 applied   131952 stale     0 hash 1ac565d5ff80ea53 tiles  12 floating   243
+t  199 ops+  19733 applied   171418 stale     0 hash eab9c6e4b80d5f0b tiles  12 floating   172
+t  249 ops+  23908 applied   219234 stale     0 hash 73809322561ac7a5 tiles  12 floating   253
+t  299 ops+  30434 applied   280102 stale     0 hash 410ea5600e88cde5 tiles  12 floating   243
+t  349 ops+  45697 applied   369935 stale   550 hash ab8247a12fd10792 tiles  15 floating   375
+t  399 ops+  53731 applied   476936 stale   704 hash 60ebb7064bbc8028 tiles  20 floating   327
+t  449 ops+  55347 applied   587282 stale   816 hash fca4049d2a7aff46 tiles  24 floating   283
+t  499 ops+  53857 applied   694817 stale   874 hash 07265cfc362bbdbe tiles  25 floating   197
+t  549 ops+  52061 applied   798864 stale   897 hash c5a3b8b51de66d70 tiles  27 floating   163
+t  599 ops+  48161 applied   895173 stale   900 hash a645f0d4e57bca12 tiles  28 floating   120
+t  649 ops+  46343 applied   978319 stale   902 hash d0d8e4aece3026aa tiles  29 floating    85
+t  699 ops+  40589 applied  1036173 stale   902 hash c77d29366cf8dbce tiles  33 floating    32
+t  749 ops+  29930 applied  1064933 stale   902 hash 74b0660d17b6c912 tiles  33 floating     7
+t  799 ops+  24116 applied  1075729 stale   902 hash 198ef7f714b4cebc tiles  33 floating     0
+t  849 ops+  21660 applied  1079287 stale   902 hash 2c3f8ae4b46b141c tiles  33 floating     0
+t  899 ops+  21878 applied  1081173 stale   902 hash e15d2410745a54cc tiles  33 floating     0
+t  949 ops+  21675 applied  1082957 stale   902 hash e15d2410745a54cc tiles  34 floating     0
+t  999 ops+  21929 applied  1084101 stale   902 hash e15d2410745a54cc tiles  34 floating     0
+END counts: water 4436 lava 180 honey 0 oil 0 sand 891 steam 17 obsidian 0 cooled 387 stone 41051; floating 0; last tick with an op 999
+layers (fluid voxels, y up from -64): 0,0,0,0,0,2038,761,80,0,0,0,0,0,0,0,1068,515,161,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+marks: cells 1054700 narrow 295938 broad 758751 both 11
+tiles: acquired 100 released 66 peak 34 displaced 0
+#counters (may differ): exhaustions 0 queued 13315886 coalesced 7799423 rej_region 120 rej_full 0
+#dedup skips 112201157 of which a repeat would have done something 0; requested 66787243
+#memory: GPU all 28644912 active set 17630464 bytes, 2097152 cells

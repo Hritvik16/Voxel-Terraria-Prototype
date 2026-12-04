@@ -95,7 +95,8 @@ public static class MemoryLedger
     /// Bytes per unit: a brick is 512 B of CPU array + 512 B of GPU mirror
     /// (BrickDataPool / TerrainClipmap / CascadeTierPool all allocate
     /// capacity * 512 B). A fluid tile is its cells in the four per-cell GPU
-    /// buffers (claim, slotAt, reacted, wakeMark: 16 B/cell) plus 40 B of
+    /// buffers (claim, slotAt, reacted, wakeMark: 8.375 B/cell since task 270b3,
+    /// 16 before) plus 40 B of
     /// per-tile directory (tileCoords 16 + activeTileSlots 4, GPU and CPU).
     public static List<string> PoolReport()
     {
@@ -142,7 +143,7 @@ public static class MemoryLedger
         else
         {
             Row($"fluid tiles ({tiles.TileEdge}^3)", tiles.TileCapacity, tiles.ResidentTiles, tiles.PeakResidentTiles,
-                (long)tiles.TileCells * 16 + 40);
+                VoxelEngine.Simulation.FluidTileMap.CellBytes(tiles.TileCells) + 40);
             lines.Add($"  fluid tiles refused (pool full, since start): {tiles.PoolExhaustionsTotal:N0}   " +
                       $"acquired {tiles.TilesAcquiredTotal:N0}  released {tiles.TilesReleasedTotal:N0}");
         }

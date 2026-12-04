@@ -33,6 +33,11 @@
 // and that the eye can see (a CPU-store line of sight). The water box is 21 x 31
 // x 21; it implies -fluidstrip, and each shot (2, 8, 20 s) also has a 6 degree
 // telephoto twin (`*_tele`). Before = `-smallmirror 1 -fluiddir 0` (frozen).
+//
+// Task 270b3: `-fluidsettle S` replaces the frame offsets: a shot at 3 s, at 6 s a 7x6x7 lava box 2 m above the dug
+// hole (so lava meets the poured water), shots, then a wait until no CA op was applied for 4 s (at most S s), the
+// `SETTLED` lines (material counts, water and lava per layer, floating fluid in the box hole +-64 x / z, -60..+50 y),
+// the fluid GPU bytes and -memledger's report. Counts only.
 using System;
 using System.Collections;
 using System.IO;
@@ -236,6 +241,38 @@ public partial class PlaygroundCapture
         L($"PLACED water {nW} voxels {wLo}..{wHi}, lava {nL} voxels at {lc}+(-3,0,-3)..(3,15,3), frame {f0}");
         L($"  same frame: wake queued {pg.DebugFluid.WakeRequestsQueuedTotal}, deferred {pg.DebugFluid.DeferredWakeRequests}, " +
           $"rej_region {pg.DebugFluid.WakeRejectedOutOfRegion}, rej_full {pg.DebugFluid.WakeRejectedFull}");
+        float settleS = ArgFloat("-fluidsettle", 0f);
+        if (settleS > 0f)
+        {
+            while (Time.unscaledTimeAsDouble - _rate0.t < 3.0) yield return null;
+            yield return CaptureTo("settle_1_pour_3s");
+            while (Time.unscaledTimeAsDouble - _rate0.t < 6.0) yield return null;
+            int nL2 = pg.DebugEdits.SetBox(hole + new int3(-3, 20, -3), hole + new int3(3, 25, 3), Materials.Lava);
+            L($"lava box over the hole at +6 s: {nL2} voxels");
+            while (Time.unscaledTimeAsDouble - _rate0.t < 9.0) yield return null;
+            yield return CaptureTo("settle_2_lava_9s");
+            long lastApplied = -1; double quietAt = Time.unscaledTimeAsDouble;
+            while (Time.unscaledTimeAsDouble - _rate0.t < settleS)
+            {
+                if (pg.DebugReadback.AppliedVoxelWrites != lastApplied)
+                { lastApplied = pg.DebugReadback.AppliedVoxelWrites; quietAt = Time.unscaledTimeAsDouble; }
+                else if (Time.unscaledTimeAsDouble - quietAt > 4.0) break;
+                yield return null;
+            }
+            L("");
+            L($"SETTLED after {quietAt - _rate0.t:F1} s ({(Time.unscaledTimeAsDouble - quietAt > 4.0 ? "no op for 4 s" : "STILL MOVING at the limit")}); " +
+              $"ticks {(sched?.IssuedTicks ?? 0) - _rate0.issued}");
+            SettledCensus(store, hole);
+            yield return CaptureTo("settle_3_end");
+            L($"fluid GPU: all {pg.DebugFluid.GpuAllocatedBytes()} B ({pg.DebugFluid.GpuAllocatedBytes() / 1048576.0:F1} MiB), " +
+              $"active set {pg.DebugFluid.GpuActiveSetBytes()} B ({pg.DebugFluid.GpuActiveSetBytes() / 1048576.0:F1} MiB)");
+            ProbeState(pg, store, hole, wLo, wHi, lc, false);
+            MemLedgerIfAsked();
+            File.WriteAllText(Path.Combine(_folder, "fluidprobe.txt"), _log.ToString());
+            Debug.Log("[PlaygroundCapture]\n" + _log);
+            yield return null;
+            Application.Quit(0); yield break;
+        }
         if (strip)
         {
             float[] secs = noShots ? new[] { 1f, 2f, 4f, 8f, 12f, 20f, 40f } : new[] { 1f, 2f, 4f, 8f, 12f, 20f };
@@ -275,6 +312,32 @@ public partial class PlaygroundCapture
         Debug.Log("[PlaygroundCapture]\n" + _log);
         yield return null;
         Application.Quit(0);
+    }
+
+    /// Task 270b3: what is in the store around the hole once the fluid rests.
+    private void SettledCensus(ChunkStore store, int3 hole)
+    {
+        var per = new long[256];
+        var sbW = new System.Text.StringBuilder(); var sbL = new System.Text.StringBuilder();
+        int floating = 0;
+        for (int y = hole.y - 60; y <= hole.y + 50; y++)
+        {
+            int w = 0, l = 0;
+            for (int z = hole.z - 64; z <= hole.z + 64; z++)
+            for (int x = hole.x - 64; x <= hole.x + 64; x++)
+            {
+                byte m = store.GetVoxel(new int3(x, y, z));
+                per[m]++;
+                if (m == Materials.Water) w++; else if (m == Materials.Lava) l++; else continue;
+                if (store.GetVoxel(new int3(x, y - 1, z)) == Materials.Air) floating++;
+            }
+            if (w > 0) sbW.Append($" {y - hole.y}:{w}");
+            if (l > 0) sbL.Append($" {y - hole.y}:{l}");
+        }
+        L($"SETTLED counts: water {per[Materials.Water]}, lava {per[Materials.Lava]}, obsidian {per[Materials.Obsidian]}, " +
+          $"cooled stone {per[Materials.CooledStone]}, steam {per[Materials.Steam]}; floating (air below) {floating}");
+        L("SETTLED water per layer (y - hole.y : voxels):" + sbW);
+        L("SETTLED lava per layer:" + sbL);
     }
 
     /// Task 93e: no solid voxel in the CPU store on the segment a..b (0.1 m steps,

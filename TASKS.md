@@ -2540,3 +2540,15 @@ lit / mined / TrySetVoxel reference, then a normal quit with loads in flight; `p
 (8) `PlayerConfig` / `LightingConfig.PollForChange` (`ConfigPoll`, every 0.5 s) for the per-frame callers; `ReloadIfChanged` unchanged for writers. (9) `DetachFluidSimulation` / a null attach never clears AttachWorld's world.
 (10) `PC_RPAsset` / `PC_Renderer`: SSAO, light shadow maps, opaque texture, lens flares OFF (bit-identical stills). Tests: `GameplayFixes270b2Tests` (7), `PlayerMotorTests` GroundProbe_* / FastMove_*, `GrappleTests` Hook_Passes*, `ClimbSlopeTests` ClimbExit_*,
 `ToolTierTests` PickTables_* / RiverLipAndFringe_*, `EditServiceTests` DetachFluidSimulation_*. Numbers: `Screenshots/270b2/urp_diff.txt`. Dropped pieces and why: HANDOFF 270b2.
+
+**Task 270b3 (fluid compaction taken from `agy/improvements` wave 2, owner 2026-12-03).** `FluidCA.compute`: `ReactedBuffer` 1 bit and `WakeMark` 2 bits a cell
+(set with `InterlockedOr`; a cell can read 3 = narrow + broad, only where a swap meets a mover that left `d` in the same dispatch: treated as broad, which the old store also gave);
+the tile directory is `FluidTileMap`'s open-addressed hash (int4 coord + slot, >= 4 x the pool, at least 4,096 = 64 KB; backward-shift release, no tombstones), uploaded only when
+`TileDirectoryVersion` moved (was a 128^3 ring: 8 MB GPU + 32 MB CPU + 8 MB scratch, uploaded every tick); `CSInitCells` / `CSInitSlots` clear the buffers on the GPU (no 180 MB of
+managed fill arrays); `RegionIndex` once instead of `InRegion` + `RegionIndex`; dense `RegionIndex` returns -1 outside the box. CPU: `FluidOpListReadback` dedups the 3x3x3 wakes inside
+one `ApplyRange`, `RequestWakeNeighbourhood` one lookup when all 27 share a tile, `NoteOpApplied` skips a repeat of the same tile in a tick, slot-ordered scans (`FillResidentTileCoords`).
+`FluidTileMap.CellBytes` = 8.375 B a cell; `GpuBytes()` takes no argument. Fluid GPU at play's 480 tiles 276.8 -> 154.5 MiB, fluid managed 41.4 -> 1.5 MiB.
+Proof tool: `Assets/Editor/FluidReplay.cs` (`-executeMethod FluidReplay.Run -fluidreplayout <file>`, Metal, NOT -nographics / -quit): 12 scripted scenes (breach + waterfall + lava,
+oil / honey / sand / steam, a walking centre, a starved pool, dense), one blocking tick at a time, hash every 50 ticks, counts, layers, WakeMark census. Only
+`isolated_awake_cap64` is repeatable run to run (the claim race is GPU thread order). Probe: `MODE=fluidprobe EXTRA="-fluidsettle 90 -memledger"` (water + lava, lava dropped into the pour
+at 6 s, SETTLED census). `run-fluid-tiled.sh` active-set bound 544 -> 288 MB (268 measured). Tests: `FluidTileMapTests` SpatialHash_* / CellBytes_*. Not taken: debug-counter gate, SetInt4.

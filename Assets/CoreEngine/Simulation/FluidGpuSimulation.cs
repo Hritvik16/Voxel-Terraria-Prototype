@@ -83,6 +83,8 @@ namespace VoxelEngine.Simulation
     {
         // Kernel indices, resolved once in the constructor.
         private readonly int _kClear, _kPromote, _kReact, _kIntent, _kCommit, _kSweep, _kFinalize, _kWakeScan, _kRecycle;
+        private readonly int _kInitCells, _kInitSlots;
+        private readonly int[] _allKernels;
         private readonly ComputeShader _cs;
 
         private readonly int3 _regionDims;
@@ -288,15 +290,19 @@ namespace VoxelEngine.Simulation
         /// The sparse active set, or null for the original dense region.
         public FluidTileMap Tiles { get; }
 
-        private GraphicsBuffer _tileDirectory, _tileCoords, _activeTileSlots, _dummyTileBuf;
-        private int[] _dirScratch, _coordScratch, _activeScratch;
-        private int _tileShift, _tileCellShift, _ringShiftY, _ringShiftZ;
+        private GraphicsBuffer _tileDirectory, _tileCoords, _activeTileSlots, _dummyTileBuf, _dummyTileDirBuf;
+        private int[] _coordScratch, _activeScratch;
+        private readonly System.Collections.Generic.List<int3> _residentScratch =
+            new System.Collections.Generic.List<int3>();
+        private int _tileShift, _tileCellShift;
         private int _cellCount;
         private int _activeTileCount;
+        private long _uploadedDirVersion = -1;
+        public long TileDirectoryUploadsTotal { get; private set; }
 
         /// Cells actually allocated -- the pool under tiling, the region when
-        /// dense. Multiply by 16 B (four 4-byte per-cell buffers) for the
-        /// footprint this design exists to bound.
+        /// dense. FluidTileMap.CellBytes(cells) is the footprint this design
+        /// exists to bound (claim and slotAt 4 B, reacted 1 bit, wakeMark 2).
         public int CellCount => _cellCount;
 
         /// GPU bytes for the per-cell buffers plus, under tiling, the directory.
@@ -306,10 +312,12 @@ namespace VoxelEngine.Simulation
         {
             get
             {
-                long b = (long)_cellCount * 16;
-                if (Tiles != null)
-                    b += (long)Tiles.RingDimsTiles.x * Tiles.RingDimsTiles.y
-                       * Tiles.RingDimsTiles.z * 4;
+                long b = 0;
+                if (_claim != null) b += (long)_claim.count * _claim.stride;
+                if (_slotAt != null) b += (long)_slotAt.count * _slotAt.stride;
+                if (_reacted != null) b += (long)_reacted.count * _reacted.stride;
+                if (_wakeMark != null) b += (long)_wakeMark.count * _wakeMark.stride;
+                if (_tileDirectory != null) b += (long)_tileDirectory.count * _tileDirectory.stride;
                 return b;
             }
         }
@@ -328,8 +336,10 @@ namespace VoxelEngine.Simulation
 
             Add(_slots); Add(_freeList); Add(_claim); Add(_slotAt); Add(_reacted);
             Add(_wakeMark); Add(_counters); Add(_wakeRequests); Add(_debugCounters);
+            Add(_fallTable);
             Add(_materialFlags); Add(_materialTick); Add(_reactSelf); Add(_reactOther); Add(_densityRank);
-            Add(_tileDirectory); Add(_tileCoords); Add(_activeTileSlots); Add(_dummyTileBuf);
+            Add(_tileDirectory); Add(_tileCoords); Add(_activeTileSlots);
+            Add(_dummyTileBuf); Add(_dummyTileDirBuf);
             for (int i = 0; i < RING; i++) { Add(_ops[i]); Add(_opCounters[i]); }
             return total;
         }
@@ -512,6 +522,13 @@ namespace VoxelEngine.Simulation
             _kFinalize = _cs.FindKernel("CSFinalize");
             _kWakeScan = _cs.FindKernel("CSWakeScan");
             _kRecycle = _cs.FindKernel("CSRecycle");
+            _kInitCells = _cs.FindKernel("CSInitCells");
+            _kInitSlots = _cs.FindKernel("CSInitSlots");
+            _allKernels = new[]
+            {
+                _kClear, _kPromote, _kReact, _kIntent, _kCommit,
+                _kSweep, _kFinalize, _kWakeScan, _kRecycle,
+            };
 
             _slots   = New(GraphicsBuffer.Target.Structured, _slotCapacity, FluidSlotGpu.SizeBytes);
             _freeList = New(GraphicsBuffer.Target.Structured, _slotCapacity, 4);
@@ -523,25 +540,24 @@ namespace VoxelEngine.Simulation
 
             _claim   = New(GraphicsBuffer.Target.Structured, _cellCount, 4);
             _slotAt  = New(GraphicsBuffer.Target.Structured, _cellCount, 4);
-            _reacted = New(GraphicsBuffer.Target.Structured, _cellCount, 4);
-            _wakeMark = New(GraphicsBuffer.Target.Structured, _cellCount, 4);
+            // Bit-packed (task 270b3): 1 bit and 2 bits per cell.
+            _reacted  = New(GraphicsBuffer.Target.Structured, (_cellCount + 31) >> 5, 4);
+            _wakeMark = New(GraphicsBuffer.Target.Structured, (_cellCount + 15) >> 4, 4);
 
             if (tiles != null)
             {
-                int ringCount = tiles.RingDimsTiles.x * tiles.RingDimsTiles.y * tiles.RingDimsTiles.z;
-                _tileDirectory = New(GraphicsBuffer.Target.Structured, ringCount, 4);
+                _tileDirectory = New(GraphicsBuffer.Target.Structured, tiles.HashSize, 16);
                 _tileCoords = New(GraphicsBuffer.Target.Structured, tiles.TileCapacity * 4, 4);
                 _activeTileSlots = New(GraphicsBuffer.Target.Structured, tiles.TileCapacity, 4);
-                _dirScratch = new int[ringCount];
                 _coordScratch = new int[tiles.TileCapacity * 4];
                 _activeScratch = new int[tiles.TileCapacity];
                 _tileShift = Log2(tiles.TileEdge);
                 _tileCellShift = _tileShift * 3;
-                _ringShiftY = Log2(tiles.RingDimsTiles.x);
-                _ringShiftZ = _ringShiftY + Log2(tiles.RingDimsTiles.y);
             }
             _counters = New(GraphicsBuffer.Target.Structured, 4, 4);
             _dummyTileBuf = New(GraphicsBuffer.Target.Structured, 1, 4);
+            _dummyTileDirBuf = New(GraphicsBuffer.Target.Structured, 1, 16);
+            _dummyTileDirBuf.SetData(new[] { new int4(0, 0, 0, FluidTileMap.NO_TILE) });
             for (int i = 0; i < RING; i++)
             {
                 _ops[i] = New(GraphicsBuffer.Target.Structured, maxOpsPerFrame + 1, FluidWriteOp.SizeBytes);
@@ -558,6 +574,7 @@ namespace VoxelEngine.Simulation
             _wakePending = new FluidWakeQueue(maxOpsPerFrame, MaxWakeDeferTicks);
             _mirrorReady = IsMirrorReadyForCell;
             _debugCounters = New(GraphicsBuffer.Target.Structured, DebugSlots, 4);
+            _debugCounters.SetData(_debugZero);
             _fallTable = New(GraphicsBuffer.Target.Structured, FluidFall.TableSize, 4);
             _fallTable.SetData(FluidFall.BuildTable(_fallTickSeconds));
 
@@ -572,17 +589,24 @@ namespace VoxelEngine.Simulation
             // CSPromote believes every cell already owns a slot and silently
             // promotes nothing, which is exactly the §3.7 lesson this block
             // already existed to apply.
-            var noneFill = new int[_cellCount];
-            for (int i = 0; i < _cellCount; i++) noneFill[i] = -1;
-            _slotAt.SetData(noneFill);
-            _claim.SetData(noneFill);
-            _reacted.SetData(new int[_cellCount]);
-            _wakeMark.SetData(new int[_cellCount]);
-            _counters.SetData(new uint[4]);
-            _slots.SetData(new FluidSlotGpu[_slotCapacity]);
-            // Not strictly required (Counters[2] starts at 0, so nothing is read),
-            // but a deterministic buffer beats one holding whatever was in GPU memory.
-            _freeList.SetData(new uint[_slotCapacity]);
+            // ON THE GPU (task 270b3): SetData needed managed arrays the size
+            // of the buffers (a -1 fill and two zero fills of _cellCount ints,
+            // 180 MB of garbage at 480 tiles). The free list is not strictly
+            // required (Counters[2] starts at 0, so nothing is read), but a
+            // deterministic buffer beats one holding whatever was in GPU memory.
+            _counters.SetData(_opCountersZero);
+            _cb.Clear();
+            _cb.SetComputeIntParam(_cs, "_RegionCellCount", _cellCount);
+            _cb.SetComputeIntParam(_cs, "_SlotCapacity", _slotCapacity);
+            _cb.SetComputeBufferParam(_cs, _kInitCells, "SlotAtBuffer", _slotAt);
+            _cb.SetComputeBufferParam(_cs, _kInitCells, "ClaimBuffer", _claim);
+            _cb.SetComputeBufferParam(_cs, _kInitCells, "ReactedBuffer", _reacted);
+            _cb.SetComputeBufferParam(_cs, _kInitCells, "WakeMark", _wakeMark);
+            DispatchGrid(_kInitCells, _cellCount);
+            _cb.SetComputeBufferParam(_cs, _kInitSlots, "FluidSlots", _slots);
+            _cb.SetComputeBufferParam(_cs, _kInitSlots, "FreeList", _freeList);
+            DispatchGrid(_kInitSlots, _slotCapacity);
+            Graphics.ExecuteCommandBuffer(_cb);
 
             UploadMaterialRegistry();
         }
@@ -719,6 +743,16 @@ namespace VoxelEngine.Simulation
         /// epoch says so", so an unknown mirror errs toward waiting.
         private long CurrentMirrorStamp => Mirror?.UploadEpoch ?? long.MaxValue;
 
+        /// The tile's slot: resident, or acquired now (a full pool gives up a farther tile, TryDisplaceForWake).
+        private bool EnsureTileForWake(int3 tc, out int slot)
+        {
+            slot = Tiles.TryGetSlot(tc);
+            if (slot != FluidTileMap.NO_TILE) return true;
+            TryDisplaceForWake(tc);
+            slot = Tiles.Acquire(tc);
+            return slot != FluidTileMap.NO_TILE;
+        }
+
         /// Queue a world voxel to be considered for promotion next dispatch.
         /// Silently drops out-of-region coordinates and overflow, both of which
         /// are "this cell does not move this tick", never a lost byte.
@@ -731,17 +765,14 @@ namespace VoxelEngine.Simulation
             // exist creates it here rather than being dropped.
             if (Tiles != null)
             {
-                int3 tc = Tiles.TileOf(worldVoxel);
-                if (Tiles.TryGetSlot(tc) == FluidTileMap.NO_TILE &&
-                    !TryDisplaceForWake(tc) &&
-                    Tiles.Acquire(tc) == FluidTileMap.NO_TILE)
+                if (!EnsureTileForWake(Tiles.TileOf(worldVoxel), out int slot))
                 {
                     // Pool full: §7.7's guarded no-op. The material stays in
                     // terrain and CSWakeScan can find it once a tile frees.
                     WakeRejectedOutOfRegion++;
                     return;
                 }
-                Tiles.NoteActivity(worldVoxel);
+                Tiles.NoteActivitySlot(slot);
             }
             else if (!InRegion(worldVoxel)) { WakeRejectedOutOfRegion++; return; }
 
@@ -788,6 +819,29 @@ namespace VoxelEngine.Simulation
         /// §8.3's "scan 26-neighborhood for fluid/falling materials -> wake slots".
         public void RequestWakeNeighbourhood(int3 worldVoxel)
         {
+            // All 27 in one tile (almost always): one directory lookup, then 27 x RequestWake's tail.
+            if (Tiles != null)
+            {
+                int3 lo = Tiles.TileOf(worldVoxel - 1), hi = Tiles.TileOf(worldVoxel + 1);
+                if (lo.Equals(hi))
+                {
+                    if (!EnsureTileForWake(lo, out int slot))
+                    {
+                        WakeRejectedOutOfRegion += 27;
+                        return;
+                    }
+                    Tiles.NoteActivitySlot(slot);
+                    long stamp = CurrentMirrorStamp;
+                    for (int dz = -1; dz <= 1; dz++)
+                    for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (!_wakePending.Add(worldVoxel + new int3(dx, dy, dz), stamp)) WakeRejectedFull++;
+                        else WakeRequestsQueuedTotal++;
+                    }
+                    return;
+                }
+            }
             for (int dz = -1; dz <= 1; dz++)
             for (int dy = -1; dy <= 1; dy++)
             for (int dx = -1; dx <= 1; dx++)
@@ -809,18 +863,29 @@ namespace VoxelEngine.Simulation
         {
             if (Tiles == null || !Tiles.AwakeOnly) return;
             int3 lo = Tiles.TileOf(worldVoxel - 1), hi = Tiles.TileOf(worldVoxel + 1);
+            if (lo.Equals(hi))
+            {
+                // The same tile as the last op, this tick, residency unchanged since: already stamped.
+                long clock = Tiles.Clock, ver = Tiles.TileDirectoryVersion;
+                if (lo.Equals(_lastOpTile) && _lastOpClock == clock && _lastOpDirVer == ver)
+                    return;
+                if (!EnsureTileForWake(lo, out int slot)) { OpTilesRefusedTotal++; return; }
+                Tiles.NoteActivitySlot(slot);
+                _lastOpTile = lo; _lastOpClock = clock; _lastOpDirVer = Tiles.TileDirectoryVersion;
+                return;
+            }
             for (int tz = lo.z; tz <= hi.z; tz++)
             for (int ty = lo.y; ty <= hi.y; ty++)
             for (int tx = lo.x; tx <= hi.x; tx++)
             {
                 int3 tc = new int3(tx, ty, tz);
-                if (Tiles.TryGetSlot(tc) == FluidTileMap.NO_TILE &&
-                    !TryDisplaceForWake(tc) &&
-                    Tiles.Acquire(tc) == FluidTileMap.NO_TILE)
-                { OpTilesRefusedTotal++; continue; }
-                Tiles.NoteActivity(tc << Tiles.TileShift);
+                if (!EnsureTileForWake(tc, out int slot)) { OpTilesRefusedTotal++; continue; }
+                Tiles.NoteActivitySlot(slot);
             }
         }
+
+        private int3 _lastOpTile;
+        private long _lastOpClock = -1, _lastOpDirVer = -1;
 
         /// Task 94: a FAST FALL (an applied move of more than one voxel down) also
         /// pulls in the tiles its next tick can reach -- straight down, up to
@@ -837,10 +902,9 @@ namespace VoxelEngine.Simulation
             {
                 int3 tc = new int3(hi.x, ty, hi.z);
                 if (Tiles.TryGetSlot(tc) != FluidTileMap.NO_TILE) continue;
-                if (!TryDisplaceForWake(tc) && Tiles.Acquire(tc) == FluidTileMap.NO_TILE)
-                { OpTilesRefusedTotal++; continue; }
+                if (!EnsureTileForWake(tc, out int slot)) { OpTilesRefusedTotal++; continue; }
                 FallAheadTilesTotal++;
-                Tiles.NoteActivity(tc << Tiles.TileShift);
+                Tiles.NoteActivitySlot(slot);
             }
         }
 
@@ -932,6 +996,8 @@ namespace VoxelEngine.Simulation
         public int RegionIndex(int3 v)
         {
             if (Tiles != null) return Tiles.CellIndex(v);
+            // Without this an out-of-region voxel aliased into another cell (a queued wake can outlive a moved origin).
+            if (!InRegion(v, RegionOriginVoxels, _regionDims)) return -1;
             int3 r = v - RegionOriginVoxels;
             return r.x | (r.y << _shiftX) | (r.z << (_shiftX + _shiftY));
         }
@@ -1037,35 +1103,39 @@ namespace VoxelEngine.Simulation
             _wakeCount = 0;
         }
 
-        /// Pushes the CPU-owned tile directory to the GPU and compacts this
-        /// tick's active slots.
+        /// Pushes the CPU-owned tile directory to the GPU and compacts the active
+        /// slots, on the ticks where residency changed (TileDirectoryVersion).
         ///
-        /// THE DIRECTORY IS MAINTAINED EXACTLY ON THE CPU -- entries are cleared
-        /// on release -- so the shader never needs the identity check
-        /// FluidTileMap does on its side. There is no stale entry to catch,
-        /// which is the only reason RegionIndex can be one indexed read.
+        /// THE DIRECTORY IS MAINTAINED EXACTLY ON THE CPU -- entries are removed
+        /// on release -- so there is never a stale entry for the GPU to catch.
+        /// It is FluidTileMap's own hash table, uploaded as it stands; the
+        /// shader compares the full tile coord in every bucket, as TryGetSlot does.
         private void UploadTileState()
         {
             if (Tiles == null) { _activeTileCount = 0; return; }
 
-            for (int i = 0; i < _dirScratch.Length; i++) _dirScratch[i] = FluidTileMap.NO_TILE;
+            long ver = Tiles.TileDirectoryVersion;
+            if (ver == _uploadedDirVersion) return;
+            _uploadedDirVersion = ver;
 
             _activeTileCount = 0;
-            foreach (int3 coord in Tiles.ResidentTileCoords())
+            Tiles.FillResidentTileCoords(_residentScratch);
+            for (int i = 0; i < _residentScratch.Count; i++)
             {
+                int3 coord = _residentScratch[i];
                 int slot = Tiles.TryGetSlot(coord);
                 if (slot == FluidTileMap.NO_TILE) continue;
 
-                _dirScratch[Tiles.RingIndex(coord)] = slot;
                 _coordScratch[slot * 4 + 0] = coord.x;
                 _coordScratch[slot * 4 + 1] = coord.y;
                 _coordScratch[slot * 4 + 2] = coord.z;
                 _activeScratch[_activeTileCount++] = slot;
             }
 
-            _tileDirectory.SetData(_dirScratch);
+            _tileDirectory.SetData(Tiles.HashTableData);
             _tileCoords.SetData(_coordScratch);
             if (_activeTileCount > 0) _activeTileSlots.SetData(_activeScratch, 0, 0, _activeTileCount);
+            TileDirectoryUploadsTotal++;
         }
 
         /// Task 93e: the chunks every resident tile + 1 voxel (the CA's widest
@@ -1078,7 +1148,9 @@ namespace VoxelEngine.Simulation
         {
             if (Tiles == null || clipmap == null || !clipmap.FluidDirEnabled) return;
             _fluidChunks.Clear();
-            foreach (int3 t in Tiles.ResidentTileCoords()) AddChunksTouchedByTile(t, Tiles.TileEdge, _fluidChunks);
+            Tiles.FillResidentTileCoords(_residentScratch);
+            for (int i = 0; i < _residentScratch.Count; i++)
+                AddChunksTouchedByTile(_residentScratch[i], Tiles.TileEdge, _fluidChunks);
             clipmap.SetFluidWanted(_fluidChunks);
         }
 
@@ -1117,14 +1189,8 @@ namespace VoxelEngine.Simulation
             _cs.SetInt("_TileShift", tiled ? _tileShift : 0);
             _cs.SetInt("_TileCellShift", tiled ? _tileCellShift : 0);
             _cs.SetInt("_HomeShift", tiled ? _tileCellShift : 9);   // 9 = A.5's 512-cell brick
-            _cs.SetInt("_RingShiftY", _ringShiftY);
-            _cs.SetInt("_RingShiftZ", _ringShiftZ);
+            _cs.SetInt("_TileHashMask", tiled ? Tiles.HashMask : 0);
             _cs.SetInt("_ActiveTileCount", _activeTileCount);
-            if (tiled)
-                _cs.SetInts("_RingMaskTiles", Tiles.RingDimsTiles.x - 1,
-                            Tiles.RingDimsTiles.y - 1, Tiles.RingDimsTiles.z - 1, 0);
-            else
-                _cs.SetInts("_RingMaskTiles", 0, 0, 0, 0);
             _cs.SetInt("_RecentreSeed", _recentreSeedTicks > 0 ? 1 : 0);
             _cs.SetInt("_Tick", TickCount);
             _cs.SetInt("_SlotCapacity", _slotCapacity);
@@ -1143,23 +1209,29 @@ namespace VoxelEngine.Simulation
             int3 fdr = fluidDir ? clipmap.FluidDirRingDims : new int3(1, 1, 1);
             _cs.SetInts("_FluidDirRing", fdr.x, fdr.y, fdr.z, fluidDir ? 1 : 0);
 
+            GraphicsBuffer tileDirBuf = _tileDirectory ?? _dummyTileDirBuf;
+            GraphicsBuffer tileCoordsBuf = _tileCoords ?? _dummyTileBuf;
+            GraphicsBuffer activeSlotsBuf = _activeTileSlots ?? _dummyTileBuf;
+            GraphicsBuffer fluidDirIdx = fluidDir ? clipmap.FluidDirIndexBuffer : _dummyTileBuf;
+            GraphicsBuffer fluidDirCoords = fluidDir ? clipmap.FluidDirCoordBuffer : _dummyTileBuf;
+            GraphicsBuffer fluidDirHandles = fluidDir ? clipmap.FluidDirHandleBuffer : _dummyTileBuf;
+            GraphicsBuffer opsBuf = _ops[_ring];
+            GraphicsBuffer opCountersBuf = _opCounters[_ring];
+
             // Bound even when dense: HLSL requires every declared StructuredBuffer
             // to have something bound, and an unbound one reads as garbage rather
             // than failing loudly. They are 1-element dummies in that case.
-            foreach (int k in new[] { _kClear, _kPromote, _kReact, _kIntent, _kCommit, _kSweep, _kFinalize, _kWakeScan, _kRecycle })
+            for (int i = 0; i < _allKernels.Length; i++)
             {
-                _cs.SetBuffer(k, "TileDirectory", _tileDirectory ?? _dummyTileBuf);
-                _cs.SetBuffer(k, "TileCoords", _tileCoords ?? _dummyTileBuf);
-                _cs.SetBuffer(k, "ActiveTileSlots", _activeTileSlots ?? _dummyTileBuf);
-            }
-
-            foreach (int k in new[] { _kClear, _kPromote, _kReact, _kIntent, _kCommit, _kSweep, _kFinalize, _kWakeScan, _kRecycle })
-            {
+                int k = _allKernels[i];
+                _cs.SetBuffer(k, "TileDirectory", tileDirBuf);
+                _cs.SetBuffer(k, "TileCoords", tileCoordsBuf);
+                _cs.SetBuffer(k, "ActiveTileSlots", activeSlotsBuf);
                 _cs.SetBuffer(k, "ClipmapBuffer", clipmap.ClipmapBuffer);
                 _cs.SetBuffer(k, "BrickDataBuffer", clipmap.BrickDataBuffer);
-                _cs.SetBuffer(k, "FluidDirIndex", fluidDir ? clipmap.FluidDirIndexBuffer : _dummyTileBuf);
-                _cs.SetBuffer(k, "FluidDirCoords", fluidDir ? clipmap.FluidDirCoordBuffer : _dummyTileBuf);
-                _cs.SetBuffer(k, "FluidDirHandles", fluidDir ? clipmap.FluidDirHandleBuffer : _dummyTileBuf);
+                _cs.SetBuffer(k, "FluidDirIndex", fluidDirIdx);
+                _cs.SetBuffer(k, "FluidDirCoords", fluidDirCoords);
+                _cs.SetBuffer(k, "FluidDirHandles", fluidDirHandles);
                 _cs.SetBuffer(k, "FluidSlots", _slots);
                 _cs.SetBuffer(k, "ClaimBuffer", _claim);
                 _cs.SetBuffer(k, "SlotAtBuffer", _slotAt);
@@ -1167,8 +1239,8 @@ namespace VoxelEngine.Simulation
                 _cs.SetBuffer(k, "ReactedBuffer", _reacted);
                 _cs.SetBuffer(k, "WakeMark", _wakeMark);
                 _cs.SetBuffer(k, "Counters", _counters);
-                _cs.SetBuffer(k, "OpsBuffer", _ops[_ring]);
-                _cs.SetBuffer(k, "OpCounters", _opCounters[_ring]);
+                _cs.SetBuffer(k, "OpsBuffer", opsBuf);
+                _cs.SetBuffer(k, "OpCounters", opCountersBuf);
                 _cs.SetBuffer(k, "WakeRequests", _wakeRequests);
                 _cs.SetBuffer(k, "DebugCounters", _debugCounters);
                 _cs.SetBuffer(k, "MaterialFlags", _materialFlags);
@@ -1273,6 +1345,7 @@ namespace VoxelEngine.Simulation
             _tileCoords?.Dispose(); _tileCoords = null;
             _activeTileSlots?.Dispose(); _activeTileSlots = null;
             _dummyTileBuf?.Dispose(); _dummyTileBuf = null;
+            _dummyTileDirBuf?.Dispose(); _dummyTileDirBuf = null;
             for (int i = 0; i < RING; i++)
             {
                 _ops[i]?.Dispose(); _ops[i] = null;

@@ -60,13 +60,15 @@ namespace VoxelEngine.Simulation
             public int UnsettledWaiting;
         }
 
-        // Scratch for the full-pool path. Main thread only (the single-writer
+        // Scratch for the full-pool and release paths. Main thread only (the single-writer
         // rule: Refresh mutates the tile pool, so it never runs on a worker).
         private static readonly System.Collections.Generic.List<long> s_wantedD2 = new System.Collections.Generic.List<long>();
         private static readonly System.Collections.Generic.List<int3> s_wanted = new System.Collections.Generic.List<int3>();
         private static readonly System.Collections.Generic.List<long> s_residentD2 = new System.Collections.Generic.List<long>();
         private static readonly System.Collections.Generic.List<int3> s_resident = new System.Collections.Generic.List<int3>();
+        private static readonly System.Collections.Generic.List<int3> s_releaseScratch = new System.Collections.Generic.List<int3>();
         private static int[] s_order = new int[0];
+        private static int[] s_victims = new int[0];
 
         /// Squared distance from `p` to the closest point of the inclusive box.
         /// Integer throughout (§0): no float distance, no sqrt.
@@ -241,25 +243,25 @@ namespace VoxelEngine.Simulation
             System.Array.Sort(s_order, 0, n, Comparer.Wanted);
 
             // Resident tiles, farthest first, as displacement victims.
-            s_resident.Clear(); s_residentD2.Clear();
+            tiles.FillResidentTileCoords(s_resident);
+            s_residentD2.Clear();
             int edge = tiles.TileEdge;
-            foreach (int3 coord in tiles.ResidentTileCoords())
+            int rn = s_resident.Count;
+            for (int i = 0; i < rn; i++)
             {
-                int3 tLo = coord * edge;
-                s_resident.Add(coord);
+                int3 tLo = s_resident[i] * edge;
                 s_residentD2.Add(DistSqToBox(centreVoxel, tLo, tLo + new int3(edge - 1, edge - 1, edge - 1)));
             }
-            int rn = s_resident.Count;
-            var victims = new int[rn];
-            for (int i = 0; i < rn; i++) victims[i] = i;
-            System.Array.Sort(victims, Comparer.ResidentFarthestFirst);
+            if (s_victims.Length < rn) s_victims = new int[math.max(rn, s_victims.Length * 2)];
+            for (int i = 0; i < rn; i++) s_victims[i] = i;
+            System.Array.Sort(s_victims, 0, rn, Comparer.ResidentFarthestFirst);
             int v = 0;
 
             for (int k = 0; k < n; k++)
             {
                 int w = s_order[k];
                 if (tiles.ResidentTiles >= tiles.TileCapacity && v < rn &&
-                    s_residentD2[victims[v]] > s_wantedD2[w] && tiles.Release(s_resident[victims[v]]))
+                    s_residentD2[s_victims[v]] > s_wantedD2[w] && tiles.Release(s_resident[s_victims[v]]))
                 {
                     v++;
                     st.TilesDisplaced++;
@@ -308,8 +310,10 @@ namespace VoxelEngine.Simulation
             if (store == null || tiles == null) return 0;
             int edge = tiles.TileEdge;
             int freed = 0;
-            foreach (int3 coord in tiles.ResidentTileCoords())
+            tiles.FillResidentTileCoords(s_releaseScratch);
+            for (int i = 0; i < s_releaseScratch.Count; i++)
             {
+                int3 coord = s_releaseScratch[i];
                 int3 anyVoxelInTile = coord * edge;
                 if (store.GetChunk(CoordMath.VoxelToChunk(anyVoxelInTile)) == null &&
                     tiles.Release(coord)) freed++;
@@ -326,8 +330,10 @@ namespace VoxelEngine.Simulation
             int freed = 0;
             int edge = tiles.TileEdge;
 
-            foreach (int3 coord in tiles.ResidentTileCoords())
+            tiles.FillResidentTileCoords(s_releaseScratch);
+            for (int i = 0; i < s_releaseScratch.Count; i++)
             {
+                int3 coord = s_releaseScratch[i];
                 int3 tLo = coord * edge;
                 int3 tHi = tLo + new int3(edge - 1, edge - 1, edge - 1);
                 if (DistSqToFarthest(centreVoxel, tLo, tHi) > sleep2 && tiles.Release(coord)) freed++;
