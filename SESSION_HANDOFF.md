@@ -35,6 +35,12 @@ the old version is unchanged (`63bd0dd`). Worker reports 125 tests pass / 0 fail
   edge "signposts" / coarse levelling) tried in the headless harness first. Seam wake / longer reach NOT approved (owner wants something smarter).
 - Astral cutaway: IDEAS ONLY, do not implement yet. Owner: scroll zoom (capped), 360 orbit at any zoom, middle-click cycles normal / fluids / static blocks.
 
+## Noita round 3 (owner, 2026-12-04)
+- APPROVED: merge everything into ONE folder (`3D Noita Prototype` main): start a Sonnet agent AFTER the fix + glass-stage agent finishes (include fluid-measure; then remove extra worktrees).
+- Cutaway ideas liked (all): 360 orbit, capped scroll zoom, middle-click view modes, depth scroll, tilt, tap-to-stay, ghost rock, hazard view, pan. Time slow ALWAYS (no key).
+  Flow arrows = dev debug only. Hover: owner doubts "size"; proposed name + effect for players, counts in dev. NOT yet approved to implement.
+- Owner suspects pressure rule #5. Proposed test (waiting): "restless walk" replacing #5 (Noita-like: liquid on liquid walks sideways without seeing a drop, keeps direction, stops by chance; no new voxel bits).
+
 ## Next supervisor
 - FIRST: `tail -8 Logs/overnight/runner.log` (270b6 retry count x/18; if it runs out and blocks, requeue it once the limit is back); arm `tools/overnight/wait-task-end.sh` in the background; check a watch-task Terminal tab exists.
 - **PENDING: report 270b5** (done 02:14, commit `c0bb219`; `tools/overnight/HANDOFF.md` `## For the doc` -- read it before 270b6 overwrites it, or `git log -p -1 -- tools/overnight/HANDOFF.md`):
