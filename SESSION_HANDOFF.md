@@ -1,5 +1,10 @@
 # Session handoff -- 2026-12-03 ~20:50 (supervisor; queue resumed; Noita discussion with the owner continues in the NEW session)
 
+## Update 2026-12-04 00:12 (supervisor voxel-sup-2050)
+- Owner after playing cubes: go ahead with (a) true whole-voxel liquid (wants data and visuals 1:1); (b) cube drawing also acceptable (it already exists, key K). Everything looked and played much better, EXCEPT fps dropped to 20 (cause not found). Owner had not realised cubes show more water than there is.
+- Sonnet subagent (inside voxel-sup-2050) does (a) on branch `whole-voxel`, worktree `~/Desktop/3D Noita Prototype - whole voxel`; hit the 5-hour limit, resumed 00:12.
+- Voxel queue: waiting out the usage limit on 270b4 since ~22:17, retries every 20 min by itself. Old windows `0` and `voxel-sup` closed.
+
 ## Cube look worker REPORTED (old session, after handoff) -- the old `voxel-sup` window may now be closed
 - `63bd0dd` (local, not pushed), release build up to date. In game press `K` (or `NOITA_CUBES=1 cargo run --release -p game_app` in the prototype folder); off by default;
   restart a running game. Drawing only (liquids; crosshair pixel keeps the true height). Tests 121 pass / 0 fail / 3 ignored (drain test passed this run).
