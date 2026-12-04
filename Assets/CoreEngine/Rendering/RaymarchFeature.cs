@@ -659,6 +659,17 @@ public partial class RaymarchFeature : ScriptableRendererFeature
     /// 1/16; an edit resets the S of faces within 4 x its size (0.4-3.2 m) once the mirror holds it (SkyFillSettle.cs). Raymarch.compute
     /// block SKY FILL SETTLES. No memory, no new pass.
     public static bool SkyFillSettleOn = ReadIntArg("-skyfillsettle", 0) == 1;
+
+    /// TASK 270c (look, owner 2026-11-28: 270's P2): GRAIN FOOTPRINT FADE, `-grainfade 0|1|2` (bare default 0 = the old
+    /// LookAlbedo byte for byte; play: PlaySettings.grainFade). 1: LookAlbedo's position-hash texture (the per-voxel
+    /// +-0.04 detail, the 2-voxel and 8-voxel tone mix) and task 226's per-voxel vary fade to their mean as the cell's
+    /// SHORT-axis screen footprint cell x |n.d| / (t x 2 tan(fov/2) / rows) drops from GrainFadeFullPx to GrainFadeZeroPx
+    /// render pixels (at or above Full nothing changes: near voxels keep their colour exactly). Sub-pixel white noise is what
+    /// FSR 3's jitter cannot settle; grazing ground is under a pixel tall long before it is under a pixel wide.
+    /// 2: every LookAlbedo hash term at its mean at every distance (the capture arms `grain0` / `alb0`, never play).
+    /// Raymarch.compute LookAlbedoFp. No memory, no new pass, a few ALU per hit.
+    public static int GrainFade = Mathf.Clamp(ReadIntArg("-grainfade", 0), 0, 2);
+    public static float GrainFadeFullPx = 1.5f, GrainFadeZeroPx = 0.75f;
     private static int _sfSettleFrame = -1;
 
     /// TASK 228 (performance, owner Q-AN 2026-11-16 "coarse far shadows"): COARSE FAR SUN SHADOWS, `-sunfar <metres>`
@@ -1011,6 +1022,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
             public float exposure;
             public float tonemapWhite;
             public int look;
+            public Vector4 grainFade;   // task 270c: x mode, y px angle at the dispatch rows, z full px, w zero px
             public int roofSkip;
             public float shadowHalfRes;
             public GraphicsBuffer heightMip;
@@ -1645,6 +1657,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                 passData.shellIterCap = Mathf.Max(16, ShellIterCap);
                 passData.shellTint = shellsOn && ShellTint ? 1 : 0;
                 passData.shellPixelAngle = LODConfig.PixelAngleRad(cameraData.camera.fieldOfView, dispatchH);
+                passData.grainFade = new Vector4(GrainFade, passData.shellPixelAngle, GrainFadeFullPx, GrainFadeZeroPx);   // task 270c
                 passData.shellRing = new Vector4[ShellLayout.MAX_SHELLS]; passData.shellLo = new Vector4[ShellLayout.MAX_SHELLS];
                 passData.shellHi = new Vector4[ShellLayout.MAX_SHELLS]; passData.shellCam = new Vector4[ShellLayout.MAX_SHELLS];
                 passData.shellBounds = new Vector4[ShellLayout.MAX_SHELLS];
@@ -2068,6 +2081,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.SetComputeFloatParam(data.compute, "_Exposure", data.exposure);
                         cmd.SetComputeFloatParam(data.compute, "_TonemapWhite", data.tonemapWhite);
                         cmd.SetComputeIntParam(data.compute, "_Look", data.look);
+                        cmd.SetComputeVectorParam(data.compute, "_GrainFade", data.grainFade);   // task 270c
                         cmd.SetComputeVectorParam(data.compute, "_LookSkyZenith", data.lookSkyZenith);
                         cmd.SetComputeVectorParam(data.compute, "_LookSkyHorizon", data.lookSkyHorizon);
                         cmd.SetComputeVectorParam(data.compute, "_LookSkyHalo", data.lookSkyHalo);

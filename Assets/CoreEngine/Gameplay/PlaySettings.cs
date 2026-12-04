@@ -106,6 +106,10 @@ public sealed class PlaySettings
     /// `-skyfillsettle 0|1`): a still face's shade light stops "breathing"; edits reset it. No memory,
     /// fewer sky rays. Applies live. A file saved before task 270b gets on.
     public bool skyFillSettle = true;
+    /// Task 270c (owner 2026-11-28, 270's P2): the per-voxel colour grain fades out where a voxel is under ~1.5
+    /// render pixels (RaymarchFeature.GrainFade, `-grainfade 0|1`): less still-camera shimmer far off, near voxels
+    /// unchanged. No memory, no new pass. Applies live. A file saved before task 270c gets on.
+    public bool grainFade = true;
 
     /// Runtime only: -renderpreset / -taa / -checker without -upscaler or
     /// -renderrows asked for the old preset frame path, so no upscaler is applied.
@@ -166,6 +170,7 @@ public sealed class PlaySettings
         string sf = Last(args, "-skyfill");
         string sc = Last(args, "-suncache");
         string ss = Last(args, "-skyfillsettle");
+        string gf = Last(args, "-grainfade");
         if (u != null)
         {
             string v = u.ToLowerInvariant();
@@ -244,6 +249,11 @@ public sealed class PlaySettings
         {
             if (ss == "0" || ss == "1") { s.skyFillSettle = ss == "1"; overridden?.Add("skyFillSettle"); }
             else overridden?.Add($"-skyfillsettle: bad value '{ss}'");
+        }
+        if (gf != null)
+        {
+            if (gf == "0" || gf == "1") { s.grainFade = gf == "1"; overridden?.Add("grainFade"); }
+            else overridden?.Add($"-grainfade: bad value '{gf}'");
         }
         // Task 52's rule, kept: asking for the preset path without naming an
         // upscaler keeps the preset path.

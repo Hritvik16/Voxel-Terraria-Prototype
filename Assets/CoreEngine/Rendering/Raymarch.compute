@@ -1468,23 +1468,56 @@ float3 BiomeTint(uint mat, int3 voxel)
     return lerp(b, a, smoothstep(0.2, 0.8, n)) * (0.96 + 0.08 * n);
 }
 
-float3 LookAlbedo(uint mat, int3 voxel)
+// ---- TASK 270c (look, owner 2026-11-28: task 270's P2): GRAIN FOOTPRINT FADE (`-grainfade`, RaymarchFeature.GrainFade) ----
+// _GrainFade: x mode (0 = the old LookAlbedo byte for byte, 1 = fade, 2 = every hash term at its mean: capture arm grain0),
+// y radians per dispatch pixel (2 tan(fov/2) / rows), z full px (1.5), w zero px (0.75). Each hash term is white noise
+// over its own cell (detail: the drawn cell, medium: 2 voxels, large: 8 voxels); once that cell is under ~1.5 render
+// pixels FSR 3's jitter samples a different cell every frame and never settles, so the term fades to its MEAN (detail 0,
+// medium smoothstep mean 0.4, large 0.5: the hashes are independent and the mix is bilinear in sL / sM, so the far
+// colour is exactly the average the jitter would have shown). The footprint is the face's SHORT screen axis:
+// cell x |n.d| / (t x y). Ground seen at a grazing angle is several pixels wide but under one pixel tall; task 270c's
+// first launch faded by t alone (cell / (t x y)) and removed nothing (town -3 %, play2 floor -2 %). At or above z px the
+// fade is skipped, so a near voxel's colour is the old one exactly. t <= 0: no fade (the far band: one colour per column).
+float4 _GrainFade;
+float GrainKeep(float cellVox, float tOverCos)
+{
+    float fp = cellVox / max(tOverCos * _GrainFade.y, 1e-6);   // the cell's short-axis footprint in render pixels
+    return smoothstep(_GrainFade.w, _GrainFade.z, fp);
+}
+// cosV = |dot(face normal, ray direction)| (1 = face on). Returns the fade of the 1-voxel (drawn cell) term in `keepD`
+// so the caller can fade task 226's per-voxel vary with the same footprint.
+float3 LookAlbedoFp(uint mat, int3 voxel, float cellVox, float t, float cosV, out float keepD)
 {
     float3 baseColor = MaterialAlbedoLook(mat);
     if (_BiomeTint != 0) baseColor *= BiomeTint(mat, voxel);
     float noiseLarge  = VoxelHash(voxel >> 3);
     float noiseMedium = VoxelHash(voxel >> 1);
     float noiseDetail = (VoxelHash(voxel) - 0.5) * 0.08;
+    float sL = smoothstep(0.2, 0.8, noiseLarge), sM = smoothstep(0.3, 0.9, noiseMedium);
+    keepD = 1.0;
+    if (_GrainFade.x != 0.0 && t > 0.0)
+    {
+        bool off = _GrainFade.x > 1.5;
+        float tc = t / max(cosV, 1e-3);
+        float fD = off ? 0.0 : GrainKeep(cellVox, tc);
+        float fM = off ? 0.0 : GrainKeep(max(cellVox, 2.0), tc);
+        float fL = off ? 0.0 : GrainKeep(max(cellVox, 8.0), tc);
+        keepD = fD;
+        if (fD < 1.0) noiseDetail *= fD;
+        if (fM < 1.0) sM = lerp(0.4, sM, fM);
+        if (fL < 1.0) sL = lerp(0.5, sL, fL);
+    }
     if (baseColor.g > baseColor.r && baseColor.g > baseColor.b)
     {
         float3 colorLush  = baseColor * float3(1.1, 1.1, 0.8);
         float3 colorOlive = baseColor * float3(0.8, 0.9, 0.6);
         float3 colorDeep  = baseColor * float3(0.5, 0.7, 0.5);
-        float3 mixColor = lerp(colorLush, colorOlive, smoothstep(0.2, 0.8, noiseLarge));
-        baseColor = lerp(mixColor, colorDeep, smoothstep(0.3, 0.9, noiseMedium));
+        float3 mixColor = lerp(colorLush, colorOlive, sL);
+        baseColor = lerp(mixColor, colorDeep, sM);
     }
     return baseColor + noiseDetail;
 }
+float3 LookAlbedo(uint mat, int3 voxel) { float k; return LookAlbedoFp(mat, voxel, 1.0, 0.0, 1.0, k); }
 
 // ---- TASK 226 (look, owner Q-AN 2026-11-16: "cheap look polish ... closer to Lay of the Land") ----
 // _LotlLook (RaymarchFeature.LotlLookBits; every bit ON by default, 0 = the pre-226 look byte for byte):
@@ -5353,7 +5386,7 @@ float3 SeeBehindColour(uint m, int3 v, float3 nF, float sunVisB, float skyVisB, 
         float3 faceLight = (direct + _LookAmbient.rgb * skyOpen) * _LookGrade.x;
         if (_UniformFaceHue != 0)
             faceLight = UniformFaceHue(faceLight, (_LookSun.rgb * 0.6 + _LookMoon.rgb * 0.6 + _LookAmbient.rgb) * _LookGrade.x);
-        float3 lit = LookAlbedo(m, v) * faceLight * lightT;
+        float gk; float3 lit = LookAlbedoFp(m, v, 1.0, t, abs(dot(nF, rayDir)), gk) * faceLight * lightT;   // task 270c
         if (_ShadeFog != 0) lit = lerp(lit, LookAtmosphere(rayDir), HazeAmount(t, y0, y1));
         if (_LookGrade.w > 0.0) lit = LookGradeColour(lit, _LookGrade.y, _LookGrade.z);
         return LookToLinear(lit);
@@ -7040,18 +7073,23 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
 #ifdef VE_FAR_SHADE
             // Task 120 (part 3): one colour per DRAWN cell.
             int cellShift = shellHit ? shellAtHit : (tierAtHit <= 2 ? tierAtHit : 0);   // cascade tier 1 / 2: 2 / 4 voxels
-            float3 baseColor = LookAlbedo(lm, _CellHash != 0 ? (voxel >> cellShift) << cellShift : voxel);
+            // task 270c: grain footprint fade; gk = the 1-voxel term's keep, gv = the same for task 226's vary (fade mode only)
+            float gk, gcos = abs(dot(float3(normal), rayDir));
+            float3 baseColor = LookAlbedoFp(lm, _CellHash != 0 ? (voxel >> cellShift) << cellShift : voxel,
+                                            _CellHash != 0 ? (float)(1 << cellShift) : 1.0, currentDist, gcos, gk);
 #else
-            float3 baseColor = LookAlbedo(lm, voxel);
+            float gk, gcos = abs(dot(float3(normal), rayDir));
+            float3 baseColor = LookAlbedoFp(lm, voxel, 1.0, currentDist, gcos, gk);   // task 270c
 #endif
+            float gv = (_GrainFade.x > 0.5 && _GrainFade.x < 1.5) ? gk : 1.0;   // task 270c: mode 1 only; 0 / 2 leave the vary alone
             if ((_LotlLook & 1) != 0 && !selfLit && MaterialEmissive(lm) <= 0.0 && !MaterialIsClearFluid(RiverLipAsWater(lm)))
             {   // task 226 bit 0: per-voxel colour (the drawn cell's hash, as LookAlbedo's)
 #ifdef VE_FAR_SHADE
                 float vpa = max(_ShellPixelAngle, 1e-6);
                 baseColor *= LotlVoxelVary(lm, _CellHash != 0 ? (voxel >> cellShift) << cellShift : voxel,
-                                           1.0 - smoothstep(0.25 / vpa, 0.5 / vpa, currentDist));   // 4 px -> 2 px
+                                           min(gv, 1.0 - smoothstep(0.25 / vpa, 0.5 / vpa, currentDist)));   // 4 px -> 2 px
 #else
-                baseColor *= LotlVoxelVary(lm, voxel, 1.0);
+                baseColor *= LotlVoxelVary(lm, voxel, gv);
 #endif
             }
             if (_RiverLook != 0 && lm == 6u && passMat == 0u && normal.y > 0)   // task 76: flow and foam

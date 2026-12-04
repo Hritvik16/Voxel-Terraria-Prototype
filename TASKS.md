@@ -2600,3 +2600,14 @@ second copy (21.46 MiB; the source must outlive it: OnDestroy disposes `_far` fi
 bitmap (`ResidencyUploads`); `GpuBytes` counts RiverFlow + Resident. `EditService.TrySetVoxel` reads the old voxel once. NOT taken: TorchFlood `GpuGrowCap` /
 geometric growth (task 170, Q106 1 (a)). Tests: `SunCacheGpuTests` (paused edit, prev/backwards, fluid box, zero-alloc), `Wave5SunTorchFar270b6Tests`
 (coalescer, notify early-outs, flat-scratch parity, residency upload; borrowed planes = Nightly, 25 s), `EditServiceTests` torch case now registers a torch.
+
+**Task 270c (look, owner 2026-11-28, 270's P2): GRAIN FOOTPRINT FADE, `-grainfade 0|1|2` (engine bare default 0 = the old LookAlbedo byte for byte; play default ON, `PlaySettings.grainFade`, F6 file field, `tools/play-flags.sh`).**
+`Raymarch.compute` `LookAlbedoFp`: LookAlbedo's position-hash texture (the per-voxel +-0.04 detail, the 2-voxel and 8-voxel grass tone mix) and task 226's per-voxel vary fade to their
+MEAN (detail 0, medium 0.4, large 0.5: exact, the hashes are independent and the mix is bilinear) as the cell's SHORT screen axis, cell x |n.d| / (t x 2 tan(fov/2) / rows), drops from
+1.5 to 0.75 render pixels (`RaymarchFeature.GrainFadeFullPx/ZeroPx`). At or above 1.5 px the branch is skipped, so near voxels keep their colour exactly. The far band (plain `LookAlbedo`, t = 0) never fades.
+The first try faded by t alone (cell / (t vpa)) and removed nothing (town -3 %, floor -2 %): the shimmer band is grass 13-25 m away at a grazing angle, ~2 px wide but < 0.3 px tall.
+Mode 2 = every hash term at its mean (capture arms only). ShimmerDemo arms `grain0` (mode 2 + vary off), `alb0` (mode 2), `vary0` (vary off), `fade`, `fadewide`, `fade0`, `play2` (floor);
+`-shimmersuns 16deg`; table / crops / flip viewer: `python3 -I tools/grain270c.py <ShimmerDemo dir> Screenshots/270c/run2`. Result (still camera, 16 deg, FSR 3 dyn 432 rows): town mean |dL|
+0.147 -> 0.090 (-39 %; grain0 -52 %, alb0 -44 %, vary0 -4 %, play2 -3 %); forest_eye -3 % (floor 0 %); near-ground crop |dRGB| vs play 0.63 / 2.11 (floor 0.62 / 2.19). Visible: mid-distance
+grass (~10-25 m) shows its average green instead of the shimmering checker. Tests: `GrainFadeTests` (shader contract, means, face-on keep to 21 m+, ground near kept / grazing band faded),
+`PlaySettingsTests`. No memory, no new pass: one float4 uniform, ~20 ALU per primary hit.

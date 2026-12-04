@@ -1,0 +1,36 @@
+task 270c: grain footprint fade; run 2026-12-04_115915; still camera, clock paused, play path (FSR 3 dyn), play = -grainfade 0
+share = (play - arm) / play of the metric (positive = the arm removes that share of play's flicker); play2 = play again (floor)
+
+pose        sun   arm      | mean|dL| share  | d2     share  | rel5 % share  | %px>24  | rows
+town        16deg play     |    0.147    +0% |  0.275    +0% |   4.98    +0% |   0.011 | rows 432-432 changes 0 [432@0] ms/frame 35.6
+town        16deg play2    |    0.151    -3% |  0.282    -3% |   4.85    +3% |   0.010 | rows 432-432 changes 0 [432@0] ms/frame 35.7
+town        16deg grain0   |    0.071   +52% |  0.134   +51% |   5.73   -15% |   0.001 | rows 432-432 changes 0 [432@0] ms/frame 38.9
+town        16deg alb0     |    0.083   +44% |  0.159   +42% |   6.10   -22% |   0.001 | rows 432-432 changes 0 [432@0] ms/frame 31.0
+town        16deg vary0    |    0.141    +4% |  0.265    +4% |   4.79    +4% |   0.010 | rows 432-432 changes 0 [432@0] ms/frame 35.7
+town        16deg fade     |    0.090   +39% |  0.171   +38% |   6.00   -20% |   0.001 | rows 432-432 changes 0 [432@0] ms/frame 36.6
+
+forest_eye  16deg play     |    0.312    +0% |  0.559    +0% |   8.29    +0% |   0.024 | rows 432-432 changes 0 [432@0] ms/frame 67.7
+forest_eye  16deg play2    |    0.311    +0% |  0.556    +1% |   8.43    -2% |   0.021 | rows 432-432 changes 0 [432@0] ms/frame 67.5
+forest_eye  16deg grain0   |    0.291    +7% |  0.521    +7% |   8.48    -2% |   0.025 | rows 432-432 changes 0 [432@0] ms/frame 66.3
+forest_eye  16deg alb0     |    0.286    +8% |  0.512    +8% |   8.27    +0% |   0.021 | rows 432-432 changes 0 [432@0] ms/frame 67.0
+forest_eye  16deg vary0    |    0.312    +0% |  0.556    +1% |   8.43    -2% |   0.023 | rows 432-432 changes 0 [432@0] ms/frame 67.5
+forest_eye  16deg fade     |    0.302    +3% |  0.538    +4% |   8.26    +0% |   0.023 | rows 432-432 changes 0 [432@0] ms/frame 67.5
+
+kept still frames 0-3, averaged: crop near = bottom quarter, centre half (ground in front); far = rows 3/8-1/2, centre half
+pose        sun   arm      | near: mean|dRGB| vs play, grain sd | far: mean|dRGB| vs play, grain sd | frame f0 byte-equal px in near crop vs play f0
+town        16deg play     |   0.00    5.13 |   0.00    5.54 | 100.0 %
+town        16deg play2    |   0.62    5.11 |   3.46    6.90 | 24.4 %
+town        16deg grain0   |  16.85    0.23 |   1.14    5.67 | 0.0 %
+town        16deg alb0     |  16.24    1.96 |   1.80    5.99 | 0.0 %
+town        16deg vary0    |   4.46    4.43 |   2.73    6.19 | 0.8 %
+town        16deg fade     |   0.63    5.05 |   3.52    6.59 | 22.9 %
+
+forest_eye  16deg play     |   0.00    6.74 |   0.00   12.43 | 100.0 %
+forest_eye  16deg play2    |   2.19    6.69 |   6.09   12.58 | 6.6 %
+forest_eye  16deg grain0   |  14.40    4.92 |   3.01   12.24 | 0.1 %
+forest_eye  16deg alb0     |  14.30    5.17 |   3.67   12.10 | 0.2 %
+forest_eye  16deg vary0    |   4.21    6.49 |   5.03   12.34 | 1.6 %
+forest_eye  16deg fade     |   2.11    6.69 |   5.33   12.48 | 6.4 %
+
+SHIMMER DEMO (task 270): screen 1920x1080, upscaler fsr3, internal 896x504 (dyn 432-540, target 30.0 ms) -> 1920x1080, soft True, suncache True, skyfill 2, settle True, grainfade 0, tshadow True, shells True, far band True, torch flood True, (saved file soft False), day 1200 s; 60 frames per case; arms play,grain0,alb0,vary0,fade,play2; conds still
+mem at the end: STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 493,253 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 253,003 refused 0 (124.2 MB), in use 241,952, sealed 98,484 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2332.8 MB, peak 2352.8 MB of the 3,000 MB cap

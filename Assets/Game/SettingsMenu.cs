@@ -92,6 +92,7 @@ public class SettingsMenu : MonoBehaviour
         RaymarchFeature.SkyFill = RaymarchFeature.ValidSkyFill(run.skyFill);       // task 194a
         RaymarchFeature.SetSunCacheLive(run.sunCache);                             // task 269
         RaymarchFeature.SkyFillSettleOn = run.skyFillSettle;                       // task 270b
+        RaymarchFeature.GrainFade = run.grainFade ? 1 : 0;                         // task 270c
         Playground.SetGameMode(run.gameMode == "survival");
         // -settingsopen: start with the menu open (task 58's -playshot still).
         if (Array.IndexOf(Environment.GetCommandLineArgs(), "-settingsopen") >= 0) IsOpen = true;

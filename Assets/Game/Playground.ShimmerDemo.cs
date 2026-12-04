@@ -26,6 +26,10 @@
 // Task 270b: arms settle1 / settle0 (RaymarchFeature.SkyFillSettleOn), condition `edit` (EditCase: dig one voxel above a
 // shaded up face, frames until the face's luma is right again), and on every SHIMMER line rel5 / rel10 = % of DARK pixels
 // (luma 6-64 of 255 four frames back) whose luma changed > 5 % / > 10 % over 4 frames; dark = their share of the grid.
+// Task 270c: arms grain0 (RaymarchFeature.GrainFade 2: LookAlbedo's hash texture at its mean, + voxel vary off), alb0 (GrainFade 2 only),
+// vary0 (task 226's voxel vary off only), fade (1.5 -> 0.75 px of the face's short screen axis),
+// fadewide (3 -> 1.5 px, diagnostic), fade0 (fade off), play2 (play again: the run-to-run floor); `-shimmersuns 16deg` drops noon.
+// Still frames 0-3 are kept for those arms too. Table / near crop / viewer: python3 -I tools/grain270c.py <dir> Screenshots/270c
 
 using System;
 using System.Collections;
@@ -240,6 +244,7 @@ public partial class Playground
         float h16 = SunCycle.HoursForElevation(16f, morning: true);
         var suns = new List<(string, float)> { ("16deg", h16), ("noon", SunCycle.NoonHours) };
         if (ArgValueLocal("-shimmersuns") == "noon") suns.RemoveAt(0);
+        if (ArgValueLocal("-shimmersuns") == "16deg") suns.RemoveAt(1);   // task 270c
 
         // Play's DEFAULT shadow edges are soft (PlaySettings default; F6 "Shadow edges"). A saved file on this Mac
         // may say hard (the owner's 2026-11-27 session saved hard / none / 540): -shimmerkeepsoft 0 keeps the file's.
@@ -252,8 +257,12 @@ public partial class Playground
         bool playShells = RaymarchFeature.DrawShells, playFar = VoxelEngine.Rendering.FarField.RenderEnabled;
         int playSky = RaymarchFeature.SkyFill;
         bool playSettle = RaymarchFeature.SkyFillSettleOn;   // task 270b
+        int playGrain = RaymarchFeature.GrainFade;           // task 270c
+        float playGrainFull = RaymarchFeature.GrainFadeFullPx, playGrainZero = RaymarchFeature.GrainFadeZeroPx;
+        bool playVary = RaymarchFeature.VoxelVary;
+
         L($"SHIMMER DEMO (task 270): screen {Screen.width}x{Screen.height}, {UpscalerSelect.Describe()}, soft {playSoft}, suncache {playCache}, " +
-          $"skyfill {playSky}, settle {playSettle}, tshadow {playTs}, shells {playShells}, far band {playFar}, torch flood {VoxelEngine.Rendering.TorchFloodPool.Enabled}, " +
+          $"skyfill {playSky}, settle {playSettle}, grainfade {playGrain}, tshadow {playTs}, shells {playShells}, far band {playFar}, torch flood {VoxelEngine.Rendering.TorchFloodPool.Enabled}, " +
           $"(saved file soft {fileSoft}), day {SunCycle.DayLengthSeconds:F0} s; {nFrames} frames per case; arms {string.Join(",", arms)}; conds {string.Join(",", conds)}");
         L("metric: frame-to-frame |dL| on the 960x540 grid (Rec.709 luma 0-255), mean over pairs; hot = % px > 24; thirds = mean |dL| top/mid/bottom of the frame");
 
@@ -274,6 +283,7 @@ public partial class Playground
             if (RaymarchFeature.SunCacheOn != playCache) RaymarchFeature.SetSunCacheLive(playCache);
             RaymarchFeature.SkyFill = playSky;
             RaymarchFeature.SkyFillSettleOn = playSettle;
+            RaymarchFeature.GrainFade = playGrain; RaymarchFeature.GrainFadeFullPx = playGrainFull; RaymarchFeature.GrainFadeZeroPx = playGrainZero; RaymarchFeature.VoxelVary = playVary;   // task 270c
             RaymarchFeature.TemporalShadows = playTs;
             RaymarchFeature.DrawShells = playShells;
             VoxelEngine.Rendering.FarField.RenderEnabled = playFar;
@@ -298,6 +308,13 @@ public partial class Playground
                 case "skyfill0": RaymarchFeature.SkyFill = 0; return "sky fill off (vertical probe)";
                 case "settle1": RaymarchFeature.SkyFillSettleOn = true; return "sky fill settles ON (task 270b)";
                 case "settle0": RaymarchFeature.SkyFillSettleOn = false; return "sky fill settles OFF (task 270b)";
+                case "play2": return "play again (task 270c: run-to-run floor)";
+                case "grain0": RaymarchFeature.GrainFade = 2; RaymarchFeature.VoxelVary = false; return "grain off: every LookAlbedo hash term at its mean + voxel vary off (task 270c)";
+                case "alb0": RaymarchFeature.GrainFade = 2; return "LookAlbedo hash terms at their mean, voxel vary kept (task 270c split)";
+                case "vary0": RaymarchFeature.VoxelVary = false; return "task 226 voxel vary off only (task 270c split)";
+                case "fade": RaymarchFeature.GrainFade = 1; RaymarchFeature.GrainFadeFullPx = 1.5f; RaymarchFeature.GrainFadeZeroPx = 0.75f; return "grain fade 1.5 -> 0.75 px (task 270c)";
+                case "fadewide": RaymarchFeature.GrainFade = 1; RaymarchFeature.GrainFadeFullPx = 3f; RaymarchFeature.GrainFadeZeroPx = 1.5f; return "grain fade 3 -> 1.5 px (task 270c, diagnostic)";
+                case "fade0": RaymarchFeature.GrainFade = 0; return "grain fade OFF (task 270c)";
                 case "tshadow0": RaymarchFeature.TemporalShadows = false; return "temporal sun reuse off";
                 case "shells0": RaymarchFeature.DrawShells = false; return "LOD shells not drawn";
                 case "farband0": VoxelEngine.Rendering.FarField.RenderEnabled = false; return "far band off (C)";
@@ -628,7 +645,7 @@ public partial class Playground
                         Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
                         // clock: stepped per FRAME at play's rate at 30 fps (-daylength), so the step does not grow with slow capture frames
                         float dh = 24f / (Mathf.Max(60f, SunCycle.DayLengthSeconds) * 30f);
-                        int[] keep = (arm == "play" || arm == "settle1" || arm == "settle0") && cond == "still" ? new[] { 0, 1, 2, 3 } : null;
+                        int[] keep = (arm == "play" || arm == "settle1" || arm == "settle0" || arm == "play2" || arm == "grain0" || arm == "alb0" || arm == "vary0" || arm == "fade" || arm == "fadewide" || arm == "fade0") && cond == "still" ? new[] { 0, 1, 2, 3 } : null;
                         yield return Shoot(nFrames, i =>
                         {
                             if (cond == "clock") SunCycle.SetHours(hours + dh * i);
