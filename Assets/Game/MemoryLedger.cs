@@ -62,6 +62,7 @@ public static class MemoryLedger
             ("RaymarchFeature statics", null, typeof(RaymarchFeature)),
         };
         var visited = new HashSet<object>(new RefEq());
+        _nativeSeen.Clear();
         var lines = new List<string>();
         Totals all = default;
         lines.Add($"  {"owner",-44}{"GPU MB",10}{"native MB",11}{"managed MB",12}");
@@ -220,6 +221,8 @@ public static class MemoryLedger
         return asm == "CoreEngine" || asm == "TerrainGen" || asm == "ContentModules" || asm == "Assembly-CSharp";
     }
 
+    private static readonly HashSet<object> _nativeSeen = new HashSet<object>();
+
     private static void Walk(object o, Type declared, int depth, HashSet<object> visited, ref Totals t)
     {
         if (o == null || depth > MAX_DEPTH) return;
@@ -233,6 +236,10 @@ public static class MemoryLedger
             {
                 var created = type.GetProperty("IsCreated");
                 if (created != null && !(bool)created.GetValue(o)) return;
+                // Task 270b6: one buffer reached through two owners (FarField borrows the chunk source's map
+                // planes) counts once, for the first root. A boxed NativeArray equals another over the same
+                // buffer and length (NativeArray<T>.Equals), so the default comparer dedups them.
+                if (!_nativeSeen.Add(o)) return;
                 int len = (int)type.GetProperty("Length").GetValue(o);
                 t.native += (long)len * UnsafeUtility.SizeOf(type.GetGenericArguments()[0]);
                 return;
