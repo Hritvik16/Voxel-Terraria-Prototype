@@ -23,10 +23,11 @@ the old version is unchanged (`63bd0dd`). Worker reports 125 tests pass / 0 fail
   stacked liquid leaves only via open floor cells at the puddle edge (random-walk reach 32). Proposed order: arena + HUD + settle measurements, thin puddles toggle, splashes, speed tuning.
 - Old supervisor window voxel-sup-2050 closed.
 
-## VT PAUSED + Noita step 1 running (owner approved 2026-12-04 ~10:27: "start agent(s) in parallel... lets pause VT until this is completed")
-- `tools/overnight/PAUSE` + `tools/heavy.sh pause` set. 270c had restarted 10:25 and its agent was still running at pause (its uncommitted Assets edits are its WIP: leave them).
-- Two Sonnet subagents: (A) arena + HUD on `whole-voxel`; (B) headless fluid measurements in new worktree `~/Desktop/3D Noita Prototype - measure` (branch `fluid-measure`).
-- When both are done and the owner is ready: `tools/heavy.sh resume`, `rm tools/overnight/PAUSE`, restart the runner (requeue 270c if blocked). NOT approved yet: thin puddles, splashes, speed tuning.
+## Noita step 1 DONE 2026-12-04 ~11:20; VT resumed (heavy.sh resume, PAUSE removed; 270c still the running task)
+- Arena: `whole-voxel` 3674243..3d00fdd; `NOITA_ARENA=1 cargo run --release -p game_app`. Tests 129 pass / 1 flaky fail (oil/water, also on baseline 8486756) / 3 ignored.
+- Measurements: worktree `~/Desktop/3D Noita Prototype - measure` (branch fluid-measure, f1a6911 fc1483a), `docs/FLUID_MEASUREMENTS.md`.
+  Cause: PRESSURE_REACH 32 -> terraces; parked chunk seams -> square puddles; basins >=30k not flat; BUG: pass3 one wake slot per face loses liquid.
+- Waiting on owner: which fixes (recommended: wake-slot bug + seam wake, then reach 64 / mixed as a toggle). Thin puddles, splashes not approved.
 
 ## Next supervisor
 - FIRST: `tail -8 Logs/overnight/runner.log` (270b6 retry count x/18; if it runs out and blocks, requeue it once the limit is back); arm `tools/overnight/wait-task-end.sh` in the background; check a watch-task Terminal tab exists.
