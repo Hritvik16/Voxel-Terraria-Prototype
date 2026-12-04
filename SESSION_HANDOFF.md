@@ -1,5 +1,11 @@
 # Session handoff -- 2026-12-03 ~15:45 (supervisor; voxel queue running 270b2, Noita waiting on two owner answers)
 
+## Update 2026-12-03 19:45
+- 270b2 done (`169cefd`), reported in the doc + archive volume 2. 270b3 hit the usage limit, retried, started again 19:29.
+- Noita: owner approved the thin-layer fix; Sonnet worker landed it (`9ef23e4`, tree clean, 120 pass / 1 fail / 3 ignored). N1 is answered (no gliding, in).
+  Waiting on owner: (a) terraces left on big pours (37 % of cells above 1/8), (b) `test_2_column_pressure_drain` now flaky (84.99-85.5 % vs > 85 %, not loosened),
+  (c) should a connected thin sheet soak into dry rock; then N2 (which of the motion effects, clips re-recorded). Sheets: `captures/thinlayer/`.
+
 ## For the owner
 Why: this chat grew to ~11 MB (your hand-off rule). Nothing is lost. What you asked and what happened:
 - **Gemini's voxel work** (branch `agy/improvements`, 5 commits, SUITE=all 1282/0/38): you chose to land it in pieces, without its three reversals
