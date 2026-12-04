@@ -15,6 +15,14 @@ the old version is unchanged (`63bd0dd`). Worker reports 125 tests pass / 0 fail
 **Disk:** free space about 12 -> 26-28 GB (old test captures, Noita debug builds). Still there: `Builds/*_BackUpThisFolder*` 4.5 GB (rule keeps them while < 24 h old) and full-size `Screenshots/` ~5 GB (NOT deleted without your OK).
 **Windows:** close the old supervisor by sending this alone: `! tmux kill-session -t voxel-sup-2050` . Never close `overnight`.
 
+## Noita playtest 1 (owner, 2026-12-04 ~10:00) -- nothing approved to build yet
+- Whole-voxel feels the same as the old one at the starting wand scale; more playtesting to come.
+- Wants: a test arena; thinner puddles (draw a resting voxel thinner toward its air face, taper puddle edges -- visual only; note it departs from the 1:1 choice);
+  puddles form/settle too slowly (wants concrete numbers); Noita's fluid properties; splashes like Noita's.
+- Supervisor read (code, unmeasured): voxel 12.5 cm; sim 30 Hz, governor drops to 15 Hz when a sim tick > 5 ms; sideways step only toward a drop seen within 8;
+  stacked liquid leaves only via open floor cells at the puddle edge (random-walk reach 32). Proposed order: arena + HUD + settle measurements, thin puddles toggle, splashes, speed tuning.
+- Old supervisor window voxel-sup-2050 closed.
+
 ## Next supervisor
 - FIRST: `tail -8 Logs/overnight/runner.log` (270b6 retry count x/18; if it runs out and blocks, requeue it once the limit is back); arm `tools/overnight/wait-task-end.sh` in the background; check a watch-task Terminal tab exists.
 - **PENDING: report 270b5** (done 02:14, commit `c0bb219`; `tools/overnight/HANDOFF.md` `## For the doc` -- read it before 270b6 overwrites it, or `git log -p -1 -- tools/overnight/HANDOFF.md`):
