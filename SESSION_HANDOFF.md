@@ -1,56 +1,47 @@
-# Session handoff -- 2026-12-04 ~12:25 (supervisor; transcript ~8 MB)
-
-## Update 2026-12-04 ~17:00 (supervisor voxel-sup-1214) -- Noita state and approved plan
-Done: duplication fix (3ee5578), lost-wake fix (e9c47e4), glass stages merged (c681940, 415bc4d), restless walk trial (off by
-default, NOITA_WALK=1; not recommended as replacement), modularity check (sound crates; not yet easy to scale).
-Running: performance check (subagent; merge done, timing instrumentation uncommitted at 16:41; holds the Unity lock).
-**Owner approved, in this order, one Sonnet subagent at a time after the perf check:** (1) square-puddle fix: wake the neighbour block
-when liquid reaches a border (first test confirms or rules out that cause; before/after pictures; blocks must still sleep; fallback
-idea C = rule looks into sleeping blocks, ask first); (2) full-pool counter + warning (16,384 slots, never freed); (3) free settled
-blocks keeping their contents in CPU memory, then evict farthest resting ones when full (exact-count tests); (4) LAST: saving to
-disk behind a Save button (only changed blocks, region files; read back moving blocks first). No save system exists today.
-Voxel: 271b done + reported + archived; PAUSE set; 271c, 274 wait until Noita is done.
-
-## Update 2026-12-04 ~12:20 (supervisor voxel-sup-1214)
-Owner approved: fix Noita duplication + wake overwrite, more glass stages of varying dimensions, try the restless walk, check
-performance (incl. the 128 ms frame), check the project is modular / easy to scale. **"Prioritize noita over VT until noita is
-done"**: `tools/overnight/PAUSE` is set (271b finishes, 271c + 274 wait). Noita steps run one Sonnet subagent at a time, in that
-order; step 1 (the two bugs + harness wake read) started. Resume VT: `rm tools/overnight/PAUSE; IDLE_MIN=0 tools/overnight/start.sh --resume`.
+# Session handoff -- 2026-12-04 ~20:30 (supervisor; transcript > 8 MB)
 
 ## For the owner  (new supervisor: relay ALL of this in plain words as your first message)
-Why: the last chat reached ~8 MB, so a fresh one took over.
-**Noita (what you did):** playtested whole-voxel (feels the same at starting wand scale; pools flat when small, one stair streak). Approved: arena + measurements,
-vanishing-liquid fix, glass stage, merge into one folder. All done.
-- ONE folder now: `~/Desktop/3D Noita Prototype` (branch main, `6c56df3`, tag `pre-whole-voxel` = old version). Run: `cd ~/"Desktop/3D Noita Prototype" && NOITA_ARENA=1 cargo run --release -p game_app`
-  (release build is ready). Tests 134 pass / 0 fail / 4 ignored. A Terminal tab left in the removed whole-voxel folder can be closed.
-  Arena keys: 5-9 taps, Shift+5..9 move tap, 0 off, P pause, O step, L slow, Backspace reset, 1-4 and T (glass stage) views. Acid eats VatGlass; sand acid bowl.
-- Measurements (`docs/FLUID_MEASUREMENTS.md`): small pours reach 99 % area in <1 s; 20k 6 s, 100k 22 s at 30 Hz, and freeze as terraces (pressure search 32 too short);
-  parked chunk seams make square puddles; big basins not flat; soaking negligible; oil on top in ~1 s. Pictures `captures/measure/` (`top_p3_ball20k_dry.png`, `experiments_20k.png`).
-- Vanishing liquid fixed (stair test lost 12 of 2,000 -> 0; +2.2 MB GPU).
-**Waiting on you (asked, not answered):** "fix next (1) liquid DUPLICATION on big pours into untouched air (glass stage showed 158,996 water vs 111,784; likely `apply_edit_to_cpu`),
-(2) possible CPU overwrite of a wake (`upload_active_chunks`, code reading only), then (3) find where a 128 ms frame goes (8 fps, sim 10 ms, one capture screenshot
-`captures/arena/8_glass_stage.png`), then (4) test the restless walk in place of pressure rule #5 -- OK?"
-**Restless walk (proposed):** liquid on liquid walks sideways without seeing a drop, keeps direction, falling refreshes it, small chance to stop; bottom layer unchanged. Test in harness first.
-**Cutaway: ideas only, do NOT build:** 360 orbit, capped scroll zoom, middle click normal/fluids/static, depth scroll, tilt to top-down, tap-to-stay, ghost rock, hazard view, pan;
-time ALWAYS slows (no key); flow arrows = dev debug only; hover = name + effect for players (no size), counts dev only. Also later: thin/tapered puddles, splashes (not approved), modular levels.
-**Voxel queue:** resumed ~11:20. 270c done (far grain fade, ON in play = a look change; `-grainfade 0` old; flicker -39 % at town; in the doc). Running 271b roads; queued 271c, 274 (cleanup script).
-**Disk:** 19 GB free. Still there: `Builds/*_BackUpThisFolder*` ~4.5 GB (rule: delete once > 24 h old, no Unity running), full `Screenshots/` ~5 GB (needs your OK).
+Why: the last chat got long, so a fresh one took over at a clean stopping point (nothing was running).
+**Noita today** (`~/Desktop/3D Noita Prototype`, branch main `dd29375`, release build ready; run
+`cd ~/"Desktop/3D Noita Prototype" && NOITA_ARENA=1 cargo run --release -p game_app`; without NOITA_ARENA = normal play):
+- Fixed: liquid duplication on big pours (exact counts now) and a real lost wake-up that made water vanish.
+- New glass stages merged: T original, Y long channel, U tray, I tall column, J small tank, K stepped, N U-vessel; Z moves taps there.
+- Restless walk trial: off by default (`NOITA_WALK=1`); not recommended as a replacement.
+- Modularity: crates sound, not yet easy to scale (pool slots never freed, hand-copied shader constants, huge game.rs).
+- Performance check: normal play and arena hold 60 fps (p50 16.6 ms). Real problem = LAVA BREACH: ~1,294 active chunks, sim 35 ms/tick,
+  sim throttled to 15 Hz. The old 128 ms frame was the voxel game running at the same time. Fixed dropped redraws (124 -> 4 in arena).
+  Dark water in the tall column is lighting only (face lit just by the player lamp, shadowed by the deck; no ambient) -- not changed.
+  New stages cost ~30 MB steady. Tests 143 pass / 0 fail / 4 ignored.
+**Your questions answered:** square puddles = puddle edges lining up with 16-voxel block borders; falling-liquid flicker = whole voxels,
+jumps of up to 3 per ~30 Hz step, no in-between drawing, small pulsing tap (read from code, not measured); sloshing needs motion memory
+(suggested a surface speed map, harness first) -- discussion only, nothing approved. Noita research: 64x64 blocks, dirty rects, 4-pass
+checkerboard, 32 px margin (developer, 80.lv); saved per 512x512 file (wiki); off-screen behaviour not found.
+**Approved, next, in this order:** (1) square-puddle fix, (2) full-room counter + warning, (3) free settled blocks keeping contents, then
+push out farthest resting ones, (4) LAST: Save button saving to disk. All being started by this new session.
+**Waiting on you:** lava breach sim cost (proposal: time the sim sub-passes first, then park settled liquid sooner or spread a tick);
+dark column (proposal: a fill lamp in the arena only).
+**Voxel Terraria:** on hold until Noita is done. 271b (paths, `-roads 1`, OFF) finished, in the doc and archive. 271c + 274 wait.
 
 ## Next supervisor
-- FIRST: `tail -8 Logs/overnight/runner.log`; arm `tools/overnight/wait-task-end.sh` in the background; check one watch-task Terminal tab (`ps -axo tty,command | grep '[w]atch-task.sh; sleep'`).
-- Close the old supervisor window `voxel-sup-0511` (if auto mode blocks: owner sends alone `! tmux kill-session -t voxel-sup-0511`). Never close `overnight`.
-- Report each done task: Task reports node `bf8cb8f4-1d14` of doc `https://claude.ai/artifact/DrfR6aQJHYmhnQ2Syu33Hq` (container {kind:"project",id:"DrfR6aQJHYmhnQ2Syu33Hq"}),
-  insert before the newest heading (270c, block `mk2vq5dkmp6.44209`); Now node `5b31b670-4acc`, cells: Running .23496/.23519, Next .23604/.23621, Then .23708/.23740, Done .23974/.23999,
-  updated line .4 (prefix `mk2vq5dkmp6`; update op {"op":"replace","target":{"kind":"blocks","ids":[..]},"with":{"as":"markdown","from":{"kind":"inline","content":".."}},"force":true};
-  insert: "side":"before","source":{...}; engine "prose"). Images: claude-artifacts upload_asset (slug DrfR6aQJHYmhnQ2Syu33Hq) -> docs create object "blob" engine "blob" payload {asset:id} -> `![alt](blob/<id>)`.
-- Screenshot Archive 2 (slug `ed593655-9545-45ee-981d-b89c25a6f95a`): `tools/archive/README.md` steps (copy index back to `index2.json`, fix title/h1/lead to volume 2), publish with claude-artifacts publish_files, commit index2.json.
-- Noita: not part of the queue; Sonnet subagents only when the owner approves a step. Tell agents: `nice cargo -j 3`, one cargo at a time, foreground waits, delete target/debug after tests.
-  Before the next measurement run: harness `fluid_measure.rs` still reads max 4,096 wake entries (fixed game holds one per chunk).
-- `tools/cleanup-disk.sh` hang = task 274. `git stash@{0}` (270b WIP) obsolete; never drop it yourself.
-- "Pause builds" = `tools/heavy.sh pause` + `touch tools/overnight/PAUSE`; resume = reverse.
-- Leave alone: dirty Logs/TerrainGen, Screenshots, tools/overnight moves.
+- Close the old window: auto mode blocks it -- ask the owner to send ALONE `! tmux kill-session -t voxel-sup-1214`. Never close `overnight`
+  without the owner (the runner has ended because of PAUSE; the window may be gone).
+- Do NOT restart the voxel queue: "prioritize noita over VT until noita is done" (owner 2026-12-04). When done, confirm with owner,
+  then `rm tools/overnight/PAUSE; IDLE_MIN=0 tools/overnight/start.sh --resume`.
+- Start step (1) now: one Sonnet subagent (approved). Brief: wake the neighbour block when liquid reaches a border; FIRST a headless test
+  that confirms or rules out that cause of seam-aligned edges (measured: 71 % of a 20k ball's dry edge on chunk seams, rule #5);
+  exact conservation; blocks must still sleep (active chunks over time); before/after top-down pictures like captures/measure/walk/;
+  cost in sim time/memory; keep behind a switch only if there is a real trade-off. If it fails, fallback idea C (rule looks into sleeping
+  blocks) -- ask first. Then (2), (3) (exact-count tests, GPU->CPU readback), (4), one agent at a time on main.
+- Agent rules: `nice cargo -j 3`, one cargo at a time, foreground waits, no background polling, delete target/debug after tests, leave a
+  release build, no game process left, timed runs hold `tools/unity-lock.sh`, commit with the attribution line. Usage: parallel agents
+  hit the 5-hour limit twice today; on a limit, resume with SendMessage (a new session cannot resume old agents).
+- Show the owner pictures (look at them first). Report Noita in chat (not in the Queue decisions doc).
+- Disk 18 GB free. `Builds/*_BackUpThisFolder*`: delete once > 24 h old with no Unity/lock. Full `Screenshots/` (~5 GB) needs owner OK.
+- Voxel doc `https://claude.ai/artifact/DrfR6aQJHYmhnQ2Syu33Hq` (Task reports node bf8cb8f4-1d14, newest heading 271b `mk2vq5dkmp6.45076`;
+  Now node 5b31b670-4acc). Archive 2 slug ed593655-9545-45ee-981d-b89c25a6f95a (`tools/archive/README.md`).
+- `tools/cleanup-disk.sh` hang = task 274. `git stash@{0}` (270b WIP) obsolete; never drop it yourself. Leave dirty Logs/Screenshots alone.
 
 ## Ready-to-paste prompt
-> Read tools/overnight/SUPERVISOR.md and SESSION_HANDOFF.md, then supervise the overnight queue. You do no voxel engineering yourself; the Noita prototype
-> (in SESSION_HANDOFF.md) is worked by Sonnet subagents only when I approve a step. Your first message: relay SESSION_HANDOFF.md "For the owner". Then arm
-> tools/overnight/wait-task-end.sh in the background and update the "Queue decisions" doc after every finished task. Clean up disk space whenever relevant.
+> Read tools/overnight/SUPERVISOR.md and SESSION_HANDOFF.md. You supervise; you do no engineering yourself; Noita has priority over the
+> voxel queue (held). Your first message: relay SESSION_HANDOFF.md "For the owner" in plain words. Then start the approved Noita step 1
+> (square-puddle fix) with one Sonnet subagent as described under "Next supervisor". Clean up disk space whenever relevant.
