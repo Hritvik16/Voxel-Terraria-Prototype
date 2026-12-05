@@ -1,4 +1,16 @@
-# Session handoff -- 2026-12-04 night (supervisor; handed off after 6 Noita tasks, long chat)
+# Session handoff -- 2026-12-04 late (supervisor voxel-sup-2228)
+
+## Latest (overrides the older text below where they differ)
+- Block freeing DONE: Noita main `c4cbf80`, not pushed, off with `NOITA_BLOCK_FREEING=0`. 167 pass, 10 ignored, 1 fail = the known
+  frame gate (16.69 vs 16.67 ms; 3/3 pass alone). Frees settled air and resting blocks > 92 m only: from the Mines entry 239 of 8,688,
+  so nearby material can still fill the pool. Not tried in a live window. Report Noita in chat.
+- New owner question: also push out resting blocks in view? (a) keep invisible-only (rec) / (b) accept visible change (blocks draw and
+  simulate as one-material 2 m cubes) / (c) far representation in renderer (memory-layout change). Images: `captures/block_freeing/`.
+- Possible existing bugs, untested: sand may rest on a uniform liquid block; chemistry wake of uniform rock/glass dropped.
+- Next: particles wait on owner approval of the plan; Save button after. No agent running. The five older questions are still open.
+- Disk 19 GB free.
+
+# Previous handoff -- 2026-12-04 night (supervisor; handed off after 6 Noita tasks, long chat)
 
 ## For the owner  (new supervisor: relay this in plain words as your first message, briefly)
 Why: the chat got long and several tasks finished; nothing was running at the switch.
