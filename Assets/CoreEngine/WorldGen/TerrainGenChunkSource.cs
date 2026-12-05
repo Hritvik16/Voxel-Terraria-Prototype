@@ -312,9 +312,11 @@ namespace VoxelEngine.WorldGen
             if (Spec.LandSig) Map.EnsureLandSigPlane();   // task 189
             _landSig = new NativeArray<byte>(Spec.LandSig && Map.LandSigPlane != null ? Map.LandSigPlane : new byte[1], Allocator.Persistent);
             var townSw = System.Diagnostics.Stopwatch.StartNew();
+            long th0 = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong();
             _town = TownArray(Map);   // task 190 (length 1 = none while -towns is off); before the pockets and trees
             if (Spec.Towns && Map.TownPlane != null)
-                UnityEngine.Debug.Log($"[Towns] plan + layout {townSw.ElapsedMilliseconds} ms: {Map.TownStats.Line()}; plane {Map.TownPlane.Length * 4} B");
+                UnityEngine.Debug.Log($"[Towns] plan + layout {townSw.ElapsedMilliseconds} ms: {Map.TownStats.Line()}; plane {Map.TownPlane.Length * 4} B; " +
+                                      $"managed heap {th0 / 1048576.0:F1} -> {UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong() / 1048576.0:F1} MB (task 275)");
             if (Spec.Roads && Map.RoadNet != null)   // task 271b (part of the town time above)
             {
                 UnityEngine.Debug.Log($"[Roads] -roads 1: plan {Map.RoadMs} ms: {Map.RoadStats.Line()}");
@@ -329,6 +331,16 @@ namespace VoxelEngine.WorldGen
             InitTrees2();   // task 210 (returns at once with -trees2 0 / -trees 0)
             BuildOreCellPlane();   // task 181 (length 1 = none while -ores is off)
             BuildPocketPlane();   // task 183 (length 1 = none under -fluidpockets 0)
+            if (Spec.Roads && Map.RoadNet != null && CrossingsArg())   // task 275: the crossings read the ponds + streams too
+            {
+                long h0 = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong(), u0 = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+                Map.EnsureCrossings(Spec);
+                _town.Dispose();
+                _town = TownArray(Map);
+                long h1 = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong(), u1 = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+                UnityEngine.Debug.Log($"[Roads] crossings (task 275): {Map.CrossStats.Line()}; managed heap {h0 / 1048576.0:F1} -> {h1 / 1048576.0:F1} MB (used {u0 / 1048576.0:F1} -> {u1 / 1048576.0:F1})");
+            }
+            else if (Spec.Roads) UnityEngine.Debug.Log("[Roads] crossings (task 275): OFF (-crossings 0)");
             if (Spec.Sites && Map.Record != null)   // task 187: records only, no terrain change
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -733,7 +745,7 @@ namespace VoxelEngine.WorldGen
                 hg.Dispose();
                 // task 180: the trees round this column; their crowns raise the top (air fast path)
                 GatherTrees(in spec, in map, in o, origin.x, origin.z, origin.x + E - 1, origin.z + E - 1, trees, prims, treeCounts, ref maxTop, spec.SolidProps);
-                if (spec.Towns) maxTop = math.max(maxTop, TownTop(townPlane, origin.x, origin.z, origin.x + E - 1, origin.z + E - 1, 0));   // task 190
+                if (spec.Towns) maxTop = math.max(maxTop, TownTop(townPlane, origin.x, origin.z, origin.x + E - 1, origin.z + E - 1, 0, spec.Roads));   // task 190
                 top[0] = maxTop;
             }
         }
@@ -811,7 +823,7 @@ namespace VoxelEngine.WorldGen
                 }
                 bTop.Dispose(); bMinH.Dispose(); bMaxH.Dispose();
                 OverlayTrees(trees, prims, treeCount, origin, 0, 0, toEngine, mats, brickMat, brickUniform);   // task 180
-                if (spec.Towns) OverlayBuildings(townPlane, origin, 0, 0, toEngine, mats, brickMat, brickUniform);   // task 190 (after the trees)
+                if (spec.Towns) OverlayBuildings(townPlane, origin, 0, 0, toEngine, mats, brickMat, brickUniform, spec.Roads);   // task 190 (after the trees)
                 if (spec.Fringe) OverlayFringe(spec.seed, origin, toEngine, mats, brickMat, brickUniform, stats);   // task 250 (last: reads the final ground)
             }
         }

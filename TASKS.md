@@ -2654,3 +2654,22 @@ report `RoadTests.Poses271c_Seed42_Report`. Logs `Logs/TerrainGen/roads271c/`; s
 one trie regex pass, same semantics (fixed strings, case-sensitive, per line, leftmost-longest, non-overlapping), ~1 s; if it fails every name counts
 as referenced (keeps all). Deletion rules, ages and safety checks unchanged; the default run is still the dry run (`APPLY=1` deletes). Proven identical to
 BSD grep on a hand fixture (substrings, spaces, regex chars, UTF-8, backslash), 300 random fixtures and two 400 KB slices of the real corpus with the real names.
+
+**Task 275 -- ROADS STEP 3: RIVER CROSSINGS, same `-roads 0|1` (DEFAULT OFF; owner 2026-11-28, 271's plan step 3).** `Assets/TerrainGen/Crossings.cs`. Once per world,
+AFTER the pocket plane (`WorldMap.EnsureCrossings`, called by the chunk source's constructor and `SetRoads(true)`; ponds + pocket streams count), every line piece's centre
+column is sampled (`ShapeField.Sample`, texel 1, the road plane in view; an exact prefilter `WorldColumns.MaybeWet` skips columns no water can reach: no lake / river cell
+within 2 map cells, no pond in the pocket cell, no stream record box). WET = water over the ground or a river lip. Runs of wet columns (dry gaps <= 2 m join) whose spans
+come within 2 m are ONE crossing (union-find: the dedup). Deepest column <= 0.6 m -> STEPPING STONES of `BuildingKit.Stone(biome)` (<= 1 m apart, jittered, on wet
+columns only, each 0.1-0.2 m over ITS OWN water, buried under the bed), else a PLANK BRIDGE of `BuildingKit.Wood(biome)`: deck at the highest level + 0.4 m (0.2 m air),
+2.5 m wide, rails (posts every 1.5 m, 0.9 m top rail), piers every 3 m to under the deepest bed; one straight deck when every wet column is within 0.8 m of the chord, else
+one per run (round ends at joints); each outer end runs on until the bank reaches the deck - 0.2 m (<= 6 m), else RAMPS down 1:2 to a low bank over dry columns.
+Rivers' shaped channel is >= 0.75 m deep at its centre by construction, so a path through a river's middle always gets a bridge; stones come from paths grazing a shallow
+edge (and pond streams). Section (a few KB) appended to the road plane: header slots [5] crossings, [6] / [7] offsets (0 = none, every older plane). Per voxel
+`Crossings.Claim` / `Coarse` (integer; LOD 0 + shells via `OverlayBuildings(.., spec.Roads)` -> `OverlayCrossings`, point query + FarQuery in `PointVoxel`, column
+top `TownTop(.., spec.Roads)`); band limit: stones drop from shell 2, decks from shell 4; the far band has none (like buildings). Water, bed and routes unchanged (generated
+voxels laid over the terrain). Seed 42: 26 crossings (4 fords, 22 bridges; 271's 2 m samples counted 36), seed 7: 20 (4, 16; was 31). Plan 72 ms in the player
+(IL2CPP), ~1.1 s in the Editor. Tests: `CrossingTests` (fast, synthetic adversarial rivers: perpendicular shallow, 0.6 m threshold 6 / 7 voxels, oblique deep over a
+bend, path along a river grazing its edge, deep + wide, slope + lip step, two paths 1.5 m apart, low banks -> ramps, shells), `CrossingChunkTests` (Slow, seeds 42 + 7:
+counts, prefilter exact, every wet centre column under planks / within 1.2 m of a stone, LOD 0 = Claim, only claimed voxels change, inert with roads OFF, FarQuery =
+chunk, shell 0 = Generate, shells 1-3 deck / shell 1 stone; report `Poses275_Seed42_Report`), `RoadTests` W planes carry crossings. `OverrideTownPlane` = tests only.
+Logs `Logs/TerrainGen/roads275/`; shots `Logs/overnight/275/shots.sh`, `Screenshots/275/` (viewer.html).

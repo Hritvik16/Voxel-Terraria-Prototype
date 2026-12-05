@@ -394,7 +394,7 @@ namespace VoxelEngine.WorldGen
                     GatherTrees(in spec, in map, in o, origin.x + half, origin.z + half,
                                 origin.x + half + ((E - 1) << shift), origin.z + half + ((E - 1) << shift), trees, prims, treeCounts, ref maxTop, gatherProps);
                 if (spec.Towns)   // task 190: a coarse cell reaches 2^shift past its sample
-                    maxTop = math.max(maxTop, TownTop(townPlane, origin.x, origin.z, origin.x + (E << shift) - 1, origin.z + (E << shift) - 1, 1 << shift));
+                    maxTop = math.max(maxTop, TownTop(townPlane, origin.x, origin.z, origin.x + (E << shift) - 1, origin.z + (E << shift) - 1, 1 << shift, spec.Roads));
                 top[0] = maxTop;
             }
 
@@ -526,7 +526,7 @@ namespace VoxelEngine.WorldGen
                 if (shift == 0)
                 {
                     OverlayTrees(trees, prims, treeCount, origin, 0, half, toEngine, mats, brickMat, brickUniform);   // task 180
-                    if (spec.Towns) OverlayBuildings(townPlane, origin, 0, half, toEngine, mats, brickMat, brickUniform);   // task 190
+                    if (spec.Towns) OverlayBuildings(townPlane, origin, 0, half, toEngine, mats, brickMat, brickUniform, spec.Roads);   // task 190
                     return;
                 }
                 for (int lz = 0; lz < E; lz++)
@@ -549,7 +549,7 @@ namespace VoxelEngine.WorldGen
                     if (brickUniform[bi] && brickMat[bi] != m) brickUniform[bi] = false;
                 }
                 OverlayTrees(trees, prims, treeCount, origin, shift, half, toEngine, mats, brickMat, brickUniform);   // task 180
-                if (spec.Towns) OverlayBuildings(townPlane, origin, shift, half, toEngine, mats, brickMat, brickUniform);   // task 190 (after the trees)
+                if (spec.Towns) OverlayBuildings(townPlane, origin, shift, half, toEngine, mats, brickMat, brickUniform, spec.Roads);   // task 190 (after the trees)
             }
         }
     }

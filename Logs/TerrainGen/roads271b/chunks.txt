@@ -1,5 +1,5 @@
 Task 271b paths in the engine (seed 42)
-1486 segments (838 route, 614 spur, 24 street, 10 lane) + 10 squares -> 1512 pieces, 13.4 km paths (7.8 route / 5.6 spur), 0.83 km streets + lanes; 14 settlements in 1 network(s), spurs failed 0; grid 160^2 cells, 2337 listings; section 142024 B; plan 239 ms
+1486 segments (838 route, 614 spur, 24 street, 10 lane) + 10 squares -> 1512 pieces, 13.4 km paths (7.8 route / 5.6 spur), 0.83 km streets + lanes; 14 settlements in 1 network(s), spurs failed 0; grid 160^2 cells, 2337 listings; section 142024 B; plan 214 ms
 forest pick int3(38160, 5388, 23746): 8 OFF trees within 15 m
   LOD 0 chunk int3(298, 42, 185): 4273 path ground voxels = the soil; 4273 differ from OFF
   point path: 12819 path voxels (ground, above, below) equal

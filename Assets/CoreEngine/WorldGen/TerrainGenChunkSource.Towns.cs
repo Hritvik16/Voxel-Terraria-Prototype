@@ -76,6 +76,18 @@ namespace VoxelEngine.WorldGen
             return on;
         }
 
+        /// -crossings 0 (task 275, a capture / cost arm): `-roads 1` without the river crossings (no
+        /// crossing section: the plane is step 2's). Absent or 1 = on (they are part of -roads 1).
+        /// Last match wins.
+        public static bool CrossingsArg()
+        {
+            string[] a = Environment.GetCommandLineArgs();
+            bool on = true;
+            for (int i = 0; i + 1 < a.Length; i++)
+                if (a[i] == "-crossings" && int.TryParse(a[i + 1], out int p)) on = p != 0;
+            return on;
+        }
+
         /// Tests and reports (task 271b's on / off): spec.roadsOn for the chunks generated from now
         /// on. ON turns the towns on (SetTowns(true)) and appends the road section to this source's
         /// town plane the first time (WorldMap.EnsureRoads). Task 271c: the road plane also moves the
@@ -89,6 +101,7 @@ namespace VoxelEngine.WorldGen
             {
                 if (!Spec.Towns) SetTowns(true);
                 Map.EnsureRoads();
+                if (CrossingsArg()) Map.EnsureCrossings(Spec);   // task 275 (the pocket plane is already built: ponds + streams count)
                 if (_town.IsCreated) _town.Dispose();
                 _town = new NativeArray<int>(Map.TownPlane, Allocator.Persistent);
             }
@@ -103,6 +116,16 @@ namespace VoxelEngine.WorldGen
             _columnTop.Clear(); _specStamp++;
         }
 
+        /// TESTS ONLY (task 275): replace this source's town plane copy with `plane` (the WorldMap's
+        /// plane is untouched), e.g. the road plane with its crossing section switched off. Call
+        /// between Generate calls.
+        public void OverrideTownPlane(int[] plane)
+        {
+            if (_town.IsCreated) _town.Dispose();
+            _town = new NativeArray<int>(plane, Allocator.Persistent);
+            _columnTop.Clear(); _specStamp++;
+        }
+
         /// The town plane as a job array (length 1 = none), building it if the spec asks.
         public static NativeArray<int> TownArray(TerrainGen.WorldMap map)
         {
@@ -112,10 +135,12 @@ namespace VoxelEngine.WorldGen
 
         /// The highest building voxel over a footprint, + `pad` (a shell's coarse
         /// cell reaches up to 2^shift above its sample), or int.MinValue.
-        internal static unsafe int TownTop(NativeArray<int> town, int x0, int z0, int x1, int z1, int pad)
+        internal static unsafe int TownTop(NativeArray<int> town, int x0, int z0, int x1, int z1, int pad, bool roads = false)
         {
             if (town.Length <= 1) return int.MinValue;
-            int t = TerrainGen.Towns.TopOver((int*)town.GetUnsafeReadOnlyPtr(), x0, z0, x1, z1);
+            int* tp = (int*)town.GetUnsafeReadOnlyPtr();
+            int t = TerrainGen.Towns.TopOver(tp, x0, z0, x1, z1);
+            if (roads) t = math.max(t, TerrainGen.Crossings.TopOver(tp, x0, z0, x1, z1));   // task 275: decks, rails, stones
             return t == int.MinValue ? t : t + pad;
         }
 
@@ -123,17 +148,20 @@ namespace VoxelEngine.WorldGen
         /// Coarse voxel i samples fine voxel origin + (i << shift) + half and
         /// covers fine [origin + (i << shift), + 2^shift); Towns.CoarseRole decides
         /// its part. A voxel no part claims keeps the terrain.
+        /// Task 275 (`roads`: spec.Roads): then the river crossings (TerrainGen.Crossings.Coarse, the
+        /// same rule as the point query), written the same way.
         internal static unsafe void OverlayBuildings(NativeArray<int> town, int3 origin, int shift, int half, NativeArray<byte> toEngine,
-                                                     NativeArray<byte> mats, NativeArray<byte> brickMat, NativeArray<bool> brickUniform)
+                                                     NativeArray<byte> mats, NativeArray<byte> brickMat, NativeArray<bool> brickUniform, bool roads = false)
         {
             if (town.Length <= 1) return;
             int* t = (int*)town.GetUnsafeReadOnlyPtr();
             int ns = t[0];
-            if (ns <= 0) return;
             const int E = 128;
             int span = E << shift;
             int3 hi = origin + span - 1;
             NativeArray<bool> touched = default;
+            if (roads && TerrainGen.Crossings.Count(t) > 0) OverlayCrossings(t, origin, shift, half, toEngine, mats, brickMat, brickUniform, ref touched);
+            if (ns <= 0) { FinishTouched(touched, mats, brickMat, brickUniform); return; }
             for (int k = 0; k < ns; k++)
             {
                 int* e = t + t[2] + k * TerrainGen.Towns.SITE_INTS;
@@ -173,6 +201,56 @@ namespace VoxelEngine.WorldGen
                     }
                 }
             }
+            FinishTouched(touched, mats, brickMat, brickUniform);
+        }
+
+        /// Task 275: the crossings' voxels in this chunk (coarse voxel i samples fine origin +
+        /// (i << shift) + half, as OverlayBuildings). Runs BEFORE the buildings (they never meet:
+        /// a crossing stands over water, a building inside a flattened disc).
+        private static unsafe void OverlayCrossings(int* t, int3 origin, int shift, int half, NativeArray<byte> toEngine,
+                                                    NativeArray<byte> mats, NativeArray<byte> brickMat, NativeArray<bool> brickUniform, ref NativeArray<bool> touched)
+        {
+            const int E = 128;
+            int* R = t + TerrainGen.Towns.HDR;
+            int n = R[TerrainGen.Crossings.R_COUNT];
+            int* C = t + R[TerrainGen.Crossings.R_CROSS];
+            for (int k = 0; k < n; k++)
+            {
+                int* c = C + k * TerrainGen.Crossings.CROSS_INTS;
+                // a coarse voxel covers fine [origin + (i << shift), + 2^shift): its sub-grid reaches the box
+                int3 bmin = new int3(c[0], c[4], c[1]), bmax = new int3(c[2], c[5], c[3]);
+                int3 i0 = math.max((bmin - origin) >> shift, 0);
+                int3 i1 = math.min((bmax - origin) >> shift, E - 1);
+                if (math.any(i0 > i1)) continue;
+                if (!touched.IsCreated) touched = new NativeArray<bool>(EngineConfig.BRICKS_PER_CHUNK, Allocator.Temp);
+                for (int y = i0.y; y <= i1.y; y++)
+                for (int z = i0.z; z <= i1.z; z++)
+                for (int x = i0.x; x <= i1.x; x++)
+                {
+                    int3 p = origin + (new int3(x, y, z) << shift) + half;
+                    if (!TerrainGen.Crossings.Coarse(t, p, shift, half, out byte g)) continue;
+                    byte m = toEngine[g];
+                    int bi = ((z >> 3) << 8) | ((y >> 3) << 4) | (x >> 3);
+                    if (brickUniform[bi] && !touched[bi])
+                    {
+                        byte u = brickMat[bi];   // LOD 0 leaves a uniform brick's mats unwritten
+                        int bx = x >> 3, by = y >> 3, bz = z >> 3;
+                        for (int vy = 0; vy < 8; vy++)
+                        for (int vz = 0; vz < 8; vz++)
+                        {
+                            int row = (((by << 3) + vy) << 14) | (((bz << 3) + vz) << 7) | (bx << 3);
+                            for (int vx = 0; vx < 8; vx++) mats[row + vx] = u;
+                        }
+                    }
+                    touched[bi] = true;
+                    mats[(y << 14) | (z << 7) | x] = m;
+                }
+            }
+        }
+
+        /// Re-checks every touched brick for uniformity (OverlayBuildings / OverlayCrossings).
+        private static void FinishTouched(NativeArray<bool> touched, NativeArray<byte> mats, NativeArray<byte> brickMat, NativeArray<bool> brickUniform)
+        {
             if (!touched.IsCreated) return;
             for (int bi = 0; bi < EngineConfig.BRICKS_PER_CHUNK; bi++)
             {

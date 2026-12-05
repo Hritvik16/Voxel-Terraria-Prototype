@@ -36,7 +36,7 @@ namespace TerrainGen.Tests
         private sealed class W : IDisposable
         {
             public TerrainSpec off, towns, roads; public Offsets o; public WorldMap map; public SiteInput inp; public Site[] sites;
-            public int[] plane, rplane; public RoadPlan.Net net; public Roads.Stats st; public long ms;
+            public int[] plane, rplane; public RoadPlan.Net net; public Roads.Stats st; public Crossings.Stats cst; public long ms;
             private GCHandle _h, _hr;
             public MapView tview, rview;
             public W(uint seed)
@@ -53,6 +53,7 @@ namespace TerrainGen.Tests
                 net = RoadPlan.Build(inp, sites, true);   // task 271c: the world's plane (WorldMap.WithRoads)
                 var given = net.sites.Select(L => L.buildings).ToList();
                 rplane = Roads.Append(Towns.Build(inp, sites, out _, out _, out _, given), net, off.mapCells * off.mapCellVoxels, out st);
+                rplane = Crossings.Build(in roads, map.View, rplane, net, out cst);   // task 275: the section reads as before
                 ms = sw.ElapsedMilliseconds;
                 _h = GCHandle.Alloc(plane, GCHandleType.Pinned);
                 _hr = GCHandle.Alloc(rplane, GCHandleType.Pinned);

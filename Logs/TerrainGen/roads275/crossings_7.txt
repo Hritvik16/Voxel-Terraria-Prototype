@@ -1,0 +1,14 @@
+Task 275 river crossings, seed 7
+20 crossings (4 stepping-stone fords, 16 plank bridges) from 36 wet runs on 1048 pieces; 12 stones, 22 decks (14 straight), 177.3 m of deck (longest 26.2 m), longest ford 5.1 m; deck ends landed 28, ramped down to a low bank 6 (largest 0.8 m), short 0 (largest drop 0.0 m); largest rise onto a bank 0.0 m; 16357 columns sampled, 1416 wet (30 lips), deepest 1.9 m; section 1728 B; 859 ms
+  sea level 5120
+  prefilter: 7933 skipped 1 m centre samples, 0 of them wet
+  coverage: 1416 wet centre columns: 1348 under a deck, 68 within 1.2 m of a stone (worst 6.4 voxels); missed 0
+  picks: bridge (39478, 5138, 26255) len 262, ford (31581, 5290, 30738) len 3
+  chunk int3(308, 40, 205): 8174 crossing voxels = Claim, 8174 changed vs the crossings off, 0 unclaimed changed
+  point path: 4000 crossing voxels (+ the one above) equal
+  shell 1: 93 / 93 deck centre-line columns show the planks
+  shell 2: 93 / 93 deck centre-line columns show the planks
+  shell 3: 132 / 132 deck centre-line columns show the planks
+  chunk int3(246, 41, 240): 1400 crossing voxels = Claim, 1400 changed vs the crossings off, 0 unclaimed changed
+  point path: 932 crossing voxels (+ the one above) equal
+  shell 1: 1 / 1 stone shows

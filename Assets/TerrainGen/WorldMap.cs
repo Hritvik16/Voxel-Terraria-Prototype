@@ -197,6 +197,8 @@ namespace TerrainGen
         public TerrainGen.RoadPlan.Net RoadNet { get; private set; }
         public Roads.Stats RoadStats { get; private set; }
         public long RoadMs { get; private set; }
+        /// Task 275: the river crossings planned on the road plane (stepping stones, plank bridges).
+        public TerrainGen.Crossings.Stats CrossStats { get; private set; }
 
         /// The road plane: the sites' buildings from RoadPlan's street layout (the same programs),
         /// then the road section (paths + streets + squares). `inp` must read the NATURAL ground.
@@ -215,6 +217,22 @@ namespace TerrainGen
             RoadNet = net; RoadStats = rst; RoadMs = sw.ElapsedMilliseconds;
             return res;
         }
+
+        /// Task 275: plan the river crossings (stepping stones, plank bridges) on the road plane and
+        /// append them (TownPlane is re-pinned). AFTER the pocket plane (EnsurePocketPlane): ponds and
+        /// their streams are water a path may cross. `spec`: the chunk source's spec (its pocket
+        /// switch). Once; no-op without a road plane. Not thread-safe: call between Generate calls.
+        public void EnsureCrossings(in TerrainSpec spec)
+        {
+            if (_crossingsPlanned || RoadNet == null || TownPlane == null || !TerrainGen.Roads.Has(TownPlane)) return;
+            if (_hTn.IsAllocated) _hTn.Free();
+            var plane = TerrainGen.Crossings.Build(in spec, View, TownPlane, RoadNet, out var cst);
+            CrossStats = cst;
+            _crossingsPlanned = true;
+            _hTn = GCHandle.Alloc(plane, GCHandleType.Pinned);
+            TownPlane = plane;
+        }
+        private bool _crossingsPlanned;
 
         /// Task 271c: the plain town plane (ring-rule buildings, no road section), building it if
         /// the roads built TownPlane (reads the natural ground: the pinned plane is set aside).
