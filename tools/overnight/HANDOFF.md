@@ -1,40 +1,51 @@
-274 tool-cleanup-disk-hang: DONE. The reference check in `tools/cleanup-disk.sh` now takes ~1 s (it was over 10 min) and returns the same set. The dry run takes 39.6 s and deleted nothing.
+275 roads-step3-crossings: DONE. Paths now cross water: stepping stones of the biome's rock where the deepest water is <= 0.6 m, otherwise a plank bridge of the biome's kit wood. Behind `-roads 1`; OFF is byte-identical.
 
-## What changed (commit bc950bf, plus the handoff commit)
-- New `tools/cleanup-refnames.py NAMES CORPUS` (run as `python3 -I`). It builds one trie regex (bytes, escaped) from the names and makes one `finditer` pass over the corpus.
-  It matches what `grep -oFh -f` does: fixed strings, case-sensitive, within one line, leftmost-longest, no overlaps. So a name that only appears inside a longer listed name's match is still NOT counted, just as grep did.
-- `tools/cleanup-disk.sh`: only the `grep -oFh -f names.txt corpus.txt | sort -u` line changed, to `python3 -I tools/cleanup-refnames.py ... ; sort -u`.
-  If the helper fails, every name counts as referenced, so every candidate that needs a doc check is kept (fail-safe).
-  What it may delete, the age rules, the protected/tracked/settings checks and APPLY are unchanged. The default run was already a dry run (`APPLY=1` deletes), so no new switch was needed.
-- `TASKS.md`: one paragraph (Task 274).
+## What changed (commit 6e9eca7)
+- New `Assets/TerrainGen/Crossings.cs`. Planned once per world, after the pocket plane (`WorldMap.EnsureCrossings`), so ponds and pond streams count as water too.
+  Every column a path piece's centre line steps through is sampled (texel 1). An exact prefilter (`MaybeWet`) skips columns no water can reach.
+  Wet = water over the ground, or a river lip. A run is a stretch of wet columns (dry gaps <= 2 m join it). Runs within 2 m of each other are ONE crossing (union-find); this is the dedup.
+- Stones: a stone at least every 1 m, on wet columns only, each 0.1-0.2 m above its OWN water (so they follow a slope or a lip step), buried under the bed.
+- Bridge: a deck at the crossing's highest water + 0.4 m, 2.5 m wide, with rails (posts every 1.5 m, a 0.9 m top rail) and piers every 3 m down under the deepest bed.
+  Each end runs on until the bank reaches the deck. On a low bank, the end ramps down 1:2 over dry ground.
+- These are generated voxels laid over the terrain, like the buildings. Water, river bed and routes are unchanged (tested voxel by voxel).
+  Engine: `OverlayBuildings(.., spec.Roads)` -> `OverlayCrossings` (LOD 0 + shells); `PointVoxel` (point query, FarQuery); `TownTop` (column top).
+  The data is about 2 KB, stored in the road plane's free header slots [5..7]; older planes read as "no crossings".
+- `-crossings 0` = capture/cost arm only (roads on, crossings off). `OverrideTownPlane` is for tests only. `TASKS.md`: one paragraph (Task 275).
 
-## Evidence (files in `Logs/overnight/274/`)
-- Hand fixture with 23 names: substrings of each other (a.txt/ba.txt/cba.txt, inside/side/only_inside, abc/bcd over "abcd", aaa over "aaaaa"), a space ("x a.txt"), regex characters (`log_[1].txt`, `f.o*o+?.out`, `(paren).csv`, `$HOME.out`), a backslash, UTF-8 (`é_name.txt`), a case variant and a regex-dot trap.
-  BSD `/usr/bin/grep` (2.6.0-FreeBSD, the one the script runs) and the new helper produced IDENTICAL sets of 17 names (`fixture_grep.txt` = `fixture_python.txt`). Both drop "side", "inside" and "bcd" in the same way.
-- 300 random fixtures (alphabet `ab. *[]$\(é-_`, so names overlap a lot; generator `random_fixture_gen.py`): 0 differ, and 198 of them matched more than 3 names.
-- Real names (4,201, from the 2026-12-04 run) on the first and last 400 KB of the real corpus: identical (9 and 165 names). BSD grep took 11.2 s and 10.9 s per 400 KB slice; the full 6.7 MB corpus would take about 3 min, or longer on a warm chip.
-- The helper on the full real corpus: 0.7 s, 566 names (the 2026-12-04 inputs).
-- Dry run on the real tree (`APPLY=0 tools/cleanup-disk.sh`): 39.6 s wall, of which the reference check takes about 1 s. Most of the rest is the Category B `du`/`find $HOME` report.
-  `Logs/cleanup/DELETED.txt` is still dated 2026-10-23, so nothing was deleted. Output: `dry_run.out`, plan copy `PLAN_dry_run.txt`.
-- No Unity was used, so no EditMode suite ran (tool-only task, no C#).
+## Evidence
+- `SUITE=all`: before PASS 1312 FAIL 0 SKIP 40 (`Logs/overnight/275/suite_all_before.out`), after PASS 1326 FAIL 0 SKIP 41 (`Logs/overnight/275/suite_all.out`; wall 19m49s).
+- `CrossingTests` (fast, synthetic adversarial rivers): perpendicular shallow; the threshold (6 voxels -> stones, 7 -> bridge); oblique deep crossing over a bend in the water (one deck);
+  a path running ALONG a river and grazing its edge 5 times (10 runs -> 5 crossings); deep + wide (11 m); a slope with a lip step (stones at each level, deck over the highest);
+  two paths 1.5 m apart (one crossing); low banks (ramps); shells.
+- `CrossingChunkTests` (seeds 42 + 7, real worlds): prefilter exact (0 of 11,410 / 7,933 skipped samples wet); every wet centre column is under planks or within 1.2 m of a stone (0 missed);
+  LOD 0 = Claim; only claimed voxels change; inert with roads OFF; FarQuery = chunk; shell 0 = Generate; shells 1-3 show the deck. Logs: `Logs/TerrainGen/roads275/crossings_<seed>.txt`.
+- Counts (the player log matches the Editor): seed 42: 26 crossings = 4 fords (17 stones) + 22 bridges (183.8 m of deck, longest 16.7 m); 271's 2 m samples counted 36.
+  Seed 7: 20 = 4 + 16 (longest deck 26.2 m); 271 counted 31. Deck ends: 42 + 28 land on the bank, 2 + 6 ramp down, 0 left hanging.
+- Plan time: 72 ms in the player (IL2CPP); ~1.1 s in the Editor (Mono).
+- Memory (rule 11), seed 42, first pose. `-roads 1` vs `-roads 1 -crossings 0`: peak 2149.9 vs 2176.8 MB (-27, noise); GPU body peak 251,809 vs 251,671 (+138); refusals 0 / 0;
+  CPU pool peak 493,076 vs 494,263; valve 484,500 both; the crossing plan leaves the managed heap at 216.1 MB (used +2.9 MB, transient). Within budget, not HEAVY.
+  (`Screenshots/275/lookreview_iso_xon.txt` / `_xoff.txt`)
+- FINDING, not this task: `-roads 1` vs `-roads 0` costs a REPEATABLE +72 MB peak at this pose (2215.5 vs 2143.7, and 2223.3 vs 2151.4 in the ABBA repeat).
+  The town + road plan grows the managed heap 138.5 -> 170.5 MB (`Logs/overnight/275/player_iso_xon.log`). That is steps 1-2's planning garbage. Worth a trim before roads go ON by default (owner/supervisor to queue).
+- Pass card (P2): no GPU pass added or changed. P4: no trees or bodies changed beyond the +138 bodies above. Slice (rule 14): world-gen content, no draw slice; under 0.1 MB.
+- Earlier interrupted attempt: `Logs/overnight/275/draft/` is that attempt's unused drafts. Not used, not committed.
 
-## What the dry run WOULD delete (Category A, 2026-12-05 04:18): 3,124 items, 4.09 GiB
-- A2, logs older than 7 days: 3,029 items, 0.20 GiB
-- A3, root test/build output: 6 items, 0.00 GiB
-- A5, old rig captures in Application Support (ShimmerDemo, UpscalerClips, ...): 81 items, 2.25 GiB
-- A6, dev-tool caches (ms-playwright 554 MB, unityhub ShipIt 541 MB, npm 409 MB, UnityEditor 144 MB, ...): 8 items, 1.65 GiB
-- Kept because a doc names them: 839 candidates (578 referenced names). Free space now: 18 GiB of 228.
-
-## Side check
-- On 2026-12-04, `refnames.txt` was 0 bytes, because grep was killed before it finished. So the supervisor's hand deletion had no reference list.
-  I checked all 850 names in `Logs/cleanup/DELETED_20261204.txt` against today's corpus: 0 of them are named in any doc. Nothing referenced was lost.
+## For the owner: design choices the plan did not cover (simplest reversible pick; say if you want another)
+1. A river channel's middle is always >= 0.75 m deep by construction, so every path through a river gets a BRIDGE. The 4 fords per seed come from paths that graze a shallow river edge.
+   Real stone fords across a river would need a shallower bed at the crossing. That changes the river bed, which this task was told not to do.
+2. The deck stands low: 0.2 m of air over the water, 2.5 m wide, 0.9 m rails, piers every 3 m. Low banks get a 1:2 ramp.
+3. Distance: the stones disappear from shell 2 and the decks from shell 4 (like the paths). The far band has no crossings (like buildings).
+4. In snow the stones are basalt (dark), from the building kit's stone per biome.
 
 ## Next step
-- The supervisor can now run `tools/cleanup-disk.sh`, read `Logs/cleanup/PLAN.txt`, then `APPLY=1 tools/cleanup-disk.sh` when the owner wants the 4.09 GiB back. This task did not run a deleting pass.
+- Task 276 (roads step 4, waymarks) is queued next.
 
 ## For the doc
-- Reference check time: > 10 min (BSD grep, 2026-12-03) -> 0.7 s (same 4,201 names x 6.7 MB corpus).
-- Whole dry run: did not finish (supervisor deleted by hand) -> 39.6 s, 0 files deleted (`Logs/overnight/274/dry_run.out`).
-- Same answer as grep: hand fixture 17/17 names, 300/300 random fixtures, 2/2 real-corpus slices identical (`Logs/overnight/274/`).
-- Would free 4.09 GiB in 3,124 items (logs 0.20, old rig captures 2.25, caches 1.65 GiB); 839 doc-referenced candidates kept (`Logs/overnight/274/PLAN_dry_run.txt`).
-- No images: a tool-only task with nothing visual.
+- Crossings: seed 42: 36 (271's 2 m samples) -> 26 deduplicated = 4 stepping-stone fords + 22 plank bridges; seed 7: 31 -> 20 = 4 + 16 (`Logs/TerrainGen/roads275/crossings_42.txt`, `_7.txt`).
+- Deck: 183.8 m on seed 42 (longest 16.7 m); ends: 42 land on the bank, 2 ramp down, 0 hang.
+- Cost: plan 72 ms in the player; memory peak 2176.8 -> 2149.9 MB (crossings OFF -> ON, noise); GPU bodies +138, refusals 0 -> 0 (`Screenshots/275/lookreview_iso_*.txt`).
+- Images (all midday, sun behind the camera; flip viewer `Screenshots/275/viewer.html`, Space = OFF/ON):
+  - `Screenshots/275/sheet275.jpg`: left = today, right = crossings. Row 1: the 16.7 m plank bridge from its side (rails, posts, piers in the river). Row 2: standing on the path, looking along the deck to the far bank.
+    Row 3: a stepping-stone ford in snow (5 basalt stones along the shallow edge the path grazes). Row 4: 150 m overhead, the path running on across the stream below the waterfall.
+  - `Screenshots/275/bridge_side_on.png`: the bridge in the middle of the frame. Look at the rails and the piers standing in the water.
+  - `Screenshots/275/ford_on.png`: the dark stones in the lower middle, just above the waterline.
