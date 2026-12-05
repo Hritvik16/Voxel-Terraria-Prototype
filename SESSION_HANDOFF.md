@@ -1,6 +1,10 @@
 # Session handoff -- 2026-12-04 late (supervisor voxel-sup-2228)
 
 ## Latest (overrides the older text below where they differ)
+- 05 Dec 08:13 OWNER: "pause the voxel queue". Done: `tools/overnight/PAUSE` + `tools/heavy.sh pause`. 276 session was just started (its Unity
+  runs wait on the hold; Mac on battery). Queued behind: 277 (dark-wall QA shots). To resume ONLY when the owner says: `tools/heavy.sh resume`,
+  remove PAUSE, restart the runner if it ended (type the run-queue line into the idle `overnight` window). 275 report filed; still to do:
+  275 folder into Archive 2, Now-tab Done rows 271c/274/275.
 - 05 Dec ~04:20: 271c and 274 done (reports in doc Task reports tab; 271c images in Archive 2). Running: 275 (road crossings), then 276
   (waymarks; asks the owner "roads ON by default?"). After the queue ends: write the 275/276 reports, add Now-tab Done rows for
   271c/274/275/276, consider `APPLY=1 tools/cleanup-disk.sh` (dry run 4.09 GiB; not while Unity runs; read the plan first), feed the queue.
