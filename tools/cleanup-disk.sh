@@ -119,7 +119,13 @@ fi
 # ---- filter: tracked / protected / referenced ----------------------------------------------------------
 # referenced set = every candidate basename that occurs in the corpus
 awk -F'\t' '$4==1{n=split($2,a,"/"); print a[n]}' "$CAND" | sort -u > "$OUT/names.txt"
-grep -oFh -f "$OUT/names.txt" "$CORPUS" 2>/dev/null | sort -u > "$OUT/refnames.txt"
+# Task 274: same set as `grep -oFh -f names.txt corpus.txt | sort -u` (leftmost-longest, non-overlapping),
+# ~1 s instead of > 10 min with BSD grep. If the helper fails, EVERY name counts as referenced (keeps all).
+if ! python3 -I tools/cleanup-refnames.py "$OUT/names.txt" "$CORPUS" > "$OUT/refnames.raw"; then
+  echo "reference check failed: every doc-checked candidate kept" >> "$KEEP"
+  cp "$OUT/names.txt" "$OUT/refnames.raw"
+fi
+sort -u "$OUT/refnames.raw" > "$OUT/refnames.txt"; rm -f "$OUT/refnames.raw"
 awk -F'\t' -v root="$ROOT" '
   FILENAME ~ /tracked.txt$/ {t[$0]=1; next}
   FILENAME ~ /refnames.txt$/ {r[$0]=1; next}

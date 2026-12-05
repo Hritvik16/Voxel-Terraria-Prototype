@@ -2648,3 +2648,9 @@ Log `[Roads] settlements (..)`: buildings placed / program per site. Tests: `Roa
 the square, no building column on a road surface, street columns gravel at the pad height, every path end on a disc edge reaches the gravel with no gap +
 the turn angles), `RoadChunkTests.Streets_SquareHall_ChunksPointShellsAgree` (LOD 0 gravel, hall = kit and moved vs OFF, FarQuery, shell 0, shells 1-3),
 report `RoadTests.Poses271c_Seed42_Report`. Logs `Logs/TerrainGen/roads271c/`; shots `Logs/overnight/271c/shots.sh`, `Screenshots/271c/` (viewer.html).
+
+**Task 274 (tool: cleanup-disk reference check, 2026-12-05).** `tools/cleanup-disk.sh`'s "is this name mentioned in a doc" check was
+`grep -oFh -f names.txt corpus.txt` (BSD grep, ~4,200 names x 6.7 MB: minutes, > 10 min seen 2026-12-03). Now `python3 -I tools/cleanup-refnames.py`:
+one trie regex pass, same semantics (fixed strings, case-sensitive, per line, leftmost-longest, non-overlapping), ~1 s; if it fails every name counts
+as referenced (keeps all). Deletion rules, ages and safety checks unchanged; the default run is still the dry run (`APPLY=1` deletes). Proven identical to
+BSD grep on a hand fixture (substrings, spaces, regex chars, UTF-8, backslash), 300 random fixtures and two 400 KB slices of the real corpus with the real names.
