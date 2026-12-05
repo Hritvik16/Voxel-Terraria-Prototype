@@ -1,0 +1,2 @@
+Task 271b OFF byte-identical + locality
+seed 42: pin 0x6f6c8910 (= TownTests'); towns-on pin + 4302 site columns equal with the section; 5639 off-path columns ON == OFF; 1823 on the path (1695 changed). 1452 segments (838 route, 614 spur) -> 1456 pieces, 13.4 km (7.8 route / 5.6 spur); 14 settlements in 1 network(s), spurs failed 0; grid 160^2 cells, 2232 listings; section 140484 B; plan 122 ms

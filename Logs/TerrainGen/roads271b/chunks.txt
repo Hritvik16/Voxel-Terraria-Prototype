@@ -1,0 +1,8 @@
+Task 271b paths in the engine (seed 42)
+1452 segments (838 route, 614 spur) -> 1456 pieces, 13.4 km (7.8 route / 5.6 spur); 14 settlements in 1 network(s), spurs failed 0; grid 160^2 cells, 2232 listings; section 140484 B; plan 177 ms
+forest pick int3(36960, 5383, 22560): 10 OFF trees within 15 m
+  LOD 0 chunk int3(288, 42, 176): 2826 path ground voxels = the soil; 2826 differ from OFF
+  point path: 8478 path voxels (ground, above, below) equal
+  shell 1: 2062 / 2062 path columns show the soil at the surface cell (OFF 1747)
+  shell 2: 1130 / 1130 path columns show the soil at the surface cell (OFF 767)
+  shell 3: 270 / 270 path columns show the soil at the surface cell (OFF 0)

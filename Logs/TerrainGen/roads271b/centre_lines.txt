@@ -1,0 +1,3 @@
+Task 271b centre lines: path soil, steep wins, no path under water
+seed 42: 11518 centre points: 10610 path (10608 0.1 m lower; 6 on a > 0.3 m step show rock, the rest soil), 117 over 30 deg (no path; 519 keep the OFF top), 126 under water (= OFF), 67 sea, 196 stamp / ledge / opening; fails 0
+seed 7: 8107 centre points: 7494 path (7494 0.1 m lower; 0 on a > 0.3 m step show rock, the rest soil), 0 over 30 deg (no path; 85 keep the OFF top), 141 under water (= OFF), 8 sea, 379 stamp / ledge / opening; fails 0

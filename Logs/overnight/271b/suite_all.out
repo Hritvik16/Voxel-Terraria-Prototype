@@ -1,0 +1,3 @@
+16:09:32 lock is free; waiting for the Mac to be clear of Unity for 45 s
+PASS 1309  FAIL 0  SKIP 39  suite=all  wall=20m19s
+  all suite left out 122 of 1470 cases (Category Nightly; vs TestResults_all.xml of 2026-12-04 16:30 + TestResults_nightly.xml of 2026-11-23 00:24)

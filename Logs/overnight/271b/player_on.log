@@ -1,0 +1,364 @@
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Initialize engine version: 6000.3.10f1 (e35f0c77bd8e)
+[Subsystems] Discovering subsystems at path /Users/hritvikjv/Desktop/Personal Projects/Unity/Voxel Terraria 1 Byte BrickMap/Builds/Playground.app/Contents/Resources/Data/UnitySubsystems
+GfxDevice: creating device client; kGfxThreadingModeThreaded
+ preferred device: Apple M1 (high power)
+Metal devices available: 1
+0: Apple M1 (high power)
+Using device Apple M1 (high power)
+Initializing Metal device caps: Apple M1
+Mac GPU Family: 2
+Apple GPU Family: 7
+MSL Version: 3.0
+Has Float MSAA: 1
+Has Float Filtering: 1
+ReadWrite Texture Tier: 2
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+CrashReporter: initialized
+Metal RecreateSurface[0x7ccd152400]: surface size 2880x1800
+UnloadTime: 2.967125 ms
+[LightingConfig] reloaded (#1)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+LightingConfig:ReloadNow()
+LightingConfig:Initialize()
+
+[LightingConfig] tune live by editing /Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/LightingConfig.json
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+LightingConfig:Initialize()
+
+[PlayerConfig] reloaded (#1)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+PlayerConfig:ReloadNow()
+PlayerConfig:Initialize()
+
+[PlayerConfig] tune live by editing /Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/PlayerConfig.json
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+PlayerConfig:Initialize()
+
+[Phase4Bootstrapper] rig run: LOD shells ON, 3 workers (-shells / -shellworkers)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+Phase4Bootstrapper:Start()
+
+[Phase4Bootstrapper] args: -world tg2 -upscalerclips -lookreview -quality high -screen-fullscreen 1 -screen-width 1920 -screen-height 1080 -renderpreset quality -farband 1 -farshadow 1 -farshade 1 -seethrough 1 -riverlook 1 -shells 1 -shellworkers 3 -upscaler fsr3 -renderrows 540 -cleardeltas -worldseed 42 -worldsurvey 1 -mapversion 4 -wsarms native -lookwait 60 -wsposes fixed -wsfixed path_forest|1897.4,515.1,5057.0|1918.2,515.5,5023.0;path_ford|3167.4,653.8,3128.0|3168.0,652.5,3098.0;town_entry|2757.4,635.6,3350.5|2724.0,636.7,3268.0;town_overhead|2724.0,733.7,3368.0|2724.0,633.7,3268.0 -tod 12 -roads 1
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+Phase4Bootstrapper:Start()
+
+[Phase4Bootstrapper] Stage 1: 3ms. PASS: world.meta written+read-back byte-identical (23 bytes, 0 anchors, 0 biome seeds)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+Phase4Bootstrapper:Start()
+
+[Phase4Bootstrapper] GPU brick pool 254,400 bodies (124 MB; CPU pool 570,000): task 93f; sealed bricks take no body (task 201a)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+Phase4Bootstrapper:Start()
+
+[Phase4Bootstrapper] GPU mirror box int3(16, 16, 16) (-smallmirror: task 93e), load radius stays 10 chunks, fluid terrain directory on
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+Phase4Bootstrapper:Start()
+
+[Phase4Bootstrapper] cascade tiers 1-2 NOT allocated (shells draw; -keeptiers 1 = allocate)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+Phase4Bootstrapper:Start()
+
+[Phase4Bootstrapper] store ring int3(32, 16, 32), GPU mirror int3(16, 16, 16) (camera altitude ceiling 51.2m -- see EngineConfig)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+Phase4Bootstrapper:Start()
+
+[Phase4Bootstrapper] load radius 10 chunks (128.0m), evict radius 12, max 13.
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+Phase4Bootstrapper:Start()
+
+[Towns] plan + layout 266 ms: 14 sites, 102 buildings (hall 4, house 46, hut 52) of 104 in the programs; ring shortened at 6 sites; slots refused by the ground 962; plane 144212 B
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Roads] -roads 1: plan 48 ms: 1452 segments (838 route, 614 spur) -> 1456 pieces, 13.4 km (7.8 route / 5.6 spur); 14 settlements in 1 network(s), spurs failed 0; grid 160^2 cells, 2232 listings; section 140484 B
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Trees2] library: 30 prototypes, 10.6 MB, built in 510 ms on 6 worker threads | oak 6 x 2656 bricks (slowest 102 ms) banyan 3 x 9387 bricks (slowest 420 ms) redwood 3 x 4709 bricks (slowest 281 ms) birch 6 x 431 bricks (slowest 25 ms) spruce 6 x 865 bricks (slowest 54 ms) acacia 6 x 554 bricks (slowest 30 ms) | p per 12.8 m cell: b0/oak 0.200 b0/birch 0.741 b2/spruce 0.231 b4/acacia 0.211 | dense (213) p per 12.8 m / 6.4 m cell: b0/oak 0.224 b0/birch(6.4) 0.346 b2/spruce(6.4) 0.058 b4/acacia(6.4) 0.053
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.Trees2Library:Build(Byte)
+VoxelEngine.WorldGen.Trees2Library:Acquire(Byte)
+VoxelEngine.WorldGen.TerrainGenChunkSource:InitTrees2()
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Trees2] world trees ON (default; -trees2 0 = today's trees), crown cores OFF (default): 30 prototypes, 10.6 MB, built in 510 ms on 6 worker threads | oak 6 x 2656 bricks (slowest 102 ms) banyan 3 x 9387 bricks (slowest 420 ms) redwood 3 x 4709 bricks (slowest 281 ms) birch 6 x 431 bricks (slowest 25 ms) spruce 6 x 865 bricks (slowest 54 ms) acacia 6 x 554 bricks (slowest 30 ms) | p per 12.8 m cell: b0/oak 0.200 b0/birch 0.741 b2/spruce 0.231 b4/acacia 0.211 | dense (213) p per 12.8 m / 6.4 m cell: b0/oak 0.224 b0/birch(6.4) 0.346 b2/spruce(6.4) 0.058 b4/acacia(6.4) 0.053
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:InitTrees2()
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[FluidPockets] plane 123 ms: 131 surface sites (25600 cells, 1334 ruled, rejected cells 1104 / samples 8 / flat 91); basins (task 196): banked 131, capped 0, max cut 24 / fill 2, shallower bowls 111; natural outlines (task 203) 131; coast-rule shores (task 209) 131; streams (task 209b) inlets 104 (one-cell springs 28), outlets 35 (joining a river 0), seeps 71, river cells reached 0 (no channel point 0, river over the pond 0, cut before it 0); no stream 0; 4293 nodes (fnv x F672FE3B08549AE4 z FB977FB348DDF2A0 level A6F09D58D5FE46D9 width DE54D675A4877B49 depth 5EC09FF7BC4F7965), 5354 m of channel, truncated at a keep-out 2; section 63932 B; 20 ms; plane 473532 B, fnv 94C7746C491B78DE
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:BuildPocketPlane()
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites] plan 0 ms: 14 sites; land 273847 cells; targets town 3 frontier 1 village+outpost 10; placed town 3 (tier 2: 0) frontier 1 village 6 outpost 4; town spacing 1363 m (rejected 0, tier-2 candidates 0); candidates town 5688 frontier 1411 village 3420 outpost 10045; hard cells 84789; ground check rejected 64 (step rule 64); town discs rejected: sea/feature gap 2848, off map 0, sea 0, wet 7751, blocked 4242, not easy 6023, band 0, range 996
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #16 town at (27240, 32680) r 640 pad y 6337 range 6 route 2 spur 1539
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #17 town at (36680, 20600) r 640 pad y 5382 range 28 route 1 spur 5297
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #18 town at (53240, 51080) r 640 pad y 5313 range 29 route 3 spur 2025
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #19 frontier at (43400, 57480) r 480 pad y 5232 range 42 route 2 spur 2663
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #20 village at (32520, 46840) r 320 pad y 5145 range 14 route 2 spur 179
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #21 village at (51000, 58040) r 320 pad y 5235 range 15 route 0 spur 2805
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #22 village at (19000, 50760) r 320 pad y 5134 range 9 route 3 spur 12585
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #23 village at (29880, 27240) r 320 pad y 6319 range 19 route 1 spur 1049
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #24 village at (58600, 48040) r 320 pad y 5292 range 29 route 0 spur 7584
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #25 village at (46120, 29000) r 320 pad y 6920 range 0 route 1 spur 12222
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #26 outpost at (45800, 54120) r 160 pad y 5271 range 3 route 3 spur 0
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #27 outpost at (28680, 36600) r 160 pad y 6330 range 1 route 2 spur 453
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #28 outpost at (26040, 28840) r 160 pad y 6324 range 2 route 1 spur 4277
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[Sites]   #29 outpost at (37640, 24600) r 160 pad y 5392 range 10 route 1 spur 3298
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.WorldGen.TerrainGenChunkSource:.ctor(UInt32, Int32)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[StreamManager] tg2 chunk source: map v4, material rules ON (default), stamp fit ON (default), material variant spray OFF (default), landform signatures ON (default; plane 3072 KB in 35 ms), rule ores ON (default; plane 4096 KB), trees ON (default), world trees ON (default, dense), towns ON (default), sites ON, fluid pockets ON (default; 131 surface sites)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[StreamManager] VERTICAL STREAMING (sizeClass 2): band +-3 layers, lag 1, content top layer 93 (Y 11905)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[StreamManager] chunk-gen workers: 7  (cpu topology: P=4 E=4 total=8 via sysctl hw.perflevel0.logicalcpu)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.Streaming.StreamManager:.ctor(ChunkStore, BrickDataPool, ChunkHandleAllocator, TerrainClipmap, LODCascadeManager, WorldMetaData, String, Int32)
+Phase4Bootstrapper:Start()
+
+[StreamManager] PrimeWindow: 847 chunks in 4341ms via the worker pipeline (5.1ms/chunk wall)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.Streaming.StreamManager:PrimeWindow(Vector3)
+Phase4Bootstrapper:Start()
+
+[Phase4Bootstrapper] Initial window fill: 4383ms, 847 chunks resident, pool 13.2 %
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+Phase4Bootstrapper:Start()
+
+[FarField] tg2 WORLD (aligned): world map v4 (biome x3.25, 6 biomes, record 6291456 B) built in 2 ms (map planes borrowed from the chunk source, task 270b6), offset int2(0, 0), sea shift 0, material rules ON, stamp fit ON, material variant spray OFF (default), landform signatures ON (default; plane 3072 KB in 35 ms)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.Rendering.FarField:.ctor(WorldMetaData, Vector3, WorldMap, EditOpLog, SavedEditSummaries, TerrainGenChunkSource)
+Phase4Bootstrapper:Start()
+
+[FarField] initial fill 5 x 1024^2 texels in 8451 ms, max height 10993 voxels, GPU 29.2 MB
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+VoxelEngine.Rendering.FarField:.ctor(WorldMetaData, Vector3, WorldMap, EditOpLog, SavedEditSummaries, TerrainGenChunkSource)
+Phase4Bootstrapper:Start()
+
+[Shells] preset High (720 rows): shells 1-7 allocated, GPU 409.2 MB (8.14 §2 formula 383 MB); drawn (11b), cascade tiers 1-2 not allocated (93d)
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+Phase4Bootstrapper:Start()
+
+[Phase4Bootstrapper] Total startup: 15740ms
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+Phase4Bootstrapper:Start()
+
+[shellprepass] scratch 960x540 = 518400 px x 20 B = 9.9 MB
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+RaymarchPass:RecordRenderGraph(RenderGraph, ContextContainer)
+UnityEngine.Rendering.Universal.ScriptableRenderer:RecordCustomRenderGraphPassesInEventRange(RenderGraph, RenderPassEvent, RenderPassEvent)
+UnityEngine.Rendering.Universal.UniversalRenderer:OnMainRendering(RenderGraph, ScriptableRenderContext, RenderPassInputSummary&, Boolean, Boolean)
+UnityEngine.Rendering.Universal.UniversalRenderer:OnRecordRenderGraph(RenderGraph, ScriptableRenderContext)
+UnityEngine.Rendering.Universal.ScriptableRenderer:RecordRenderGraph(RenderGraph, ScriptableRenderContext)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:RecordAndExecuteRenderGraph(RenderGraph, ScriptableRenderContext, ScriptableRenderer, CommandBuffer, Camera, RenderTextureUVOriginStrategy)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:RenderSingleCamera(ScriptableRenderContext, UniversalCameraData)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:RenderCameraStack(ScriptableRenderContext, Camera, Boolean)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:Render(ScriptableRenderContext, List`1)
+UnityEngine.Rendering.RenderPipelineManager:DoRenderLoop_Internal(RenderPipelineAsset, IntPtr, Object)
+
+[UpscalerSelect] upscaler fsr3, internal 960x540 -> 1920x1080
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+<Start>d__101:MoveNext()
+UnityEngine.SetupCoroutine:InvokeMoveNext(IEnumerator, IntPtr)
+
+[PlayerController] could not free the spawn at (1280.00, 9.50, 1268.00) within 64 voxels -- is it deep inside terrain?
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+PlayerController:Bind(IWorldQuery, IVoxelResidency)
+<Start>d__101:MoveNext()
+UnityEngine.SetupCoroutine:InvokeMoveNext(IEnumerator, IntPtr)
+
+Setting up FSR3 Upscaler with render size: 960x540, display size: 1920x1080, flags: EnableDepthInverted
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+FidelityFX.FSR3.Fsr3Upscaler:CreateContext(Vector2Int, Vector2Int, Fsr3UpscalerShaders, InitializationFlags)
+RaymarchFeature:EnsureFsr3(Vector2Int, Vector2Int)
+RaymarchFeature:UpsRecordFsr3(RenderGraph, ContextContainer, TextureHandle, UniversalCameraData)
+RaymarchPass:RecordRenderGraph(RenderGraph, ContextContainer)
+UnityEngine.Rendering.Universal.ScriptableRenderer:RecordCustomRenderGraphPassesInEventRange(RenderGraph, RenderPassEvent, RenderPassEvent)
+UnityEngine.Rendering.Universal.UniversalRenderer:OnMainRendering(RenderGraph, ScriptableRenderContext, RenderPassInputSummary&, Boolean, Boolean)
+UnityEngine.Rendering.Universal.UniversalRenderer:OnRecordRenderGraph(RenderGraph, ScriptableRenderContext)
+UnityEngine.Rendering.Universal.ScriptableRenderer:RecordRenderGraph(RenderGraph, ScriptableRenderContext)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:RecordAndExecuteRenderGraph(RenderGraph, ScriptableRenderContext, ScriptableRenderer, CommandBuffer, Camera, RenderTextureUVOriginStrategy)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:RenderSingleCamera(ScriptableRenderContext, UniversalCameraData)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:RenderCameraStack(ScriptableRenderContext, Camera, Boolean)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:Render(ScriptableRenderContext, List`1)
+UnityEngine.Rendering.RenderPipelineManager:DoRenderLoop_Internal(RenderPipelineAsset, IntPtr, Object)
+
+[Upscalers] FSR 3 context 960x540 -> 1920x1080, flags 0 +DepthInverted
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+RaymarchFeature:EnsureFsr3(Vector2Int, Vector2Int)
+RaymarchFeature:UpsRecordFsr3(RenderGraph, ContextContainer, TextureHandle, UniversalCameraData)
+RaymarchPass:RecordRenderGraph(RenderGraph, ContextContainer)
+UnityEngine.Rendering.Universal.ScriptableRenderer:RecordCustomRenderGraphPassesInEventRange(RenderGraph, RenderPassEvent, RenderPassEvent)
+UnityEngine.Rendering.Universal.UniversalRenderer:OnMainRendering(RenderGraph, ScriptableRenderContext, RenderPassInputSummary&, Boolean, Boolean)
+UnityEngine.Rendering.Universal.UniversalRenderer:OnRecordRenderGraph(RenderGraph, ScriptableRenderContext)
+UnityEngine.Rendering.Universal.ScriptableRenderer:RecordRenderGraph(RenderGraph, ScriptableRenderContext)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:RecordAndExecuteRenderGraph(RenderGraph, ScriptableRenderContext, ScriptableRenderer, CommandBuffer, Camera, RenderTextureUVOriginStrategy)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:RenderSingleCamera(ScriptableRenderContext, UniversalCameraData)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:RenderCameraStack(ScriptableRenderContext, Camera, Boolean)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:Render(ScriptableRenderContext, List`1)
+UnityEngine.Rendering.RenderPipelineManager:DoRenderLoop_Internal(RenderPipelineAsset, IntPtr, Object)
+
+[UpscalerSelect] upscaler none, internal 1280x720 -> 1920x1080
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+PlaygroundCapture:ApplyCompareArm(String)
+<WorldSurvey>d__382:MoveNext()
+UnityEngine.SetupCoroutine:InvokeMoveNext(IEnumerator, IntPtr)
+
+[shellprepass] scratch 1920x1080 = 2073600 px x 20 B = 39.6 MB
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+RaymarchPass:RecordRenderGraph(RenderGraph, ContextContainer)
+UnityEngine.Rendering.Universal.ScriptableRenderer:RecordCustomRenderGraphPassesInEventRange(RenderGraph, RenderPassEvent, RenderPassEvent)
+UnityEngine.Rendering.Universal.UniversalRenderer:OnMainRendering(RenderGraph, ScriptableRenderContext, RenderPassInputSummary&, Boolean, Boolean)
+UnityEngine.Rendering.Universal.UniversalRenderer:OnRecordRenderGraph(RenderGraph, ScriptableRenderContext)
+UnityEngine.Rendering.Universal.ScriptableRenderer:RecordRenderGraph(RenderGraph, ScriptableRenderContext)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:RecordAndExecuteRenderGraph(RenderGraph, ScriptableRenderContext, ScriptableRenderer, CommandBuffer, Camera, RenderTextureUVOriginStrategy)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:RenderSingleCamera(ScriptableRenderContext, UniversalCameraData)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:RenderCameraStack(ScriptableRenderContext, Camera, Boolean)
+UnityEngine.Rendering.Universal.UniversalRenderPipeline:Render(ScriptableRenderContext, List`1)
+UnityEngine.Rendering.RenderPipelineManager:DoRenderLoop_Internal(RenderPipelineAsset, IntPtr, Object)
+
+[UpscalerSelect] upscaler none, internal 1280x720 -> 1920x1080
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+PlaygroundCapture:ApplyCompareArm(String)
+<WorldSurvey>d__382:MoveNext()
+UnityEngine.SetupCoroutine:InvokeMoveNext(IEnumerator, IntPtr)
+
+[UpscalerSelect] upscaler none, internal 1280x720 -> 1920x1080
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+PlaygroundCapture:ApplyCompareArm(String)
+<WorldSurvey>d__382:MoveNext()
+UnityEngine.SetupCoroutine:InvokeMoveNext(IEnumerator, IntPtr)
+
+[UpscalerSelect] upscaler none, internal 1280x720 -> 1920x1080
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+PlaygroundCapture:ApplyCompareArm(String)
+<WorldSurvey>d__382:MoveNext()
+UnityEngine.SetupCoroutine:InvokeMoveNext(IEnumerator, IntPtr)
+
+[UpscalerSelect] upscaler none, internal 1280x720 -> 1920x1080
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+PlaygroundCapture:ApplyCompareArm(String)
+<WorldSurvey>d__382:MoveNext()
+UnityEngine.SetupCoroutine:InvokeMoveNext(IEnumerator, IntPtr)
+
+[UpscalerSelect] upscaler none, internal 1280x720 -> 1920x1080
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+PlaygroundCapture:ApplyCompareArm(String)
+<WorldSurvey>d__382:MoveNext()
+UnityEngine.SetupCoroutine:InvokeMoveNext(IEnumerator, IntPtr)
+
+[UpscalerSelect] upscaler none, internal 1280x720 -> 1920x1080
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+PlaygroundCapture:ApplyCompareArm(String)
+<WorldSurvey>d__382:MoveNext()
+UnityEngine.SetupCoroutine:InvokeMoveNext(IEnumerator, IntPtr)
+
+[UpscalerSelect] upscaler none, internal 1280x720 -> 1920x1080
+UnityEngine.DebugLogHandler:Internal_Log(LogType, LogOption, String, Object)
+PlaygroundCapture:ApplyCompareArm(String)
+<WorldSurvey>d__382:MoveNext()
+UnityEngine.SetupCoroutine:InvokeMoveNext(IEnumerator, IntPtr)
+
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.

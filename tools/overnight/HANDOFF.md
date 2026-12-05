@@ -1,51 +1,54 @@
-270c grain footprint fade: DONE, built and ON in play (`-grainfade 1`; `-grainfade 0` = old). Code commit c89705e (+ this handoff/logs commit).
-
-## Outcome (rule written in the task file before running)
-The town 16 deg rule was ">= 30 % -> build the fade, default ON if near grain is unchanged and flicker drops". grain0 removes 52 % at town, so the fade was built.
-The fade removes 39 % at town, near grain is unchanged within the run-to-run floor, so it is default ON.
+271b roads step 1 (paths in the world): DONE behind `-roads 1`, default OFF (the owner decides ON after step 4). Code d34b417 (+ this handoff/logs commit).
 
 ## What changed
-- `Raymarch.compute` `LookAlbedoFp` (replaces `LookAlbedo` on the near / shell / see-behind paths; the far band keeps plain `LookAlbedo`, t = 0, never fades).
-  LookAlbedo's hash texture fades to its MEAN: the per-voxel +-0.04 detail, the 2-voxel and 8-voxel grass tone mix (detail 0, medium 0.4, large 0.5; exact means, test).
-  Task 226's per-voxel vary (mode 1 only) fades the same way. The trigger: the cell's footprint on the face's SHORT screen axis, cell x |n.d| / (t x 2tan(fov/2)/rows),
-  drops from 1.5 to 0.75 render px. At >= 1.5 px the branch is skipped, so a near voxel's colour is the old one exactly.
-- Why the short axis: session 1 of this task (06:27, it died before writing a handoff) faded by t alone (the task file's formula) and removed nothing (town -3 %, floor -2 %).
-  The heat map shows the shimmer band is grass 13-25 m away at a grazing angle: about 2 px wide but < 0.3 px tall.
-- Modes: 0 old, 1 fade, 2 every hash term at its mean (capture arms only). ShimmerDemo arms grain0 / alb0 / vary0 / fade / fadewide / fade0 / play2; `-shimmersuns 16deg`.
-  `tools/grain270c.py` builds the table, crops and flip viewer. PlaySettings.grainFade (default on), SettingsMenu applies it, play-flags.sh `-grainfade 1`.
-  Tests: `GrainFadeTests` (5), PlaySettingsTests. TASKS.md paragraph.
-- Efficient by construction: one float4 uniform, no buffer, no pass. About 20 ALU per primary hit; it returns early (mode 0) or skips the lerps (>= 1.5 px).
+- `Assets/TerrainGen/Roads.cs`: `RoadPlan` moved from `RoadPlanTests` unchanged. New `Roads`: `Append` inserts a ROAD SECTION into the town plane
+  (pieces <= 25.6 m as 5 ints, plus a CSR grid of 51.2 m cells; 2^9, the plan's "64 m" rounded to a power of two). `Apply` runs in ShapeField.Sample after Towns.Apply.
+  `NoTree` is used by `Trees.Build` and `Trees2.Site`. `WorldMap.EnsureTowns` builds it when `spec.Roads`; `EnsureRoads()` is for tests.
+- `GroundRules`: `PATH_BIT` + `PathWins`. A path keeps its soil unless the slot is steep/bare, the 6 m slope is > 30 deg, or the column is under water. Skin + soil = `Soil(biome)` (Q-R1 (a)).
+- Engine: `-roads 1` (`RoadsArg`; FarField's own map too), `SetRoads(bool)`, `[Roads]` log line, test helper `AllTreesIn` (`TerrainGenChunkSource.Roads.cs`).
+- Additions beyond the plan text: the 0.1 m dip is skipped where it would sink the column under a nearby water surface.
+  The path bit is set only with the material rules on. A > 0.3 m voxel step still shows rock (`DetailField.SHEER_STEP`, an existing rule; 6 of 10,610 centre points on seed 42).
+- Efficient by construction: the paths ride the town plane, which already reaches every generator. That adds one 140 KB int array and no new buffer, pass or GPU byte.
+  A column reads ONE grid cell: integer squared distances, and cells off the paths return at once. The network is built once per world (48-670 ms, managed, start-up).
+  The path drops out at cover texel > 1.5 m (shells 4+, far band), so the coarse levels gain no detail. Trees are rejected per trunk, so no lanes are cut.
 
 ## Evidence
-- Filtered GrainFade|PlaySettings: PASS 23 FAIL 0 (`Logs/overnight/270c/filtered3.out`). Fast suite: PASS 1211 FAIL 0 SKIP 24 (`Logs/overnight/270c/fast.out`).
-- Capture: one launch, still camera, clock paused, 16 deg, play flags (FSR 3 dyn, 432 rows), 60 frames per arm. Arms were toggled live in that launch.
-  Table `Screenshots/270c/run2/grain270c.txt`, raw `.../shimmer_raw.txt`, log `Logs/overnight/270c/play2run.out`.
-  Mean |dL| per arm, town: play 0.147, play2 0.151 (-3 %), grain0 0.071 (-52 %), alb0 0.083 (-44 %), vary0 0.141 (-4 %), fade 0.090 (-39 %).
-  forest_eye: play 0.312, play2 0.311 (0 %), grain0 -7 %, alb0 -8 %, vary0 0 %, fade -3 %. The forest's flicker is NOT grain; it is mostly FSR 3 jitter (270: j0 -78 %).
-  rel5 (dark pixels changing by more than 5 %) went up 20 % with fade (and 15 % with grain0). The dark share is unchanged (1.3 %), so the change is small numbers: about 1 % of pixels. Left as noted.
-  Near-ground crop (bottom quarter), mean |dRGB| vs play: fade 0.63 vs floor 0.62 at town; 2.11 vs floor 2.19 at forest. Grain sd 5.05 vs 5.13 at town.
-  Exact bytes cannot be compared under jitter: play2 itself matches only 24 % of pixels.
-- Not used: the session-1 launch at 06:33 (isotropic fade, `Screenshots/270c/grain270c.txt`). A first session-2 launch passed no play settings flags (upscaler none, skyfill 0; `play2run_wrongflags.out`).
-- P1 memory (the run2 launch; ON and OFF in the same process, the switch allocates nothing): peak 2,352.8 MB. GPU body pool peak 253,003, refused 0.
-  CPU pool peak 493,253, valve 484,500.
-- P2 pass card: no pass added. CSMainBody look shading changed at render rows (432-540), every frame. 0 rays, 0 march steps, 0 texture taps, 0 GPU bytes.
-  Step: primary shading. P3 (capture ms/frame, cold, est.): town 35.6 -> 36.6 (play2 35.7), forest 67.7 -> 67.5: within capture noise, no OVER SHARE.
-  P4: none. P5: march unchanged. Slice: primary shading, takes nothing measurable from tier A. Not HEAVY.
-- Looked at: `run2/sheet_town_16deg_heat.png` (the red band at 13-25 m is gone in fade, kept in play / play2 / vary0) and the town mid-ground pair.
-  Also the forest play/fade full frames. The fade frame has more tree shadow on the left grass and more distant trees: streaming between arms (play2 is the same). The grass texture is unchanged.
+- Tests (all Slow, each < 25 s): `RoadTests.Off_ByteIdentical_SectionInert(42|7)`: TownTests' FNV pins hold with the road plane in the view.
+  Towns on + roads off reads the section like the plain plane (16,310 / 15,206 site columns). Roads on changed 0 off-path columns (11,270 / 7,917).
+  `RoadTests.CentreLine_SteepRiverSoil`: seed 42 sampled 11,518 points 1 m apart on every centre line. 10,610 are path soil (10,608 dipped 0.1 m).
+  117 are over 30 deg and carry no path material. 126 are under water and equal OFF byte for byte. Seed 7: 7,494 path, 141 under water, 0 steep.
+  `RoadChunkTests.Paths_ChunksPointShellsAgree`: LOD 0 has 2,826 path ground voxels, all soil. FarQuery matches the chunk on 8,478 voxels. Shell 0 = Generate.
+  Shells 1/2/3 show the soil on 2062/2062, 1130/1130 and 270/270 path columns (OFF: 1747 / 767 / 0).
+  `Paths_TrunksClear_TreesDropped`: 0 trunks within 2.5 m. The ridge + river spur rule stays `RoadPlanTests.Spur_Adversarial_RidgeGap_RiverFord` (passes).
+  Logs: `Logs/TerrainGen/roads271b/*.txt`.
+- SUITE=all: PASS 1309 FAIL 0 SKIP 39 (`Logs/overnight/271b/suite_all.out`). No baseline SUITE=all was run before the change (it was mid-task on resume); the last fast suite was 1211/0 (270c).
+- Launch: 2 launches, seed 42, -tod 12, 4 fixed poses, 60 s wait (`Logs/overnight/271b/shots.sh`, `look_off.out` / `look_on.out`, `player_*.log`).
+  | rule 11 row | -roads 0 | -roads 1 |
+  |---|---|---|
+  | process peak | 2,175.4 MB | 2,220.9 MB (+45.5, inside +50 budget) |
+  | GPU body pool peak / refused | 203,983 / 0 | 204,045 / 0 |
+  | CPU pool peak / valve | 476,553 / 484,500 | 476,565 / 484,500 |
+  The +45 MB is most likely run-to-run noise: the section is 140 KB and no buffer was added. It was not interleaved, so not proven.
+- Flag (not measured, rule 10): shell chunk generation printed 75-80 ms per chunk (off) vs 99-106 ms (on), and ON stored fewer shell 3 chunks in the 60 s waits.
+  ON ran second on a fanless chip (order effect, the same as tasks 27/28). The per-column work is one grid read. Check it at the next performance milestone with an ABBA pair.
+- P2: no pass added or changed. P4: buildings 102 -> 102. Trees in the 388 road cells (seed 42): 1,868 -> 1,771. 111 trunks within 2.5 m were dropped; neighbours filled 14.
+  Slice (rule 14): world-gen content, no draw slice, takes nothing from tier A. Not HEAVY.
+- Looked at all 8 shots. Forest: a red-earth path runs from mid-frame into the savanna trees; the foreground sand is not on the path.
+  Ford: the right bank turns from dark mud to the path's red earth down to the waterline, and the water is unchanged.
+  Town entry: almost no visible change; the path soil there is nearly the same orange as the ground around it.
+  Overhead: two thin brown lanes leave the town disc, N through the forest (a clear cut line between trees) and S across the meadow. Both stop at the disc edge (streets are step 2).
 
-## Visible change (owner should know)
-Grass about 10-25 m away at eye height now shows its average green instead of the fine checker that shimmered there. Up close the checker is unchanged.
-If the owner wants the checker longer: raise `GrainFadeFullPx` (smaller = longer); `-grainfade 0` restores the old look.
-
-## Next
-Back to the queue (271b roads). Not queued (measure-only): fade under motion (`-shimmerconds walk`), and the low-sun town at 540 rows.
+## Unfinished / next
+- Step 2 (271c, queued): square + streets. The forest pose is savanna, not a dense forest (it was picked by tree density on spur pieces). The town entry pose shows little.
+  A better entry shot comes with step 2's streets. Not queued (measure-only): an ABBA shell-generation timing of `-roads 1`.
 
 ## For the doc
-- Town, 16 deg sun, still camera, FSR 3 jitter flicker (mean |dL|): 0.147 -> 0.090 (-39 %). Grain off entirely: -52 %. Run-to-run floor: -3 %.
-- What the shimmer is made of at town: LookAlbedo's tone mix -44 %, task 226 vary -4 %. Forest: grain is only 7 % of it (the rest is FSR 3 on leaf edges).
-- Near-ground look kept: crop difference vs play 0.63 (floor 0.62) at town, 2.11 (floor 2.19) at forest.
-- Memory: +0 MB (one shader constant), GPU refusals 0.
-- `Screenshots/270c/run2/sheet_town_16deg_heat.png`: per-pixel flicker heat (red = flickers). Compare panel 1 (play) with panel 5 (fade, bottom left): the red band on the grass behind the near ground is gone in fade.
-- `Screenshots/270c/run2/pair_town_midground_play_top_fade_bottom.png`: town grass 5-25 m. Top is play: a fine checker all the way back. Bottom is fade: the far half is smooth average green, the front rows keep the checker.
-- `Screenshots/270c/run2/pair_near_town_play_left_fade_right.png`: near-ground crop. Play is on the left, fade on the right: the same per-voxel grain. Full-size flip viewer: `Screenshots/270c/run2/viewer.html`.
+- Path network in the world (seed 42): 13.4 km, 1,456 pieces, a 140 KB section in the town plane, built in 48-670 ms at start-up (`Logs/overnight/271b/player_on.log` [Roads]).
+- Memory `-roads 0 -> 1`: peak 2,175 -> 2,221 MB (+46, budget +50). GPU pool peak 203,983 -> 204,045, refused 0 -> 0. CPU pool peak 476,553 -> 476,565.
+- Trees dropped (seed 42): 111 trunks within 2.5 m of a path; net 1,868 -> 1,771 in the 388 road grid cells (`Logs/TerrainGen/roads271b/trees.txt`).
+- Path rules on seed 42's centre lines: 92 % soil path. 1 % over 30 deg shows its own ground (no path), and 1 % under water is untouched.
+- `Screenshots/271b/town_overhead_on.png`: about 140 m over the first town, sun behind. Look top centre for the thin brown lane cut N through the trees.
+  Bottom left has the second path S across the meadow. Both end at the town disc; flip with `_off` in the viewer.
+- `Screenshots/271b/path_forest_on.png` vs `_off.png`: savanna at eye level. The red-earth path is mid-frame, running away from the camera toward the trees; it is absent in `_off`.
+- `Screenshots/271b/path_ford_on.png` vs `_off.png`: a river bank at eye level. In `_on` the right half of the bank is path red earth down to the water; `_off` shows dark mud there.
+  The water and the bed are unchanged. Full-size flip viewer: `Screenshots/271b/viewer.html` (Space flips on/off).
