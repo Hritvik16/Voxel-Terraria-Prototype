@@ -52,6 +52,10 @@ dark column (proposal: a fill lamp in the arena only).
 - Owner: KEEP the liquid support check ("a lot better now"; still sees gaps). Tap emits one ~7-voxel blob per sim tick; offered a continuous-tap
   experiment after the particle plan (not yet approved).
 
+- Particle plan DONE: Noita `881a378`, docs/PARTICLE_PLAN.md; 4 owner questions open (recommended A for all). Found: explosions delete liquid
+  today; suspected one-buffer write loss on parked chunk (unverified). Step (2) full-room counter agent RUNNING (also checks that bug, no fix).
+  Offered, unanswered: continuous-tap experiment.
+
 ## Next supervisor
 - Close the old window: auto mode blocks it -- ask the owner to send ALONE `! tmux kill-session -t voxel-sup-1214`. Never close `overnight`
   without the owner (the runner has ended because of PAUSE; the window may be gone).
