@@ -434,8 +434,9 @@ namespace TerrainGen.Tests
                 Assert.Greater(gravel, 1000, "gravel columns");
 
                 // ---- joins: every path end on a disc edge reaches the gravel ----
-                int joins = 0, gaps = 0, viaLane = 0, direct = 0, viaConn = 0, steepAngle = 0; float maxAng = 0f;
+                int stubs = 0, joins = 0, gaps = 0, viaLane = 0, direct = 0, viaConn = 0, steepAngle = 0; float maxAng = 0f;
                 var angles = new List<float>();
+                var wide = new List<string>();
                 foreach (var L in w.net.sites)
                 {
                     if (L.site.kind == Site.OUTPOST) continue;
@@ -445,6 +446,9 @@ namespace TerrainGen.Tests
                     foreach (var sg in w.net.segs)
                     {
                         if (sg.kind > RoadPlan.SEG_SPUR) continue;
+                        // (a < 1 m leftover where Clip cut a spur's cell-centre end at the edge has no direction;
+                        // the path piece it hangs on ends within 1 m and is walked itself)
+                        if (math.distance(sg.a, sg.b) < 10f) { if (math.abs(math.distance(sg.a, c) - L.site.radius) <= 2f) stubs++; continue; }
                         foreach (var (e, other2) in new[] { (sg.a, sg.b), (sg.b, sg.a) })
                         {
                             if (math.abs(math.distance(e, c) - L.site.radius) > 2f) continue;
@@ -467,6 +471,8 @@ namespace TerrainGen.Tests
                             walk.Add(next);
                             float ang = math.lengthsq(outDir) > 0 ? math.degrees(math.acos(math.clamp(math.dot(inw, outDir), -1f, 1f))) : 0f;
                             angles.Add(ang); maxAng = math.max(maxAng, ang); if (ang > 45f) steepAngle++;
+                            if (ang > 45f) wide.Add($"  wide join site #{L.site.id} ({KindName(L.site.kind)}) end {e} from {other2} (piece {math.distance(e, other2) / 10f:F0} m, kind {sg.kind}): " +
+                                                    $"{(lane.hw > 0 ? "lane" : "street end")} -> {next}, turn {ang:F0} deg; end at {math.degrees(math.atan2(e.y - c.y, e.x - c.x)):F0} deg round the centre");
                             // every 0.2 m along the walk is on a road surface (Hit != 0)
                             bool gap = false;
                             for (int q = 0; q + 1 < walk.Count && !gap; q++)
@@ -487,7 +493,8 @@ namespace TerrainGen.Tests
                 }
                 angles.Sort();
                 string angLine = angles.Count > 0 ? $"turn angle path -> lane / street median {angles[angles.Count / 2]:F0} deg, max {maxAng:F0} deg, {steepAngle} over 45 deg" : "no joins";
-                log.AppendLine($"joins: {joins} path ends on a disc edge: {viaLane} by a lane, {direct} straight onto a street end, {viaConn} through a connector; gaps {gaps}; {angLine}");
+                log.AppendLine($"joins: {joins} path ends on a disc edge ({stubs} < 1 m leftover pieces skipped): {viaLane} by a lane, {direct} straight onto a street end, {viaConn} through a connector; gaps {gaps}; {angLine}");
+                foreach (var x in wide) log.AppendLine(x);
                 Assert.Greater(joins, 4, "path ends on the disc edges");
             }
             log.AppendLine(w.st.Line());
