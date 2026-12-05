@@ -35,6 +35,10 @@ dark column (proposal: a fill lamp in the arena only).
   velocity, no surface speed map, no fall-speed bits. Next after option A: a design plan (no code) for the owner; asked about triggers and
   order vs steps (2)-(4). Not yet approved to implement.
 
+- Particles (owner): built when recommended = AFTER step (2) full-room counter; plan/foundations must cover ALL triggers: impacts+explosions,
+  falling streams, wind/spell pushes. Plan must answer how fall speed is known (idea: free-falling liquid becomes a particle, which carries
+  real speed; check count limits and flicker). Plan = doc/no code, after option A; owner approves before build.
+
 ## Next supervisor
 - Close the old window: auto mode blocks it -- ask the owner to send ALONE `! tmux kill-session -t voxel-sup-1214`. Never close `overnight`
   without the owner (the runner has ended because of PAUSE; the window may be gone).
