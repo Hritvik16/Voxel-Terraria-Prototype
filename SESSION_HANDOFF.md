@@ -49,6 +49,9 @@ dark column (proposal: a fill lamp in the arena only).
   broken plates; thin stream falls ~3 instead of ~6 voxels/tick. Owner to decide: keep it; try stopping the other two mid-air sideways moves
   (pass 2 pull, slide off falling liquid). Particle plan agent RUNNING (docs/PARTICLE_PLAN.md, no code).
 
+- Owner: KEEP the liquid support check ("a lot better now"; still sees gaps). Tap emits one ~7-voxel blob per sim tick; offered a continuous-tap
+  experiment after the particle plan (not yet approved).
+
 ## Next supervisor
 - Close the old window: auto mode blocks it -- ask the owner to send ALONE `! tmux kill-session -t voxel-sup-1214`. Never close `overnight`
   without the owner (the runner has ended because of PAUSE; the window may be gone).
