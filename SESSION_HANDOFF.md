@@ -31,6 +31,10 @@ dark column (proposal: a fill lamp in the arena only).
   headless only, not tried in game. Cost on 100k pours: median 3.0-3.3 -> 4.1-4.6 ms, over 5 ms budget 19-26% -> 59-65%. Owner to confirm ON.
 - Option A agent RUNNING (started after step 1). Then steps (2)-(4). Old window voxel-sup-1214 closed.
 
+- Owner chose design 2, FREE PARTICLES only (disturbed voxels leave the grid, fly with velocity, settle back) for forces: no per-voxel
+  velocity, no surface speed map, no fall-speed bits. Next after option A: a design plan (no code) for the owner; asked about triggers and
+  order vs steps (2)-(4). Not yet approved to implement.
+
 ## Next supervisor
 - Close the old window: auto mode blocks it -- ask the owner to send ALONE `! tmux kill-session -t voxel-sup-1214`. Never close `overnight`
   without the owner (the runner has ended because of PAUSE; the window may be gone).
