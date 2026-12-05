@@ -27,6 +27,10 @@ dark column (proposal: a fill lamp in the arena only).
   agent finishes, BEFORE step (2). Default ON if tests pass, with a switch to compare; headless before/after stream pictures; exact conservation.
 - Momentum: NOT approved to implement; owner wants to discuss (Noita's approach, implications, alternatives).
 
+- Step (1) square puddles DONE: Noita `39e472c`, `62d6543`; ON by default (`NOITA_SEAM_WAKE=0` off); 147 pass / 0 fail / 4 ignored;
+  headless only, not tried in game. Cost on 100k pours: median 3.0-3.3 -> 4.1-4.6 ms, over 5 ms budget 19-26% -> 59-65%. Owner to confirm ON.
+- Option A agent RUNNING (started after step 1). Then steps (2)-(4). Old window voxel-sup-1214 closed.
+
 ## Next supervisor
 - Close the old window: auto mode blocks it -- ask the owner to send ALONE `! tmux kill-session -t voxel-sup-1214`. Never close `overnight`
   without the owner (the runner has ended because of PAUSE; the window may be gone).
