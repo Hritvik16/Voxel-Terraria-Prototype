@@ -1,6 +1,10 @@
 # Session handoff -- 2026-12-04 late (supervisor voxel-sup-2228)
 
 ## Latest (overrides the older text below where they differ)
+- (1) done: Noita `2cf1d99`, 179 pass / 0 fail / 10 ignored; three bugs fixed (dry uniform chemistry wake, sand on uniform liquid,
+  stain on carve). TELL OWNER: spilled Mines acid now eats a crater and is used up (`captures/bug_batch/`); is that wanted?
+  Also open: should the vat eat its own glass at load; smoke/steam may not rise into slotless blocks (untested). Frame gate:
+  sim-frame spikes 18-23 ms, p99 = ~3rd worst frame; limit unchanged, rec run it as its own quiet step. (2) Save button running.
 - Owner 2026-12-05 night, going to sleep: continue the voxel queue if nothing is left; work autonomously on either project.
   Plan, one worker at a time: (1) Noita bug batch + frame-gate investigation (running), (2) Noita Save button,
   (3) `rm tools/overnight/PAUSE`, then `IDLE_MIN=0 tools/overnight/start.sh --resume` (271c, 274 queued; keep it fed per SUPERVISOR.md).
