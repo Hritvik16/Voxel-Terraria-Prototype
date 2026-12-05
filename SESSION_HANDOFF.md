@@ -56,6 +56,10 @@ dark column (proposal: a fill lamp in the arena only).
   today; suspected one-buffer write loss on parked chunk (unverified). Step (2) full-room counter agent RUNNING (also checks that bug, no fix).
   Offered, unanswered: continuous-tap experiment.
 
+- Step (2) counter DONE: Noita `4bd4f92`, `b65f889`. Full room: moving material held (stuck until woken), poured/painted material lost;
+  owner decision open (recommend leave until freeing). Parked-chunk bug CONFIRMED; fix agent RUNNING (recommended default). Then step (3)
+  block freeing (must wake neighbours of refused blocks). One gpu_engine frame-time gate flaky when warm.
+
 ## Next supervisor
 - Close the old window: auto mode blocks it -- ask the owner to send ALONE `! tmux kill-session -t voxel-sup-1214`. Never close `overnight`
   without the owner (the runner has ended because of PAUSE; the window may be gone).
