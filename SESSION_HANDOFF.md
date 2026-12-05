@@ -22,6 +22,11 @@ push out farthest resting ones, (4) LAST: Save button saving to disk. All being 
 dark column (proposal: a fill lamp in the arena only).
 **Voxel Terraria:** on hold until Noita is done. 271b (paths, `-roads 1`, OFF) finished, in the doc and archive. 271c + 274 wait.
 
+## Owner, 2026-12-04 evening (chat)
+- APPROVED: option A = liquid diagonal slide only when supported (like sand; falling-liquid-looks-like-powder). Start after the square-puddle
+  agent finishes, BEFORE step (2). Default ON if tests pass, with a switch to compare; headless before/after stream pictures; exact conservation.
+- Momentum: NOT approved to implement; owner wants to discuss (Noita's approach, implications, alternatives).
+
 ## Next supervisor
 - Close the old window: auto mode blocks it -- ask the owner to send ALONE `! tmux kill-session -t voxel-sup-1214`. Never close `overnight`
   without the owner (the runner has ended because of PAUSE; the window may be gone).
