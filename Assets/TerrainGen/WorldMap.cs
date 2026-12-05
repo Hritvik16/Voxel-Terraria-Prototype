@@ -178,6 +178,34 @@ namespace TerrainGen
             Record.BuildingList = prints;
             Buildings = all;
             TownStats = st;
+            if (Spec.Roads) plane = WithRoads(inp, plane);   // task 271b
+            _hTn = GCHandle.Alloc(plane, GCHandleType.Pinned);
+            TownPlane = plane;
+        }
+
+        /// Task 271b: the path network (RoadPlan, layout off) once the roads ran (else null), its stats and build time.
+        public TerrainGen.RoadPlan.Net RoadNet { get; private set; }
+        public Roads.Stats RoadStats { get; private set; }
+        public long RoadMs { get; private set; }
+
+        private int[] WithRoads(SiteInput inp, int[] plane)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var net = TerrainGen.RoadPlan.Build(inp, Record.SiteList ?? new Site[0], false);
+            var res = TerrainGen.Roads.Append(plane, net, Spec.mapCells * Spec.mapCellVoxels, out var rst);
+            RoadNet = net; RoadStats = rst; RoadMs = sw.ElapsedMilliseconds;
+            return res;
+        }
+
+        /// Task 271b (tests and reports; `-roads 1` builds them in EnsureTowns): the towns
+        /// (EnsureTowns(true)) and then the road section in the town plane (re-pinned) if it
+        /// is not there yet. Not thread-safe: call between Generate calls. Never on a shared test map.
+        public void EnsureRoads()
+        {
+            EnsureTowns(true);
+            if (RoadNet != null || TownPlane == null) return;
+            var plane = WithRoads(TerrainGen.Sites.FromMap(this), TownPlane);
+            if (_hTn.IsAllocated) _hTn.Free();
             _hTn = GCHandle.Alloc(plane, GCHandleType.Pinned);
             TownPlane = plane;
         }

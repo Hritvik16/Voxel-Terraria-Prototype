@@ -46,6 +46,10 @@
 //             the dip wins -- soil collects wherever the ground is concave.
 //   8 steep   a convex crest above the +-120 m mean: thin skin (as Cover).
 //   9 flat    everything else.
+//   PATH (task 271b, `-roads 1`; a bit, PATH_BIT, over the slot): Roads.Apply marks the
+//             columns on a path; it stays unless steep / bare won, the 6 m slope is over
+//             30 deg or the column is under water (PathWins); then the skin and the
+//             soil band are the biome's SOIL (owner Q-R1 (a)).
 //
 // DEPTH BANDS (Band), monotone in depth so a brick's samples can be proven
 // uniform from the two ends (DetailField.UniformSamples):
@@ -136,6 +140,10 @@ namespace TerrainGen
         public const byte Flat = 0, Steep = 1, Hollow = 2, High = 3, Shore = 4, Scree = 5, Dip = 6, Bare = 7;
         public const int SlotCount = 8;
         public const byte VARIANT_BIT = 8, FLUID_BED = 16;
+        /// Task 271b (`-roads 1`): the column is on a path (Roads.Apply sets it before Column;
+        /// Column keeps it only where PathWins). Skin + soil = the biome's soil (Q-R1 (a)).
+        public const byte PATH_BIT = 32;
+        public static bool IsPath(byte s) => (s & PATH_BIT) != 0;
         public static int Slot(byte s) => s & 7;
         public static bool IsVariant(byte s) => (s & VARIANT_BIT) != 0;
         public static string SlotName(int s)
@@ -283,6 +291,12 @@ namespace TerrainGen
             return Flat;
         }
 
+        /// Task 271b: a path column keeps the path material unless the slot is steep / bare
+        /// (the steep slot wins), the 6 m slope is over 30 deg (Cover.STEEP_DEG, without the
+        /// patch jitter: no path material on a > 30 deg column) or the column is under water.
+        public static bool PathWins(int slot, in RuleInputs i)
+            => slot != Steep && slot != Bare && !i.underWater && i.slopeDeg <= Cover.STEEP_DEG;
+
         /// Keep an octave of wavelength `wave` at this footprint (>= 2 texels), as Cover.
         private static bool Keeps(float wave, int texel) => wave >= 2f * texel;
 
@@ -426,6 +440,7 @@ namespace TerrainGen
         public static void Column(in TerrainSpec spec, in MapView map, in Offsets o, float2 p,
                                   float macro, float rough, bool screeApron, int texel, ref ColumnSample c)
         {
+            bool path = IsPath(c.mrSlot);   // task 271b: Roads.Apply's mark (mrSlot is 0 otherwise)
             // The skin biome: the rock's smooth border warp, plan-patched inside the split zone.
             byte bA = DetailField.RockA(in c), bB = DetailField.RockB(in c);
             byte skin = bA == bB ? bA : (BlendNoise(in o, p, texel) > 0f ? bA : bB);
@@ -440,6 +455,8 @@ namespace TerrainGen
             bool variant = noisePatch && spec.MatVariant;
             byte s8 = (byte)(slot | (variant ? VARIANT_BIT : 0));
             if (slot == Hollow && ri.underWater && c.waterKind == 1) s8 |= FLUID_BED;
+            path = path && PathWins(slot, in ri);
+            if (path) s8 |= PATH_BIT;
             c.mrSlot = s8;
             c.cover = (byte)(LegacySlot(slot) | (noisePatch ? Cover.VARIANT_BIT : 0));   // trees read the Cover slot
 
@@ -457,9 +474,9 @@ namespace TerrainGen
                 case Bare: soil = 0; sub = 0; break;
                 default: soil = 8; sub = 20; break;
             }
-            byte entry = (s8 & FLUID_BED) != 0 ? GenMat.MagmaCrust : Entry(skin, slot, variant);
+            byte entry = path ? Soil(skin) : (s8 & FLUID_BED) != 0 ? GenMat.MagmaCrust : Entry(skin, slot, variant);
             int soilD = 0, subD = 0;
-            if (entry != BARE && slot != Bare)
+            if (entry != BARE && slot != Bare)   // (a path is never on Bare: PathWins)
             {
                 soilD = math.max(SKIN, (int)math.floor(soil * f));
                 subD = soilD + (int)math.floor(sub * f);
@@ -490,6 +507,7 @@ namespace TerrainGen
             byte b = c.surfBiome;
             int slot = Slot(c.mrSlot);
             bool fluidBed = (c.mrSlot & FLUID_BED) != 0;
+            if (IsPath(c.mrSlot) && band <= 1) return band == 0 ? Cover.Settle(Soil(b), stepAtTop) : Soil(b);   // task 271b
             if (band == 0)
                 return fluidBed ? GenMat.MagmaCrust : Cover.Settle(Entry(b, slot, IsVariant(c.mrSlot)), stepAtTop);
             if (band == 1)

@@ -2611,3 +2611,22 @@ Mode 2 = every hash term at its mean (capture arms only). ShimmerDemo arms `grai
 0.147 -> 0.090 (-39 %; grain0 -52 %, alb0 -44 %, vary0 -4 %, play2 -3 %); forest_eye -3 % (floor 0 %); near-ground crop |dRGB| vs play 0.63 / 2.11 (floor 0.62 / 2.19). Visible: mid-distance
 grass (~10-25 m) shows its average green instead of the shimmering checker. Tests: `GrainFadeTests` (shader contract, means, face-on keep to 21 m+, ground near kept / grazing band faded),
 `PlaySettingsTests`. No memory, no new pass: one float4 uniform, ~20 ALU per primary hit.
+
+**Task 271b -- ROADS STEP 1: PATHS IN THE WORLD, `-roads 0|1` (DEFAULT OFF; owner 2026-11-28 Q-R1..Q-R4 (a); the owner decides ON after step 4).**
+`RoadPlan` (task 271's prototype) moved from `RoadPlanTests` into `Assets/TerrainGen/Roads.cs` unchanged; `WorldMap.EnsureTowns` runs it once per world
+(`layout: false`: the route + spur network only, squares / streets are step 2; seed 42 0.1-0.7 s) when `TerrainSpec.Roads` (= towns + `roadsOn`) and
+`Roads.Append` inserts a ROAD SECTION into the town plane after its header ([2] / [3] shift, so the towns read through them as before; a plane with
+[2] == HDR has no roads): pieces of <= 25.6 m (ax, az, bx, bz, kind, integer voxels) + a CSR grid of 51.2 m cells (2^9: the plan's "64 m" rounded to a
+power of two), each piece listed in every cell its box + 2.5 m touches, so a column reads ONE cell. Seed 42: 1,456 pieces, 13.4 km, 388 cells, 140 KB.
+`Roads.Apply` (ShapeField.Sample right after Towns.Apply, so LOD 0 / shells / point query / far band agree): a plain land column (Trees2.SiteOk's set: above
+the sea, not under water, no stamp / ledge / lip / opening) within 1.5 m +- 0.3 m (integer value noise on a 1.6 m lattice) of a centre line is ON THE PATH
+(`GroundRules.PATH_BIT`); within 1 m it is 1 voxel lower (not where that would sink it under a water surface). `GroundRules.Column` keeps the bit unless
+the slot is steep / bare, the 6 m slope is over 30 deg or the column is under water (`PathWins`); a path column's skin + soil band are the biome's SOIL
+(Q-R1 (a)). A > 0.3 m voxel step still shows rock (`DetailField.SHEER_STEP`). Band limit: no path at cover texel > 1.5 m (shells 4+, far band).
+Trees: `Roads.NoTree` drops a tree (task 192's `Trees.Build` and the library's `Trees2.Site`) whose trunk is within 2.5 m of a centre line (per tree).
+Flags: `-roads 1` (`TerrainGenChunkSource.RoadsArg`, FarField's own map too); tests `SetRoads(bool)`; log `[Roads] -roads 1: plan .. ms: ..`.
+Tests: `RoadTests.Off_ByteIdentical_SectionInert(42|7)` (TownTests' FNV pins with the road plane; towns-on + roads-off reads the section as the plain plane;
+roads ON changes no off-path column), `RoadTests.CentreLine_SteepRiverSoil` (every 1 m of every centre line, seeds 42 + 7: soil + dip, none over 30 deg,
+river crossings = OFF), `RoadChunkTests.Paths_ChunksPointShellsAgree` (LOD 0 path voxels = soil, FarQuery = chunk, shell 0 = Generate, shells 1-3 show the soil),
+`RoadChunkTests.Paths_TrunksClear_TreesDropped` (no trunk within 2.5 m; seed 42: 111 trunks dropped, net 97 fewer trees in the road cells), report
+`RoadTests.Poses_Seed42_Report` (REPORTS=1: the picture poses). Helper `TerrainGenChunkSource.AllTreesIn`. Shots: `Logs/overnight/271b/shots.sh`, `Screenshots/271b/`.

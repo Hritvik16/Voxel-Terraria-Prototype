@@ -341,6 +341,7 @@ namespace VoxelEngine.Rendering
                 if (sharedTg2Map == null && !VoxelEngine.WorldGen.TerrainGenChunkSource.LandSigArg()) { var ts = Tg2Spec; ts.landSigOff = 1; Tg2Spec = ts; }   // task 189 / 190b: ON unless -landsig 0
                 if (sharedTg2Map == null && VoxelEngine.WorldGen.TerrainGenChunkSource.SitesArg()) { var ts = Tg2Spec; ts.sitesOn = 1; Tg2Spec = ts; }   // task 187 (records only)
                 if (sharedTg2Map == null && VoxelEngine.WorldGen.TerrainGenChunkSource.TownsArg()) { var ts = Tg2Spec; ts.townsOn = 1; ts.sitesOn = 1; Tg2Spec = ts; }   // task 190
+                if (sharedTg2Map == null && VoxelEngine.WorldGen.TerrainGenChunkSource.RoadsArg()) { var ts = Tg2Spec; ts.roadsOn = 1; Tg2Spec = ts; }   // task 271b (the far band's texel drops the path; its trees keep clear)
                 _ownsTg2Map = sharedTg2Map == null;
                 Tg2Map = sharedTg2Map ?? TerrainGen.WorldMap.Build(Tg2Spec);
                 _tgO = TerrainGen.Offsets.For(Tg2Spec);

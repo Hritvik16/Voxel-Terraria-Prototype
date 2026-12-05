@@ -295,6 +295,7 @@ namespace VoxelEngine.WorldGen
             if (SitesArg()) spec.sitesOn = 1;   // task 187
             if (!LandSigArg()) spec.landSigOff = 1;   // task 189 / 190b: ON unless -landsig 0
             if (TownsArg()) { spec.townsOn = 1; spec.sitesOn = 1; }   // task 190 (towns need the sites)
+            if (RoadsArg()) spec.roadsOn = 1;   // task 271b: paths, OFF unless -roads 1 (in force only with the towns)
             if (FringeArg()) spec.fringeOn = 1;   // task 250: voxel grass fringe, OFF unless -fringe 1 (LOD-0 chunks only)
             spec.solidProps = SolidPropsArg();   // task 253: solid voxel props, 0 (off) unless -solidprops 1|2|3
             Spec = spec;
@@ -314,6 +315,8 @@ namespace VoxelEngine.WorldGen
             _town = TownArray(Map);   // task 190 (length 1 = none while -towns is off); before the pockets and trees
             if (Spec.Towns && Map.TownPlane != null)
                 UnityEngine.Debug.Log($"[Towns] plan + layout {townSw.ElapsedMilliseconds} ms: {Map.TownStats.Line()}; plane {Map.TownPlane.Length * 4} B");
+            if (Spec.Roads && Map.RoadNet != null)   // task 271b (part of the town time above)
+                UnityEngine.Debug.Log($"[Roads] -roads 1: plan {Map.RoadMs} ms: {Map.RoadStats.Line()}");
             _ore = new NativeArray<byte>(TerrainGen.OreTable.DensityPlane(Map.Record, Spec.mapCells), Allocator.Persistent);
             var treeCells = TerrainGen.TreeTable.DensityPlane(Map.Record, Spec.mapCells);
             if (Spec.Towns) TerrainGen.Towns.ClearCells(treeCells, Spec.mapCells, Spec.mapCellVoxels, Map.TownPlane);   // task 190: no tree in a town

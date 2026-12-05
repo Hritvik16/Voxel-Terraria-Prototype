@@ -64,6 +64,38 @@ namespace VoxelEngine.WorldGen
             _columnTop.Clear(); _specStamp++;
         }
 
+        /// -roads 0|1 (task 271b, DEFAULT OFF): spec.roadsOn = 1 -- the paths (TerrainGen.Roads) as a
+        /// section of the town plane, carved into the ground and kept clear of tree trunks. Needs the
+        /// towns (ignored under -towns 0). Last match wins.
+        public static bool RoadsArg()
+        {
+            string[] a = Environment.GetCommandLineArgs();
+            bool on = false;
+            for (int i = 0; i + 1 < a.Length; i++)
+                if (a[i] == "-roads" && int.TryParse(a[i + 1], out int p)) on = p != 0;
+            return on;
+        }
+
+        /// Tests and reports (task 271b's on / off): spec.roadsOn for the chunks generated from now
+        /// on. ON turns the towns on (SetTowns(true)) and appends the road section to this source's
+        /// town plane the first time (WorldMap.EnsureRoads); OFF keeps the section, which nothing
+        /// reads while roadsOn is 0 (every byte as before). Trees2 instances already built keep
+        /// their placement. Not thread-safe: call between Generate calls.
+        public void SetRoads(bool on)
+        {
+            if (on)
+            {
+                if (!Spec.Towns) SetTowns(true);
+                Map.EnsureRoads();
+                if (_town.IsCreated) _town.Dispose();
+                _town = new NativeArray<int>(Map.TownPlane, Allocator.Persistent);
+            }
+            var t = Spec;
+            t.roadsOn = on ? (byte)1 : (byte)0;
+            Spec = t;
+            _columnTop.Clear(); _specStamp++;
+        }
+
         /// The town plane as a job array (length 1 = none), building it if the spec asks.
         public static NativeArray<int> TownArray(TerrainGen.WorldMap map)
         {
