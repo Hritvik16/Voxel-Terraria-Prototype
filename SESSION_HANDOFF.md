@@ -39,6 +39,12 @@ dark column (proposal: a fill lamp in the arena only).
   falling streams, wind/spell pushes. Plan must answer how fall speed is known (idea: free-falling liquid becomes a particle, which carries
   real speed; check count limits and flicker). Plan = doc/no code, after option A; owner approves before build.
 
+- AGREED ORDER (owner "Yeah this sounds good", 2026-12-04, replaces earlier order): finish option A -> particle design plan (doc, no code,
+  foundations for all triggers; first impacts/explosions) -> full-room counter -> free settled blocks -> particles build (owner OKs plan
+  first) -> Save button -> play, then judge velocity. Grid velocity PARKED; the 6 liquid bits stay free (3 sub apparently unused, verify);
+  later experiment if falls still look wrong: fall speed in 3 spare bits. Before calling the PoC done: lava-breach cost (first time the sim
+  sub-passes).
+
 ## Next supervisor
 - Close the old window: auto mode blocks it -- ask the owner to send ALONE `! tmux kill-session -t voxel-sup-1214`. Never close `overnight`
   without the owner (the runner has ended because of PAUSE; the window may be gone).
