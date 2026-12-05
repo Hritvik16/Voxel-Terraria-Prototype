@@ -1,5 +1,16 @@
 # Session handoff -- 2026-12-04 ~12:25 (supervisor; transcript ~8 MB)
 
+## Update 2026-12-04 ~17:00 (supervisor voxel-sup-1214) -- Noita state and approved plan
+Done: duplication fix (3ee5578), lost-wake fix (e9c47e4), glass stages merged (c681940, 415bc4d), restless walk trial (off by
+default, NOITA_WALK=1; not recommended as replacement), modularity check (sound crates; not yet easy to scale).
+Running: performance check (subagent; merge done, timing instrumentation uncommitted at 16:41; holds the Unity lock).
+**Owner approved, in this order, one Sonnet subagent at a time after the perf check:** (1) square-puddle fix: wake the neighbour block
+when liquid reaches a border (first test confirms or rules out that cause; before/after pictures; blocks must still sleep; fallback
+idea C = rule looks into sleeping blocks, ask first); (2) full-pool counter + warning (16,384 slots, never freed); (3) free settled
+blocks keeping their contents in CPU memory, then evict farthest resting ones when full (exact-count tests); (4) LAST: saving to
+disk behind a Save button (only changed blocks, region files; read back moving blocks first). No save system exists today.
+Voxel: 271b done + reported + archived; PAUSE set; 271c, 274 wait until Noita is done.
+
 ## Update 2026-12-04 ~12:20 (supervisor voxel-sup-1214)
 Owner approved: fix Noita duplication + wake overwrite, more glass stages of varying dimensions, try the restless walk, check
 performance (incl. the 128 ms frame), check the project is modular / easy to scale. **"Prioritize noita over VT until noita is
