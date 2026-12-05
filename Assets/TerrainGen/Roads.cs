@@ -10,7 +10,9 @@
 // settlement (a Dijkstra on the 8 m map with the routes' cell cost, Climb x5), pruned
 // to the parts that join settlements, cut at the town / frontier / village discs (an
 // outpost keeps its path to the centre). Managed, once per world (WorldMap.EnsureTowns),
-// like Routes and Sites; layout = false in the world (squares / streets are step 2).
+// like Routes and Sites. Task 271c (step 2): layout = true in the world -- the square, the
+// streets and lanes (gravel, Q-R1 (a)) and the buildings re-placed along them (the same
+// programs; WorldMap.WithRoads puts them in the town plane instead of the ring rule's).
 //
 // THE SECTION (Roads.Append): the segments go into the TOWN PLANE, which already
 // reaches every consumer (LOD 0, shells, the point query, the far band; the far band's
@@ -68,6 +70,9 @@ namespace TerrainGen
             public int2 mainAxis, sideAxis;   // unit axes (sideAxis zero = none)
             public int sq, streetHW;
             public List<float2> entries = new List<float2>();
+            public List<float2> ends = new List<float2>();
+            public List<float2> direct = new List<float2>();   // task 271c: entries on a street line (no lane)   // task 271c: every path end on the disc edge (entries = these, 10 m apart)
+            public int connectors;
             public List<Building> buildings = new List<Building>();
             public int frontage, ring, wanted, oldPlaced, trimmed;
             public string diag = "";
@@ -126,8 +131,9 @@ namespace TerrainGen
             public void Link(int a, int b) { if (a == b) return; adj[a].Add(b); adj[b].Add(a); }
         }
 
-        /// The whole network for one world. layout false (the world, task 271b): stop after
-        /// the path segments and junction marks (no square / streets / buildings yet: step 2).
+        /// The whole network for one world. layout false: stop after the path segments and
+        /// junction marks (task 271b's world); true (task 271c's world, the prototype): + the
+        /// square, streets, lanes, signposts and buildings per settlement.
         public static Net Build(SiteInput inp, Site[] sites, bool layout = true)
         {
             var net = new Net();
@@ -414,6 +420,7 @@ namespace TerrainGen
 
         private static void AddEntry(SiteLayout L, float2 p)
         {
+            L.ends.Add(p);
             if (L.entries.Any(q => math.distance(q, p) < 100f)) return;
             L.entries.Add(p);
         }
@@ -445,12 +452,31 @@ namespace TerrainGen
                     L.sideAxis = p * side;
                     streets.Add(new Seg { a = c + (float2)L.sideAxis * L.sq, b = c + (float2)L.sideAxis * (s.radius - 1), kind = SEG_STREET, hw = L.streetHW });
                 }
-                // lanes: every entry to the nearest street centre-line point
+                // lanes: every entry to the nearest street. Task 271c (the join, 271's known risk): the
+                // lane meets the street at 45 deg, `best` INWARD of the nearest centre-line point (toward
+                // the square, clamped to the arm), not square-on: a path coming in toward the centre turns
+                // |45 - its angle off the axis| deg onto the lane, then 45 onto the street (the
+                // prototype's square-on lane made an L: up to 90 + 90). An entry within 2 m of a street
+                // line has no lane: the street's round end takes the path (L.direct).
+                int nStreets = streets.Count;
                 foreach (var e in L.entries)
                 {
-                    float best = float.MaxValue; float2 bp = c;
-                    foreach (var st in streets) { float2 q = Closest(st.a, st.b, e); float d = math.distance(q, e); if (d < best) { best = d; bp = q; } }
-                    if (best > 20f) streets.Add(new Seg { a = e, b = bp, kind = SEG_LANE, hw = LANE_HW });
+                    float best = float.MaxValue; float2 bp = c; int bi = -1;
+                    for (int q = 0; q < nStreets; q++) { float2 cq = Closest(streets[q].a, streets[q].b, e); float d = math.distance(cq, e); if (d < best) { best = d; bp = cq; bi = q; } }
+                    if (best <= 20f) { L.direct.Add(e); continue; }
+                    var st = streets[bi];
+                    float2 inw = math.normalizesafe(st.a - st.b);   // an arm runs a (square edge) -> b (outward)
+                    float back = math.min(best, math.dot(bp - st.a, -inw));
+                    streets.Add(new Seg { a = e, b = bp + inw * back, kind = SEG_LANE, hw = LANE_HW });
+                }
+                // task 271c: a path that ends within 10 m of another's entry (AddEntry kept one) joins it
+                // along the edge, so every path reaches the gravel (no path stops short of the town)
+                foreach (var pe in L.ends)
+                {
+                    float2 e = L.entries.OrderBy(q => math.distancesq(q, pe)).First();
+                    if (math.distance(e, pe) < 10f) continue;   // (1 m: it is the entry)
+                    streets.Add(new Seg { a = pe, b = e, kind = SEG_LANE, hw = LANE_HW });
+                    L.connectors++;
                 }
             }
             // signposts: 3 m outside the edge, 2.5 m to the right walking in
@@ -468,12 +494,14 @@ namespace TerrainGen
             var boxes = new List<int4>();
             int floorY = s.padLevelY + 1;
             var sqBox = new int4(s.centre.x - L.sq, s.centre.y - L.sq, s.centre.x + L.sq, s.centre.y + L.sq);
+            // task 271c: an outpost has no streets, but its path runs on to the centre: its huts keep clear of that
+            var clear = s.kind == Site.OUTPOST ? net.segs.Where(q => q.kind <= SEG_SPUR && SegDist(in q, c) < s.radius + 100).ToList() : streets;
             foreach (byte shape in prog)
             {
                 bool placed = false;
                 foreach (var (box, rot) in Candidates(L, shape, streets))
                 {
-                    if (!Ok(inp, L, box, boxes, streets, sqBox)) continue;
+                    if (!Ok(inp, L, box, boxes, clear, sqBox)) continue;
                     Add(L, shape, rot, box, floorY, boxes); L.frontage++; placed = true; break;
                 }
                 if (placed) continue;
@@ -491,7 +519,7 @@ namespace TerrainGen
                     int3 size = BuildingKit.Size(shape, rot);
                     int ox = bx - size.x / 2, oz = bz - size.z / 2;
                     var box = new int4(ox, oz, ox + size.x, oz + size.z);
-                    if (!Ok(inp, L, box, boxes, streets, sqBox)) continue;
+                    if (!Ok(inp, L, box, boxes, clear, sqBox)) continue;
                     Add(L, shape, rot, box, floorY, boxes); L.ring++; placed = true;
                 }
             }
@@ -499,7 +527,7 @@ namespace TerrainGen
             for (int q = 0; q < streets.Count; q++)
             {
                 var st = streets[q];
-                if (st.kind != SEG_STREET || L.entries.Any(e => math.distance(e, st.b) < 200f)) continue;
+                if (st.kind != SEG_STREET || L.direct.Any(e => math.distance(e, st.b) < 200f)) continue;   // (task 271c: a lane-only arm is trimmed past its join)
                 float2 dir = math.normalizesafe(st.b - st.a);
                 float far = -1f;
                 foreach (var l in streets)   // a lane joining it partway keeps the arm to that join
@@ -667,15 +695,38 @@ namespace TerrainGen
         public const int DIP_HW = 10, DIP = 1;
         /// No tree trunk within 2.5 m of a centre line; the grid's reach (>= PATH_HW + the edge).
         public const int TREE_CLEAR = 25, REACH = TREE_CLEAR;
+        /// Task 271c: a SQUARE piece (ax, az) - (bx, bz) is a box (min inclusive, max exclusive), not a line.
+        public const byte SEG_SQUARE = 4;
+        /// Hit's answers: off, path (soil), path's worn middle (soil, 0.1 m lower), street / lane / square (gravel).
+        public const int HIT_NONE = 0, HIT_PATH = 1, HIT_DIP = 2, HIT_GRAVEL = 3;
         private const uint SALT_EDGE = 0x52D0A71Bu;
+
+        /// A piece's [4]: kind | half width << 8 (task 271c; 0 = PATH_HW, so step 1's route /
+        /// spur pieces keep [4] = kind). A square's half width is its half side (the band limit).
+        public static int KindOf(int* s) => s[4] & 255;
+        public static int HalfWidth(int* s) { int w = s[4] >> 8; return w == 0 ? PATH_HW : w; }
+        public static bool Gravel(int kind) => kind >= RoadPlan.SEG_STREET;   // street, lane, square (Q-R1 (a))
 
         public struct Stats
         {
-            public int segs, pieces, routeSegs, spurSegs, gridSide, gridListed, bytes, spursFailed, components, terminals;
-            public float routeKm, spurKm;
+            public int segs, pieces, routeSegs, spurSegs, streetSegs, laneSegs, squares, gridSide, gridListed, bytes, spursFailed, components, terminals;
+            public float routeKm, spurKm, streetKm;
             public string Line() =>
-                $"{segs} segments ({routeSegs} route, {spurSegs} spur) -> {pieces} pieces, {routeKm + spurKm:F1} km ({routeKm:F1} route / {spurKm:F1} spur); " +
+                $"{segs} segments ({routeSegs} route, {spurSegs} spur, {streetSegs} street, {laneSegs} lane) + {squares} squares -> {pieces} pieces, " +
+                $"{routeKm + spurKm:F1} km paths ({routeKm:F1} route / {spurKm:F1} spur), {streetKm:F2} km streets + lanes; " +
                 $"{terminals} settlements in {components} network(s), spurs failed {spursFailed}; grid {gridSide}^2 cells, {gridListed} listings; section {bytes} B";
+        }
+
+        /// Per settlement (task 271c): kind, buildings placed of the program, how (street frontage / ring rule).
+        public static string SiteLine(RoadPlan.Net net)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var L in net.sites)
+            {
+                string k = L.site.kind == Site.TOWN ? "town" : L.site.kind == Site.FRONTIER ? "frontier" : L.site.kind == Site.VILLAGE ? "village" : "outpost";
+                sb.Append($"#{L.site.id} {k} {L.buildings.Count}/{L.wanted} (street {L.frontage}, ring {L.ring}; ring rule alone {L.oldPlaced}; entries {L.entries.Count}, direct {L.direct.Count}, connectors {L.connectors}); ");
+            }
+            return sb.ToString();
         }
 
         public static bool Has(int* t) => t != null && t[2] > Towns.HDR;
@@ -683,6 +734,8 @@ namespace TerrainGen
 
         /// The town plane with the road section inserted after the header (everything after
         /// it shifts by ROAD_HDR; [2] and [3] follow) and the pieces + grid appended.
+        /// Task 271c: + the streets and lanes (gravel, their own half width) and one SQUARE
+        /// piece per town / frontier / village square.
         public static int[] Append(int[] plane, RoadPlan.Net net, int worldVoxels, out Stats st)
         {
             st = default;
@@ -690,9 +743,11 @@ namespace TerrainGen
             var pieces = new List<int>();
             foreach (var s in net.segs)
             {
-                if (s.kind != RoadPlan.SEG_ROUTE && s.kind != RoadPlan.SEG_SPUR) continue;   // streets / lanes: step 2
                 st.segs++;
-                if (s.kind == RoadPlan.SEG_ROUTE) st.routeSegs++; else st.spurSegs++;
+                if (s.kind == RoadPlan.SEG_ROUTE) st.routeSegs++; else if (s.kind == RoadPlan.SEG_SPUR) st.spurSegs++;
+                else if (s.kind == RoadPlan.SEG_STREET) st.streetSegs++; else st.laneSegs++;
+                if (s.kind >= RoadPlan.SEG_STREET) st.streetKm += math.distance(s.a, s.b) * 1e-4f;
+                int code = s.kind | (s.hw == PATH_HW ? 0 : s.hw << 8);
                 int ax = (int)math.round(s.a.x), az = (int)math.round(s.a.y), bx = (int)math.round(s.b.x), bz = (int)math.round(s.b.y);
                 long dx = bx - ax, dz = bz - az;
                 int k = (int)((math.max(math.abs(dx), math.abs(dz)) + MAX_PIECE - 1) / MAX_PIECE);
@@ -701,9 +756,16 @@ namespace TerrainGen
                 for (int i = 1; i <= k; i++)
                 {
                     int qx = ax + (int)(dx * i / k), qz = az + (int)(dz * i / k);
-                    pieces.Add(px); pieces.Add(pz); pieces.Add(qx); pieces.Add(qz); pieces.Add(s.kind);
+                    pieces.Add(px); pieces.Add(pz); pieces.Add(qx); pieces.Add(qz); pieces.Add(code);
                     px = qx; pz = qz;
                 }
+            }
+            foreach (var L in net.sites)
+            {
+                if (L.sq <= 0 || L.site.kind == Site.OUTPOST) continue;
+                int2 c = L.site.centre;
+                pieces.Add(c.x - L.sq); pieces.Add(c.y - L.sq); pieces.Add(c.x + L.sq); pieces.Add(c.y + L.sq); pieces.Add(SEG_SQUARE | (L.sq << 8));
+                st.squares++;
             }
             st.routeKm = net.routeKm; st.spurKm = net.spurKm; st.spursFailed = net.spursFailed; st.components = net.components; st.terminals = net.terminals;
             int np = pieces.Count / SEG_INTS;
@@ -712,8 +774,10 @@ namespace TerrainGen
             void Cells(int p, Action<int> f)
             {
                 int ax = pieces[p * SEG_INTS], az = pieces[p * SEG_INTS + 1], bx = pieces[p * SEG_INTS + 2], bz = pieces[p * SEG_INTS + 3];
-                int x0 = math.max(0, (math.min(ax, bx) - REACH) >> GRID_SHIFT), x1 = math.min(gn - 1, (math.max(ax, bx) + REACH) >> GRID_SHIFT);
-                int z0 = math.max(0, (math.min(az, bz) - REACH) >> GRID_SHIFT), z1 = math.min(gn - 1, (math.max(az, bz) + REACH) >> GRID_SHIFT);
+                int w = pieces[p * SEG_INTS + 4] >> 8;
+                int reach = math.max(REACH, w + (EDGE_AMP16 >> 4) + 1);   // a street's own half width + its worn edge
+                int x0 = math.max(0, (math.min(ax, bx) - reach) >> GRID_SHIFT), x1 = math.min(gn - 1, (math.max(ax, bx) + reach) >> GRID_SHIFT);
+                int z0 = math.max(0, (math.min(az, bz) - reach) >> GRID_SHIFT), z1 = math.min(gn - 1, (math.max(az, bz) + reach) >> GRID_SHIFT);
                 for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) f(z * gn + x);
             }
             for (int p = 0; p < np; p++) Cells(p, c => count[c + 1]++);
@@ -752,6 +816,10 @@ namespace TerrainGen
             return cr * cr * 256 <= r2 * len2;
         }
 
+        /// Column (px, pz) inside square piece s grown by g16 / 16 voxels (g16 may be negative).
+        public static bool InBox(int* s, long px, long pz, long g16)
+            => (px - s[0]) * 16 >= -g16 && (s[2] - 1 - px) * 16 >= -g16 && (pz - s[1]) * 16 >= -g16 && (s[3] - 1 - pz) * 16 >= -g16;
+
         private static int Lattice(uint seed, int gx, int gz)
             => (int)(Ores.Hash(seed ^ SALT_EDGE, gx, 5, gz) % (2u * EDGE_AMP16 + 1u)) - EDGE_AMP16;
 
@@ -765,28 +833,37 @@ namespace TerrainGen
             return v >> (2 * EDGE_SHIFT);
         }
 
-        /// 0 off the path, 1 on it (inside the worn edge), 2 in its worn middle. t has a road section.
-        public static int Hit(int* t, uint seed, int x, int z)
+        /// HIT_NONE off every piece, HIT_PATH on a path (inside the worn edge), HIT_DIP in its worn
+        /// middle, HIT_GRAVEL on a street / lane / square (gravel wins over a path: where a path
+        /// meets a lane or a street end, the gravel's round end covers the path's). texel: the
+        /// footprint; a piece drops out where it is over the piece's half width (the band limit).
+        /// t has a road section.
+        public static int Hit(int* t, uint seed, int x, int z, int texel = 1)
         {
             int* R = t + Towns.HDR;
             int gn = R[4], gx = x >> GRID_SHIFT, gz = z >> GRID_SHIFT;
-            if (gx < 0 || gz < 0 || gx >= gn || gz >= gn) return 0;
+            if (gx < 0 || gz < 0 || gx >= gn || gz >= gn) return HIT_NONE;
             int* start = t + R[2];
             int cell = gz * gn + gx, a = start[cell], b = start[cell + 1];
-            if (a == b) return 0;
+            if (a == b) return HIT_NONE;
             int* list = t + R[3]; int* seg = t + R[1];
-            long w16 = PATH_HW * 16 + Edge(seed, x, z);
-            int hit = 0;
+            int e16 = Edge(seed, x, z);
+            int hit = HIT_NONE;
             for (int i = a; i < b; i++)
             {
                 int* s = seg + list[i] * SEG_INTS;
-                if (Within(s, x, z, DIP_HW * 16)) return 2;
-                if (hit == 0 && Within(s, x, z, w16)) hit = 1;
+                int kind = KindOf(s), hw = HalfWidth(s);
+                if (texel > hw) continue;
+                // a square wears INWARD only (0..0.3 m): the buildings round it stand on its edge line
+                if (kind == SEG_SQUARE) { if (InBox(s, x, z, (e16 - EDGE_AMP16) >> 1)) return HIT_GRAVEL; continue; }
+                if (Gravel(kind)) { if (Within(s, x, z, hw * 16L + e16)) return HIT_GRAVEL; continue; }
+                if (hit < HIT_DIP && Within(s, x, z, DIP_HW * 16)) hit = HIT_DIP;
+                else if (hit == HIT_NONE && Within(s, x, z, hw * 16L + e16)) hit = HIT_PATH;
             }
             return hit;
         }
 
-        /// A centre line within r voxels (r <= REACH) of column (x, z). t has a road section.
+        /// A centre line (a square: its box) within r voxels (r <= REACH) of column (x, z). t has a road section.
         public static bool Near(int* t, int x, int z, int r)
         {
             int* R = t + Towns.HDR;
@@ -796,7 +873,10 @@ namespace TerrainGen
             int cell = gz * gn + gx;
             int* list = t + R[3]; int* seg = t + R[1];
             for (int i = start[cell]; i < start[cell + 1]; i++)
-                if (Within(seg + list[i] * SEG_INTS, x, z, r * 16L)) return true;
+            {
+                int* s = seg + list[i] * SEG_INTS;
+                if (KindOf(s) == SEG_SQUARE ? InBox(s, x, z, r * 16L) : Within(s, x, z, r * 16L)) return true;
+            }
             return false;
         }
 
@@ -814,18 +894,22 @@ namespace TerrainGen
         }
 
         /// THE PATH at column (x, z): ShapeField.Sample, right after Towns.Apply. coverTexel:
-        /// the footprint the column is drawn at (the path drops out over 1.5 m, the band limit).
+        /// the footprint the column is drawn at (a piece drops out over its half width: a path
+        /// over 1.5 m, a street over 2.5 / 2 m, a square over its half side; the band limit).
+        /// Task 271c: a street / lane / square column is GRAVEL (GroundRules.STREET_BIT with the
+        /// path bit; no dip: the square and the streets lie on the flattened pad).
         public static void Apply(in TerrainSpec spec, in MapView map, float x, float z, int coverTexel, ref ColumnSample c)
         {
             if (!spec.Roads || !Has(map.town)) return;
-            if (coverTexel > PATH_HW) return;
             if (!Plain(in spec, in c)) return;
-            int h = Hit(map.town, spec.seed, (int)math.floor(x), (int)math.floor(z));
-            if (h == 0) return;
+            int h = Hit(map.town, spec.seed, (int)math.floor(x), (int)math.floor(z), coverTexel);
+            if (h == HIT_NONE) return;
             // the worn middle, unless the dip would put the ground under a nearby water surface
             // (the column stays dry: no path under water, and no new pond in the track)
-            if (h == 2 && (c.water == ColumnSample.NO_WATER_Y || c.water < c.height - DIP)) c.height -= DIP;
-            if (spec.MatRules) c.mrSlot |= GroundRules.PATH_BIT;   // GroundRules.Column decides (steep wins); 0 before it otherwise
+            if (h == HIT_DIP && (c.water == ColumnSample.NO_WATER_Y || c.water < c.height - DIP)) c.height -= DIP;
+            if (!spec.MatRules) return;   // GroundRules.Column decides (steep wins); 0 before it otherwise
+            c.mrSlot |= GroundRules.PATH_BIT;
+            if (h == HIT_GRAVEL) c.mrSlot |= GroundRules.STREET_BIT;
         }
     }
 }

@@ -50,6 +50,8 @@
 //             columns on a path; it stays unless steep / bare won, the 6 m slope is over
 //             30 deg or the column is under water (PathWins); then the skin and the
 //             soil band are the biome's SOIL (owner Q-R1 (a)).
+//   STREET (task 271c; STREET_BIT with PATH_BIT): a street / lane / square column; the skin is
+//             GRAVEL in every biome (Q-R1 (a)), the soil band the biome's soil.
 //
 // DEPTH BANDS (Band), monotone in depth so a brick's samples can be proven
 // uniform from the two ends (DetailField.UniformSamples):
@@ -144,6 +146,10 @@ namespace TerrainGen
         /// Column keeps it only where PathWins). Skin + soil = the biome's soil (Q-R1 (a)).
         public const byte PATH_BIT = 32;
         public static bool IsPath(byte s) => (s & PATH_BIT) != 0;
+        /// Task 271c (`-roads 1`): with PATH_BIT, the path is a street / lane / square: the skin is
+        /// GRAVEL in every biome (owner Q-R1 (a)), the soil band under it the biome's soil.
+        public const byte STREET_BIT = 64;
+        public static bool IsStreet(byte s) => (s & (PATH_BIT | STREET_BIT)) == (PATH_BIT | STREET_BIT);
         public static int Slot(byte s) => s & 7;
         public static bool IsVariant(byte s) => (s & VARIANT_BIT) != 0;
         public static string SlotName(int s)
@@ -441,6 +447,7 @@ namespace TerrainGen
                                   float macro, float rough, bool screeApron, int texel, ref ColumnSample c)
         {
             bool path = IsPath(c.mrSlot);   // task 271b: Roads.Apply's mark (mrSlot is 0 otherwise)
+            bool street = IsStreet(c.mrSlot);   // task 271c: gravel
             // The skin biome: the rock's smooth border warp, plan-patched inside the split zone.
             byte bA = DetailField.RockA(in c), bB = DetailField.RockB(in c);
             byte skin = bA == bB ? bA : (BlendNoise(in o, p, texel) > 0f ? bA : bB);
@@ -455,15 +462,19 @@ namespace TerrainGen
             bool variant = noisePatch && spec.MatVariant;
             byte s8 = (byte)(slot | (variant ? VARIANT_BIT : 0));
             if (slot == Hollow && ri.underWater && c.waterKind == 1) s8 |= FLUID_BED;
-            path = path && PathWins(slot, in ri);
-            if (path) s8 |= PATH_BIT;
+            // task 271c: a street / lane / square lies on a town pad (flat by construction; the 6 m
+            // slope above reads the NATURAL map, not the pad), so only water beats it; a > 0.3 m
+            // voxel step still shows rock (Band). A path keeps 271b's rule (steep wins).
+            street = street && !ri.underWater;
+            path = street || (path && PathWins(slot, in ri));
+            if (path) s8 |= street ? (byte)(PATH_BIT | STREET_BIT) : PATH_BIT;
             c.mrSlot = s8;
             c.cover = (byte)(LegacySlot(slot) | (noisePatch ? Cover.VARIANT_BIT : 0));   // trees read the Cover slot
 
             // Thickness by slot x the biome noise.
             float f = 1f + THICK_NOISE * bn;
             int soil, sub;
-            switch (slot)
+            switch (street ? Flat : slot)   // (a street: the flat slot's depths)
             {
                 case Dip: soil = 16; sub = 30; break;
                 case Hollow: soil = 10; sub = 15; break;
@@ -474,9 +485,9 @@ namespace TerrainGen
                 case Bare: soil = 0; sub = 0; break;
                 default: soil = 8; sub = 20; break;
             }
-            byte entry = path ? Soil(skin) : (s8 & FLUID_BED) != 0 ? GenMat.MagmaCrust : Entry(skin, slot, variant);
+            byte entry = path ? (street ? GenMat.Gravel : Soil(skin)) : (s8 & FLUID_BED) != 0 ? GenMat.MagmaCrust : Entry(skin, slot, variant);
             int soilD = 0, subD = 0;
-            if (entry != BARE && slot != Bare)   // (a path is never on Bare: PathWins)
+            if (entry != BARE && (slot != Bare || street))   // (a path is never on Bare: PathWins; a street may be)
             {
                 soilD = math.max(SKIN, (int)math.floor(soil * f));
                 subD = soilD + (int)math.floor(sub * f);
@@ -507,6 +518,7 @@ namespace TerrainGen
             byte b = c.surfBiome;
             int slot = Slot(c.mrSlot);
             bool fluidBed = (c.mrSlot & FLUID_BED) != 0;
+            if (IsStreet(c.mrSlot) && band <= 1) return band == 0 ? GenMat.Gravel : Soil(b);   // task 271c: gravel skin
             if (IsPath(c.mrSlot) && band <= 1) return band == 0 ? Cover.Settle(Soil(b), stepAtTop) : Soil(b);   // task 271b
             if (band == 0)
                 return fluidBed ? GenMat.MagmaCrust : Cover.Settle(Entry(b, slot, IsVariant(c.mrSlot)), stepAtTop);

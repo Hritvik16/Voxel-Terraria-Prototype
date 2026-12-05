@@ -316,7 +316,10 @@ namespace VoxelEngine.WorldGen
             if (Spec.Towns && Map.TownPlane != null)
                 UnityEngine.Debug.Log($"[Towns] plan + layout {townSw.ElapsedMilliseconds} ms: {Map.TownStats.Line()}; plane {Map.TownPlane.Length * 4} B");
             if (Spec.Roads && Map.RoadNet != null)   // task 271b (part of the town time above)
+            {
                 UnityEngine.Debug.Log($"[Roads] -roads 1: plan {Map.RoadMs} ms: {Map.RoadStats.Line()}");
+                UnityEngine.Debug.Log($"[Roads] settlements (task 271c, buildings placed / program): {TerrainGen.Roads.SiteLine(Map.RoadNet)}");
+            }
             _ore = new NativeArray<byte>(TerrainGen.OreTable.DensityPlane(Map.Record, Spec.mapCells), Allocator.Persistent);
             var treeCells = TerrainGen.TreeTable.DensityPlane(Map.Record, Spec.mapCells);
             if (Spec.Towns) TerrainGen.Towns.ClearCells(treeCells, Spec.mapCells, Spec.mapCellVoxels, Map.TownPlane);   // task 190: no tree in a town

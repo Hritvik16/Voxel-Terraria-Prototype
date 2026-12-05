@@ -78,9 +78,11 @@ namespace VoxelEngine.WorldGen
 
         /// Tests and reports (task 271b's on / off): spec.roadsOn for the chunks generated from now
         /// on. ON turns the towns on (SetTowns(true)) and appends the road section to this source's
-        /// town plane the first time (WorldMap.EnsureRoads); OFF keeps the section, which nothing
-        /// reads while roadsOn is 0 (every byte as before). Trees2 instances already built keep
-        /// their placement. Not thread-safe: call between Generate calls.
+        /// town plane the first time (WorldMap.EnsureRoads). Task 271c: the road plane also moves the
+        /// buildings onto the streets, so OFF switches this source back to the PLAIN town plane
+        /// (WorldMap.PlainPlane: the ring-rule buildings, no section; every byte as before) while the
+        /// towns are on. Trees2 instances already built keep their placement. Not thread-safe: call
+        /// between Generate calls.
         public void SetRoads(bool on)
         {
             if (on)
@@ -89,6 +91,11 @@ namespace VoxelEngine.WorldGen
                 Map.EnsureRoads();
                 if (_town.IsCreated) _town.Dispose();
                 _town = new NativeArray<int>(Map.TownPlane, Allocator.Persistent);
+            }
+            else if (Spec.Towns && Map.TownPlane != null)
+            {
+                if (_town.IsCreated) _town.Dispose();
+                _town = new NativeArray<int>(Map.PlainPlane(), Allocator.Persistent);
             }
             var t = Spec;
             t.roadsOn = on ? (byte)1 : (byte)0;

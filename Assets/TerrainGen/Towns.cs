@@ -120,7 +120,10 @@ namespace TerrainGen
 
         /// The plane for a site plan. `inp` is Sites.FromMap's input (its ground
         /// = the natural terrain: build before the plane is pinned).
-        public static int[] Build(SiteInput inp, Site[] sites, out Stats st, out Building[] all, out BuildingFootprint[] prints)
+        /// given (task 271c, `-roads 1`): each site's buildings already laid out (RoadPlan's
+        /// street layout, same programs); null = the ring rule (Layout), every byte as before.
+        public static int[] Build(SiteInput inp, Site[] sites, out Stats st, out Building[] all, out BuildingFootprint[] prints,
+                                  IList<List<Building>> given = null)
         {
             st = default;
             sites = sites ?? new Site[0];
@@ -130,7 +133,11 @@ namespace TerrainGen
             {
                 blend[k] = BlendWidth(inp, sites, k);
                 if (blend[k] < sites[k].radius / 2) st.blendShort++;
-                per[k] = Layout(inp, sites[k], ref st);
+                if (given == null) { per[k] = Layout(inp, sites[k], ref st); continue; }
+                per[k] = given[k];
+                st.wanted += Program(sites[k].kind).Length;
+                foreach (var bd in per[k])
+                    if (bd.shape == BuildingKit.HALL) st.halls++; else if (bd.shape == BuildingKit.HOUSE) st.houses++; else st.huts++;
             }
             int nb = 0;
             foreach (var l in per) nb += l.Count;

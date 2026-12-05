@@ -2630,3 +2630,21 @@ roads ON changes no off-path column), `RoadTests.CentreLine_SteepRiverSoil` (eve
 river crossings = OFF), `RoadChunkTests.Paths_ChunksPointShellsAgree` (LOD 0 path voxels = soil, FarQuery = chunk, shell 0 = Generate, shells 1-3 show the soil),
 `RoadChunkTests.Paths_TrunksClear_TreesDropped` (no trunk within 2.5 m; seed 42: 111 trunks dropped, net 97 fewer trees in the road cells), report
 `RoadTests.Poses_Seed42_Report` (REPORTS=1: the picture poses). Helper `TerrainGenChunkSource.AllTreesIn`. Shots: `Logs/overnight/271b/shots.sh`, `Screenshots/271b/`.
+
+**Task 271c -- ROADS STEP 2: SQUARE + STREETS, same `-roads 0|1` (DEFAULT OFF; owner 2026-11-28 Q-R1 (a) gravel streets + square, Q-R2 (a) 24 / 20 / 12 m, Q-T2 (a)).**
+`WorldMap.WithRoads` runs `RoadPlan.Build(.., layout: true)` (task 271's prototype layout: square, main street toward the entry nearest the route join,
+towns + frontiers a side street, 3 m lanes from the other entries) and builds the town plane from the layout's BUILDINGS (`Towns.Build(.., given)`: the
+same programs 17 / 9 / 6 / 2, street frontage nearest the centre, hall on the square, else the ring rule) instead of the ring rule's, then `Roads.Append`
+adds the streets + lanes (piece [4] = kind | half width << 8; 0 = 1.5 m, so 271b's pieces are unchanged) and one SQUARE piece per square (a box; it
+wears inward only, 0-0.3 m, so the buildings on its edge line stand off the gravel). `Roads.Hit` -> HIT_GRAVEL (street / lane / square win over a path:
+the lane's round end covers the path's end), a piece drops out where the footprint is over its half width (street 2.5 / 2 m, square its half side).
+`GroundRules.STREET_BIT` (with PATH_BIT): skin = Gravel, soil band = the biome's soil, no dip; only water beats it (the pad is flat by construction and
+the 6 m slope probe reads the natural map, so the steep slot is ignored under a street; a > 0.3 m voxel step still shows rock). JOINS (271's known risk):
+a lane meets its street at 45 deg, inward of the nearest point (the prototype's square-on lane made an L); an entry within 2 m of a street line has no lane
+(`SiteLayout.direct`: the street's round end takes the path) and only such arms run on to the disc edge, a lane-only arm ends just past its join or last
+building; a path ending within 10 m of another's entry gets a connector lane (`ends`, `connectors`; 0 on seeds 42 / 7); an outpost's huts keep clear of its path.
+OFF: never builds a road plane (byte-identical); `TerrainGenChunkSource.SetRoads(false)` switches back to `WorldMap.PlainPlane()` (the ring-rule plane).
+Log `[Roads] settlements (..)`: buildings placed / program per site. Tests: `RoadTests.Streets_Gravel_Joins_Buildings(42|7)` (counts OFF vs ON, halls on
+the square, no building column on a road surface, street columns gravel at the pad height, every path end on a disc edge reaches the gravel with no gap +
+the turn angles), `RoadChunkTests.Streets_SquareHall_ChunksPointShellsAgree` (LOD 0 gravel, hall = kit and moved vs OFF, FarQuery, shell 0, shells 1-3),
+report `RoadTests.Poses271c_Seed42_Report`. Logs `Logs/TerrainGen/roads271c/`; shots `Logs/overnight/271c/shots.sh`, `Screenshots/271c/` (viewer.html).

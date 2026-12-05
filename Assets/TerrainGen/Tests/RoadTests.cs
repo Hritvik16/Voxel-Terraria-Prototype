@@ -12,6 +12,11 @@
 //     has some: the steep slot wins); a column under water (the river crossings) is the
 //     OFF column byte for byte (no path under water). -> Logs/TerrainGen/roads271b/.
 // The ridge + river spur rules are RoadPlanTests.Spur_Adversarial_RidgeGap_RiverFord.
+// Task 271c (step 2, the same flag): W builds the world's road plane (the street layout's
+// buildings + paths, streets, lanes, squares). Streets_Gravel_Joins_Buildings (seeds 42, 7):
+//   buildings per settlement OFF (ring rule) vs ON (street frontage), every building box off
+//   every road surface, street / square columns = gravel on the pad (no dip), every path end
+//   on a disc edge reaches the gravel without a gap (and the join angle) -> roads271c/.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -45,8 +50,9 @@ namespace TerrainGen.Tests
                 sites = Sites.Plan(inp, out _, true);
                 plane = Towns.Build(inp, sites, out _, out _, out _);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                net = RoadPlan.Build(inp, sites, false);
-                rplane = Roads.Append(plane, net, off.mapCells * off.mapCellVoxels, out st);
+                net = RoadPlan.Build(inp, sites, true);   // task 271c: the world's plane (WorldMap.WithRoads)
+                var given = net.sites.Select(L => L.buildings).ToList();
+                rplane = Roads.Append(Towns.Build(inp, sites, out _, out _, out _, given), net, off.mapCells * off.mapCellVoxels, out st);
                 ms = sw.ElapsedMilliseconds;
                 _h = GCHandle.Alloc(plane, GCHandleType.Pinned);
                 _hr = GCHandle.Alloc(rplane, GCHandleType.Pinned);
@@ -269,10 +275,11 @@ namespace TerrainGen.Tests
             foreach (uint seed in new[] { 42u, 7u })
             {
                 using var w = new W(seed);
-                int pts = 0, path = 0, sheer = 0, steep = 0, steepSame = 0, wet = 0, sea = 0, other = 0, dipped = 0;
+                int pts = 0, path = 0, sheer = 0, steep = 0, steepSame = 0, wet = 0, sea = 0, other = 0, dipped = 0, joinGravel = 0;
                 var fails = new List<string>();
                 for (int i = 0; i < w.Pieces; i++)
                 {
+                    if ((w.Kind(i) & 255) > RoadPlan.SEG_SPUR) continue;   // the paths (streets / lanes / squares: task 271c's test)
                     int4 p = w.Piece(i);
                     int2 a = p.xy, b = p.zw;
                     int n = math.max(1, math.max(math.abs(b.x - a.x), math.abs(b.y - a.y)) / 10);
@@ -292,6 +299,7 @@ namespace TerrainGen.Tests
                             continue;
                         }
                         if (!Roads.Plain(in w.towns, in A)) { other++; continue; }
+                        if (Roads.Hit(w.R, w.roads.seed, x, z) == Roads.HIT_GRAVEL) { joinGravel++; continue; }   // task 271c: a lane / street end covers the path's end
                         float slope = Slope(in w.rview, in w.o, new float2(x + 0.5f, z + 0.5f));
                         int slot = GroundRules.Slot(B.mrSlot);
                         if (slope > Cover.STEEP_DEG || slot == GroundRules.Steep || slot == GroundRules.Bare)
@@ -317,7 +325,7 @@ namespace TerrainGen.Tests
                     }
                 }
                 string line = $"seed {seed}: {pts} centre points: {path} path ({dipped} 0.1 m lower; {sheer} on a > 0.3 m step show rock, the rest soil), {steep} over 30 deg (no path; {steepSame} keep the OFF top), " +
-                              $"{wet} under water (= OFF), {sea} sea, {other} stamp / ledge / opening; fails {fails.Count}";
+                              $"{wet} under water (= OFF), {sea} sea, {other} stamp / ledge / opening, {joinGravel} under a lane / street end (gravel); fails {fails.Count}";
                 log.AppendLine(line);
                 foreach (var f in fails.Take(20)) log.AppendLine("  " + f);
                 Assert.IsEmpty(fails, line + "\n" + string.Join("\n", fails.Take(10)));
@@ -327,6 +335,228 @@ namespace TerrainGen.Tests
             Directory.CreateDirectory(LogDir);
             File.WriteAllText(Path.Combine(LogDir, "centre_lines.txt"), log.ToString());
             Debug.Log(log.ToString());
+        }
+
+        // ------------------------------------------------------------------
+        // Task 271c: square + streets + buildings along them.
+        // ------------------------------------------------------------------
+        private static string KindName(byte k) => k == Site.TOWN ? "town" : k == Site.FRONTIER ? "frontier" : k == Site.VILLAGE ? "village" : "outpost";
+
+        [TestCase(42u), TestCase(7u), Category("Slow")]
+        public void Streets_Gravel_Joins_Buildings(uint seed)
+        {
+            var log = new StringBuilder($"Task 271c square + streets (seed {seed})\n");
+            using var w = new W(seed);
+            var fails = new List<string>();
+            int rp2 = w.rplane[2], rp3 = w.rplane[3];
+            // ---- buildings per settlement, OFF (ring rule, the plain plane) vs ON ----
+            log.AppendLine("site | kind | program | OFF | ON (street frontage + ring rule) | hall on the square");
+            int sumOff = 0, sumOn = 0;
+            for (int k = 0; k < w.sites.Length; k++)
+            {
+                var L = w.net.sites[k];
+                int offN = w.plane[w.plane[2] + k * Towns.SITE_INTS + 6], onN = w.rplane[rp2 + k * Towns.SITE_INTS + 6];
+                Assert.AreEqual(L.buildings.Count, onN, "the plane holds the layout's buildings");
+                sumOff += offN; sumOn += onN;
+                bool hallOk = true;
+                if (L.site.kind == Site.TOWN || L.site.kind == Site.FRONTIER)
+                {
+                    var hall = L.buildings.Where(b => b.shape == BuildingKit.HALL).ToList();
+                    hallOk = hall.Count == 1;
+                    if (hallOk)
+                    {
+                        var f = BuildingKit.Footprint(hall[0]);
+                        int2 c = L.site.centre; int q = L.sq;
+                        // the hall's box touches one side of the square (its front on the square's edge line)
+                        bool touches = (f.max.x == c.x - q || f.min.x == c.x + q) && f.max.z > c.y - q && f.min.z < c.y + q
+                                    || (f.max.z == c.y - q || f.min.z == c.y + q) && f.max.x > c.x - q && f.min.x < c.x + q;
+                        hallOk = touches;
+                    }
+                    if (!hallOk) fails.Add($"site #{L.site.id}: no hall on the square");
+                }
+                log.AppendLine($"#{L.site.id} | {KindName(L.site.kind)} | {L.wanted} | {offN} | {onN} ({L.frontage} + {L.ring}) | {(L.site.kind == Site.TOWN || L.site.kind == Site.FRONTIER ? (hallOk ? "yes" : "NO") : "-")}");
+            }
+            log.AppendLine($"total OFF {sumOff}, ON {sumOn}");
+            Assert.GreaterOrEqual(sumOn, sumOff, "the streets place fewer buildings than the rings");
+
+            fixed (int* R = w.rplane)
+            {
+                // ---- every building box off every road surface ----
+                int nb = w.rplane[1], bCols = 0;
+                for (int b = 0; b < nb; b++)
+                {
+                    int f = rp3 + b * Towns.BLD_INTS;
+                    int x0 = w.rplane[f + 1], z0 = w.rplane[f + 3], x1 = w.rplane[f + 5], z1 = w.rplane[f + 6];
+                    for (int z = z0; z < z1; z += 2) for (int x = x0; x < x1; x += 2)
+                    {
+                        bCols++;
+                        int h = Roads.Hit(R, w.roads.seed, x, z);
+                        if (h != Roads.HIT_NONE) { fails.Add($"building {b} column ({x}, {z}) on a road surface ({h})"); break; }
+                    }
+                }
+                log.AppendLine($"{nb} buildings, {bCols} footprint columns (2 voxel grid): none on a road surface");
+
+                // ---- street / lane / square columns: gravel on the pad, no dip ----
+                int gravel = 0, sheer = 0, other = 0;
+                void Check(int x, int z)
+                {
+                    var A = ShapeField.Sample(in w.towns, in w.tview, in w.o, x + 0.5f, z + 0.5f, 1);
+                    var B = ShapeField.Sample(in w.roads, in w.rview, in w.o, x + 0.5f, z + 0.5f, 1);
+                    if (!Roads.Plain(in w.towns, in A)) { other++; return; }
+                    if (B.height != A.height) { fails.Add($"({x}, {z}) street height {B.height} != OFF {A.height}"); return; }
+                    if (!GroundRules.IsStreet(B.mrSlot)) { fails.Add($"({x}, {z}) street column without the street bit (slot {GroundRules.Slot(B.mrSlot)})"); return; }
+                    float st = ShapeField.MaxStep(in w.roads, in w.rview, in w.o, x + 0.5f, z + 0.5f, 1, B.height);
+                    if (st > DetailField.SHEER_STEP) { sheer++; return; }
+                    byte top = DetailField.TopMaterial(in w.roads, in B, st, in w.o, x, z);
+                    if (top != GenMat.Gravel) fails.Add($"({x}, {z}) street top {top} != gravel"); else gravel++;
+                }
+                foreach (var L in w.net.sites)
+                {
+                    if (L.site.kind == Site.OUTPOST) continue;
+                    int2 c = L.site.centre;
+                    long r2 = (long)(L.site.radius - 10) * (L.site.radius - 10);
+                    for (int z = c.y - L.sq + 4; z < c.y + L.sq - 4; z += 8) for (int x = c.x - L.sq + 4; x < c.x + L.sq - 4; x += 8) Check(x, z);
+                    foreach (var sg in w.net.segs)
+                    {
+                        if (sg.kind < RoadPlan.SEG_STREET || math.distancesq(sg.a, (float2)c) > (float)L.site.radius * L.site.radius * 1.01f) continue;
+                        int n = math.max(1, (int)(math.distance(sg.a, sg.b) / 10f));
+                        for (int j = 0; j <= n; j++)
+                        {
+                            float2 q = math.lerp(sg.a, sg.b, j / (float)n);
+                            int x = (int)math.floor(q.x), z = (int)math.floor(q.y);
+                            long dx = x - c.x, dz = z - c.y;
+                            if (dx * dx + dz * dz > r2) continue;   // inside the disc (the pad), 1 m off its edge
+                            Check(x, z);
+                        }
+                    }
+                }
+                log.AppendLine($"street / lane / square columns in the discs: {gravel} gravel at the pad height, {sheer} on a > 0.3 m step, {other} not plain land");
+                Assert.Greater(gravel, 1000, "gravel columns");
+
+                // ---- joins: every path end on a disc edge reaches the gravel ----
+                int joins = 0, gaps = 0, viaLane = 0, direct = 0, viaConn = 0, steepAngle = 0; float maxAng = 0f;
+                var angles = new List<float>();
+                foreach (var L in w.net.sites)
+                {
+                    if (L.site.kind == Site.OUTPOST) continue;
+                    float2 c = new float2(L.site.centre.x, L.site.centre.y);
+                    var lanes = w.net.segs.Where(q => q.kind == RoadPlan.SEG_LANE).ToList();
+                    var streets = w.net.segs.Where(q => q.kind == RoadPlan.SEG_STREET && math.distance(Closest(q, c), c) < L.site.radius).ToList();
+                    foreach (var sg in w.net.segs)
+                    {
+                        if (sg.kind > RoadPlan.SEG_SPUR) continue;
+                        foreach (var (e, other2) in new[] { (sg.a, sg.b), (sg.b, sg.a) })
+                        {
+                            if (math.abs(math.distance(e, c) - L.site.radius) > 2f) continue;
+                            joins++;
+                            float2 inw = math.normalizesafe(e - other2);   // the path's way into the town
+                            // the walk: the path's last 10 m, then the lane (or connector + lane) or straight to the street
+                            var walk = new List<float2> { e - inw * math.min(100f, math.distance(e, other2)), e };
+                            float2 cur = e;
+                            var conn = lanes.FirstOrDefault(q => math.distance(q.a, cur) < 1f && math.distance(q.b, c) > L.site.radius - 2f && math.distance(q.b, cur) > 1f);
+                            if (conn.hw > 0 && math.abs(math.distance(conn.b, c) - L.site.radius) < 2f) { cur = conn.b; walk.Add(cur); viaConn++; }
+                            var lane = lanes.FirstOrDefault(q => math.distance(q.a, cur) < 1f && math.abs(math.distance(q.b, c) - L.site.radius) >= 2f);
+                            float2 next, outDir;
+                            if (lane.hw > 0) { next = lane.b; viaLane++; outDir = math.normalizesafe(next - cur); }
+                            else
+                            {
+                                next = cur; float bd = float.MaxValue; outDir = default;
+                                foreach (var st in streets) { var q = Closest(st, cur); float d = math.distance(q, cur); if (d < bd) { bd = d; next = q; outDir = math.normalizesafe(st.a - st.b); } }
+                                direct++;   // (the turn: onto the street, toward its square end)
+                            }
+                            walk.Add(next);
+                            float ang = math.lengthsq(outDir) > 0 ? math.degrees(math.acos(math.clamp(math.dot(inw, outDir), -1f, 1f))) : 0f;
+                            angles.Add(ang); maxAng = math.max(maxAng, ang); if (ang > 45f) steepAngle++;
+                            // every 0.2 m along the walk is on a road surface (Hit != 0)
+                            bool gap = false;
+                            for (int q = 0; q + 1 < walk.Count && !gap; q++)
+                            {
+                                int n = math.max(1, (int)(math.distance(walk[q], walk[q + 1]) / 2f));
+                                for (int j = 0; j <= n; j++)
+                                {
+                                    float2 pt = math.lerp(walk[q], walk[q + 1], j / (float)n);
+                                    if (Roads.Hit(R, w.roads.seed, (int)math.floor(pt.x), (int)math.floor(pt.y)) == Roads.HIT_NONE)
+                                    { gap = true; fails.Add($"site #{L.site.id}: gap at ({pt.x:F0}, {pt.y:F0}) on the walk from the path end {e} into the town"); break; }
+                                }
+                            }
+                            if (gap) gaps++;
+                            // the walk ends on gravel
+                            if (Roads.Hit(R, w.roads.seed, (int)math.floor(next.x), (int)math.floor(next.y)) != Roads.HIT_GRAVEL) fails.Add($"site #{L.site.id}: the walk from {e} ends off the gravel at {next}");
+                        }
+                    }
+                }
+                angles.Sort();
+                string angLine = angles.Count > 0 ? $"turn angle path -> lane / street median {angles[angles.Count / 2]:F0} deg, max {maxAng:F0} deg, {steepAngle} over 45 deg" : "no joins";
+                log.AppendLine($"joins: {joins} path ends on a disc edge: {viaLane} by a lane, {direct} straight onto a street end, {viaConn} through a connector; gaps {gaps}; {angLine}");
+                Assert.Greater(joins, 4, "path ends on the disc edges");
+            }
+            log.AppendLine(w.st.Line());
+            log.AppendLine("per site: " + Roads.SiteLine(w.net));
+            foreach (var f in fails.Take(20)) log.AppendLine("  FAIL " + f);
+            Directory.CreateDirectory(LogDir271c);
+            File.WriteAllText(Path.Combine(LogDir271c, $"streets_{seed}.txt"), log.ToString());
+            Debug.Log(log.ToString());
+            Assert.IsEmpty(fails, string.Join("\n", fails.Take(10)));
+        }
+
+        private static float2 Closest(in RoadPlan.Seg s, float2 p) => RoadPlan.Closest(s.a, s.b, p);
+        private static string LogDir271c => Path.Combine(Directory.GetCurrentDirectory(), "Logs", "TerrainGen", "roads271c");
+
+        /// Report (REPORTS=1): seed 42's step-2 poses (metres, "name|eye|target"): eye level in the first
+        /// town's street looking at the square, the square looking at the hall, a village, 150 m overhead,
+        /// and the join with the widest path -> street turn seen from 6 m up. Camera on the +z side where it can.
+        [Test, Category("Slow")]
+        public void Poses271c_Seed42_Report()
+        {
+            ReportOnly.Require();
+            using var w = new W(42u);
+            float G(float x, float z) => ShapeField.Sample(in w.roads, in w.rview, in w.o, x + 0.5f, z + 0.5f, 1).height;
+            string V(float3 v) => string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:F1},{1:F1},{2:F1}", v.x / 10f, v.y / 10f, v.z / 10f);
+            string Pose(string name, float2 eye, float up, float2 tgt, float tUp)
+                => $"{name}|{V(new float3(eye.x, G(eye.x, eye.y) + up * 10f, eye.y))}|{V(new float3(tgt.x, G(tgt.x, tgt.y) + tUp * 10f, tgt.y))}";
+            var poses = new List<string>(); var why = new StringBuilder();
+            var T = w.net.sites.First(L => L.site.kind == Site.TOWN && L.buildings.Any(b => b.shape == BuildingKit.HALL));
+            float2 c = new float2(T.site.centre.x, T.site.centre.y);
+            // street: the arm (a street from this town's square) most toward +z; eye 12 m past the square edge on it, looking at the centre
+            var arms = w.net.segs.Where(q => q.kind == RoadPlan.SEG_STREET && math.distance(q.a, c) <= T.sq * 1.5f).ToList();
+            var arm = arms.OrderByDescending(q => math.normalizesafe(q.b - q.a).y).First();
+            float2 ad = math.normalizesafe(arm.b - arm.a);
+            float2 eye = c + ad * (T.sq + 120);
+            poses.Add(Pose("town_street", eye, 1.7f, c, 2f));
+            why.AppendLine($"town #{T.site.id} centre {T.site.centre} r {T.site.radius} sq {T.sq}; street arm dir {ad} len {math.distance(arm.a, arm.b) / 10f:F0} m");
+            // square: from the square's far side, looking at the hall's front
+            var hall = BuildingKit.Footprint(T.buildings.First(b => b.shape == BuildingKit.HALL));
+            float2 hc = new float2((hall.min.x + hall.max.x) * 0.5f, (hall.min.z + hall.max.z) * 0.5f);
+            float2 hd = math.normalizesafe(hc - c);
+            poses.Add(Pose("square_hall", c - hd * (T.sq - 10), 2.5f, hc, 3f));
+            why.AppendLine($"hall {hall.min} - {hall.max}");
+            // village: 35 m out on the +z side, 8 m up, looking at the centre
+            var Vl = w.net.sites.First(L => L.site.kind == Site.VILLAGE && L.buildings.Count > 0);
+            float2 vc = new float2(Vl.site.centre.x, Vl.site.centre.y);
+            poses.Add(Pose("village", vc + new float2(0, Vl.site.radius + 150), 8f, vc, 1f));
+            why.AppendLine($"village #{Vl.site.id} centre {Vl.site.centre} r {Vl.site.radius}; {Vl.buildings.Count} buildings");
+            // overhead: 150 m over the town, 40 m to +z so the frame looks a little north
+            poses.Add($"town_overhead150|{V(new float3(c.x, T.site.padLevelY + 1500, c.y + 400))}|{V(new float3(c.x, T.site.padLevelY, c.y))}");
+            // join: the path end on the town's edge with the widest turn onto its lane / street, from 15 m out, 6 m up
+            float best = -1f; float2 je = default, jin = default;
+            foreach (var sg in w.net.segs)
+            {
+                if (sg.kind > RoadPlan.SEG_SPUR) continue;
+                foreach (var (e, o2) in new[] { (sg.a, sg.b), (sg.b, sg.a) })
+                {
+                    if (math.abs(math.distance(e, c) - T.site.radius) > 2f) continue;
+                    float2 inw = math.normalizesafe(e - o2);
+                    var lane = w.net.segs.FirstOrDefault(q => q.kind == RoadPlan.SEG_LANE && math.distance(q.a, e) < 1f);
+                    float2 nx = lane.hw > 0 ? lane.b : c;
+                    float ang = math.degrees(math.acos(math.clamp(math.dot(inw, math.normalizesafe(nx - e)), -1f, 1f)));
+                    if (ang > best) { best = ang; je = e; jin = inw; }
+                }
+            }
+            if (best >= 0f) { poses.Add(Pose("town_join", je - jin * 150, 6f, je + jin * 60, 0f)); why.AppendLine($"join {je}: turn {best:F0} deg"); }
+            Directory.CreateDirectory(LogDir271c);
+            File.WriteAllText(Path.Combine(LogDir271c, "poses_42.txt"), string.Join(";", poses));
+            File.WriteAllText(Path.Combine(LogDir271c, "poses_42_why.txt"), why.ToString() + string.Join("\n", poses));
+            Debug.Log(why.ToString() + string.Join("\n", poses));
         }
     }
 }
