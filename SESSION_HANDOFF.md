@@ -1,6 +1,10 @@
 # Session handoff -- 2026-12-04 late (supervisor voxel-sup-2228)
 
 ## Latest (overrides the older text below where they differ)
+- (2) done: Noita Save/Load `769225f` (one slot, top right after Esc; 189 pass / 0 fail / 10 ignored; 9.5 MB, ~0.1-0.2 s freeze; first
+  save raises process memory +106 MiB, cause unverified; real mouse click untested; gravity runs diverge after load as without save).
+  Open: confirm on Load/overwrite? egui may take Tab (untested). No Noita agent running. (3) voxel queue RESUMED (runner typed into the
+  idle `overnight` window): 271c, 274. Waiter: Logs/overnight/runner.log.
 - (1) done: Noita `2cf1d99`, 179 pass / 0 fail / 10 ignored; three bugs fixed (dry uniform chemistry wake, sand on uniform liquid,
   stain on carve). TELL OWNER: spilled Mines acid now eats a crater and is used up (`captures/bug_batch/`); is that wanted?
   Also open: should the vat eat its own glass at load; smoke/steam may not rise into slotless blocks (untested). Frame gate:
