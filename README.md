@@ -1,6 +1,6 @@
 # Voxel Terraria Prototype
 
-A custom voxel engine in Unity 6, built toward a 3D take on Terraria: a large, fully destructible island made of 10 cm blocks, with flowing fluids and a day/night cycle.
+A custom voxel engine in Unity 6, first built toward a 3D take on Terraria: a large, fully destructible island made of 10 cm blocks, with flowing fluids and a day/night cycle.
 
 ![A cave opening in a grassy hillside, with individual 10 cm blocks visible in the foreground](docs/screenshots/05-cave-entrance.png)
 
@@ -10,7 +10,11 @@ A custom voxel engine in Unity 6, built toward a 3D take on Terraria: a large, f
 
 *Screenshots are from development builds.*
 
-> **Status:** engine prototype in active development. You can walk, dig, build and pour fluids. Combat, crafting and progression are not built yet.
+> **Status: finished, December 2026.** The game is no longer being developed. You can walk, dig, build and pour fluids; combat, crafting and progression were never built.
+>
+> **Read the [benchmark report](https://hritvik16.github.io/reports/voxel-terraria/)** for what worked, what didn't and what it cost.
+>
+> The final code is on the [`engine-phase`](https://github.com/Hritvik16/Voxel-Terraria-Prototype/tree/engine-phase) branch, tagged [`final-2026-12-25`](https://github.com/Hritvik16/Voxel-Terraria-Prototype/tree/final-2026-12-25). The code on `main` is from 21 November.
 
 ## What it does
 
@@ -37,7 +41,16 @@ Two rules shape the design:
 
 ## Performance
 
-The target is 30 fps in under 3 GB of memory on a fanless M1 MacBook Air with 8 GB. **It does not reach that yet at full visual settings.** Recorded median frame times range from about 35 ms to 135 ms depending on the scene; the target is 33 ms. See [`PERF_BUDGET.json`](PERF_BUDGET.json) for the measurements.
+The target was 30 fps (33.3 ms a frame) in under 3 GB on a fanless M1 MacBook Air with 8 GB. Memory stayed inside it, peaking at 2.6 GB. **Frame rate came close only in open terrain.**
+
+| Scene | Median frame |
+|---|---|
+| Open ground, dawn | 33.7 ms |
+| Torch-lit camp, night | 47.5 ms |
+| Jungle, noon | 68.3 ms |
+| Dense forest, dawn | 83.9 ms |
+
+Measured on 27 November 2026, rendered at 432 rows and upscaled to 1080p. Later changes were not timed. The [full report](https://hritvik16.github.io/reports/voxel-terraria/) covers the method and limits; a copy is in [`BENCHMARK_REPORT/`](BENCHMARK_REPORT).
 
 ## Run it
 
@@ -49,14 +62,33 @@ BUILD=1 ./run-play.sh       # build, then play
 ./run-editmode-tests.sh     # run the fast test suite
 ```
 
-In the game, press **F2** for controls and **F6** for settings.
+The first build is slow because Unity has to create its `Library` folder. In the game, press **F2** for controls and **F6** for settings.
+
+## What is worth reusing
+
+Paths are for the final version.
+
+| Part | Where | How easy to reuse |
+|---|---|---|
+| **Terrain generator:** islands with rivers, biomes, ores, trees, towns and paths | `Assets/TerrainGen/` | **Easy.** The core assembly depends only on `Unity.Mathematics`. Start at `WorldMap.cs` and `TerrainSpec.cs` |
+| **One-build-at-a-time lock:** stops two Unity builds or players running at once | `tools/unity-lock.sh`, `tools/with-unity-lock.sh`, `tools/heavy.sh` | **Easy.** Change the player names it looks for |
+| **Overnight agent queue:** one task file per fresh Claude session, with handoffs | `tools/overnight/run-queue.sh`, `PREAMBLE.md`, `SUPERVISOR.md` | **Easy.** Rewrite `PREAMBLE.md` for the new project |
+| **Performance budget:** times each feature by switching it off, then compares with a baseline | `PERF_BUDGET_GUARD.md`, `tools/overnight/run-budget-check.sh`, `budget_compare.py` | **Medium.** The launch flags are specific to this engine |
+| **GPU fluids:** tiled simulation with a CPU version to test against | `Assets/CoreEngine/Simulation/` | **Medium.** Tied to this voxel storage |
+| **Cached sun shadows:** the largest frame-time win | `Assets/CoreEngine/Rendering/SunCache*.cs`, `AMENDMENT_8_18_CACHED_SUN_SHADOW.md` | **Hard.** Reuse the design, not the code |
+| **Torch light and distant terrain** | `Rendering/TorchFlood*`, `Mirror/Shell*`, `AMENDMENT_8_14_LOD_SHELLS.md` | **Hard.** Reuse the design, not the code |
+
+## Unfinished
+
+- Roadside signposts and cairns, on the `wip/waymarks-276` branch. Never compiled or tested.
+- Paths and bridges between towns are finished but off by default. Turn them on with `-roads 1`.
 
 ## Learn more
 
 - [`ARCHITECTURE_v8.6.md`](ARCHITECTURE_v8.6.md): engine specification
-- [`ROADMAP.md`](ROADMAP.md): what comes next
-- [`GAME_DESIGN.md`](GAME_DESIGN.md): the game this engine is for
-- [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md): current limitations
+- [`PERF_EXACT_CUTS.md`](PERF_EXACT_CUTS.md): which optimisations paid off, and which didn't
+- [`GAME_DESIGN.md`](GAME_DESIGN.md): the game this engine was for
+- [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md): known problems, their causes, and what was learned
 
 ## Credits
 
