@@ -1,0 +1,243 @@
+UPSCALER CLIPS -- 2026-11-14_000230
+device Apple M1  screen 1920x1080  RELEASE  preset Quality  temporal shadows ON
+captured frame 1920x1080 (Screen 1920x1080, FullScreenWindow)
+bootstrapper transform: 0 children, camera is child: False
+
+LOOK REVIEW (task 114): preset high, sizing rows 720, render rows 720 (UpscalerSelect clamps 540-720), camera vFOV 60.0 deg, noon 12.00 h (sun elevation 78 deg), shell wait cap 45 s
+  shell 0: voxel 0.1 m,      0-    69 m; voxel px at 720 rows inner inf -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 1: voxel 0.2 m,     69-   138 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 2: voxel 0.4 m,    138-   275 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 3: voxel 0.8 m,    275-   550 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 4: voxel 1.6 m,    550-  1100 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 5: voxel 3.2 m,   1100-  2200 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 6: voxel 6.4 m,   2200-  4400 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 7: voxel 12.8 m,   4400-  6600 m; voxel px at 720 rows inner 2.00 -> outer 1.33 (at 1080 output: outer 2.00)
+
+WORLD SURVEY (task 173): seed 42, map v4, 1024^2 record cells of 8 m, sea 512.0 m; noon 12.00 h, sun elevation 78 deg, heading away from the sun (0.00, -1.00); arms native_sf0_lh0, native_sf0; shell wait cap 45 s; start (4015.6, 860.2, 3999.6)
+map v4 Height FNV 32D19FFC21BE14D0  cell(613,259) 1068.80900
+  biome x landform pairs on land (289061 cells = 18.5 km^2):
+    forest    x river plains         20941 cells   7.2 %  -> shot
+    snow      x river plains         17819 cells   6.2 %  -> shot
+    desert    x canyonlands          16703 cells   5.8 %  -> shot
+    snow      x breaks               15847 cells   5.5 %  -> shot
+    savanna   x wetland basin        15844 cells   5.5 %  -> shot
+    snow      x volcanic             15650 cells   5.4 %  -> shot
+    snow      x rolling highlands    13821 cells   4.8 %  -> shot
+    desert    x alpine range         12666 cells   4.4 %  -> shot
+    forest    x breaks               12260 cells   4.2 %  -> shot
+    snow      x high plateau         11713 cells   4.1 %  -> shot
+    desert    x wetland basin        10666 cells   3.7 %  -> shot
+    desert    x breaks               10099 cells   3.5 %  -> shot
+    forest    x alpine range          9269 cells   3.2 %  -> shot
+    jungle    x dune sea              8604 cells   3.0 %  -> shot
+    jungle    x river plains          8245 cells   2.9 %  -> shot
+    desert    x river plains          8072 cells   2.8 %  -> shot
+    savanna   x alpine range          7993 cells   2.8 %  -> shot
+    desert    x high plateau          7480 cells   2.6 %  -> shot
+    badlands  x high plateau          6906 cells   2.4 %
+    badlands  x rolling highlands     6308 cells   2.2 %
+    forest    x dune sea              5714 cells   2.0 %
+    snow      x dune sea              5082 cells   1.8 %
+    forest    x volcanic              4741 cells   1.6 %
+    badlands  x canyonlands           4532 cells   1.6 %
+    forest    x wetland basin         3929 cells   1.4 %
+    badlands  x river plains          3714 cells   1.3 %
+    forest    x rolling highlands     3483 cells   1.2 %
+    savanna   x breaks                3412 cells   1.2 %
+    jungle    x rolling highlands     2974 cells   1.0 %
+    savanna   x canyonlands           2424 cells   0.8 %
+    forest    x high plateau          2348 cells   0.8 %
+    snow      x alpine range          2116 cells   0.7 %
+    savanna   x volcanic              1999 cells   0.7 %
+    desert    x rolling highlands     1373 cells   0.5 %
+    badlands  x alpine range          1207 cells   0.4 %
+    badlands  x breaks                1074 cells   0.4 %
+    savanna   x rolling highlands      523 cells   0.2 %
+    badlands  x volcanic               461 cells   0.2 %
+    savanna   x river plains           406 cells   0.1 %
+    jungle    x alpine range           366 cells   0.1 %
+    forest    x canyonlands            143 cells   0.0 %
+    jungle    x volcanic                76 cells   0.0 %
+    snow      x wetland basin           31 cells   0.0 %
+    savanna   x high plateau            27 cells   0.0 %
+  coast: 1713 sun-lit coastal cells (step 2)
+  38 poses; map worldsurvey_map.png (1024 px, +x right, +z UP; a pixel = one 8 m cell)
+  [shells] waited 45 s (cap 45 s): stored/missing/in flight:  s1 2170/0/0  s2 2170/0/0  s3 923/1070/8  s4 0/987/0  s5 0/480/0  s6 0/182/0  s7 0/16/0   total stored 5263, missing 2735, pending 0; requested 5802, generated 5794 (124 ms each on a worker), dropped stale 8, over-budget frames 10 (of 2037)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 63303/63303/150016 257/257/1540 r0  s2 59462/59462/119296 260/260/1392 r0  s3 26526/26526/102400 109/109/320 r0  s4 0/0/102400 0/0/320 r0  s5 0/0/102400 0/0/320 r0  s6 0/0/71680 0/0/224 r0  s7 0/0/17280 0/0/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 493,405 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 9,665 (124.2 MB) | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2333.4 MB, peak 2514.9 MB of the 3,000 MB cap
+  [frame] fixed_forest native_sf0_lh0: settle frames mean 162.8 ms, p50 162.7 ms, max 212.1 ms (skyfill 0)
+  [refused] now 0, total 9,742, in use 242,626 of 254,400 | box chunks int3(255, 34, 380)..int3(270, 49, 395) | shell 1 cam chunk int3(131, 21, 194) hole +-1 (25.6 m chunks: tier-0 x/z 260..265 / 386..391) [native_sf0_lh0]
+  [mirror] box int3(255, 34, 380)..int3(270, 49, 395) layers 39..45 | MISSING (resident, not air, slot not its own): refused 0, dirty 10, parked 0, LOST 0 | ABSENT over solid 17 (queued 14, loading 2) | dirty set 410, pending loads 530, in flight 73, refused now 0 | evicted total 17,085 (LRU valve 14,726) | hand-over columns 0 [native_sf0_lh0]
+  [mirror] chunk int3(262, 41, 384) dist 52 m px (1073, 499) | ABSENT stage queued | column resident False hand-over False | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(261, 41, 384) dist 55 m px (1299, 499) | ABSENT stage queued | column resident False hand-over False | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(264, 41, 384) dist 55 m px (621, 499) | ABSENT stage queued | column resident False hand-over False | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(265, 41, 384) dist 61 m px (395, 499) | ABSENT stage queued | column resident False hand-over False | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(269, 40, 381) dist 122 m px (127, 529) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 93 passes ago | column resident True hand-over False | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(268, 40, 380) dist 124 m px (337, 498) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 792 passes ago | column resident True hand-over False | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(270, 42, 380) dist 141 m px (47, 261) | ABSENT stage Unloaded | column resident False hand-over False | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(270, 41, 380) dist 141 m px (80, 384) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 531 passes ago | column resident False hand-over False | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(270, 39, 380) dist 141 m px (139, 604) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 264 passes ago | column resident False hand-over False | shell 1 stores [native_sf0_lh0]
+  [gpu] band chunks whose GPU clipmap differs from the CPU mirror: 0 (GPU air over CPU solid: 0, of them CPU says held: 0) | air-mip words differing: 0 [native_sf0_lh0]
+  [gen] resident band chunks stored as uniform AIR: 662; of them the GENERATOR has solid voxels in 0 (sampled 1024 points each) [native_sf0_lh0]
+  [mirror +5s] of 9 listed: still missing/absent 8 | dirty set 872, refused now 11 | evicted total 17,556 (LRU valve 15,197) [native_sf0_lh0]
+  [mirror +5s] chunk int3(262, 41, 384) | ABSENT stage queued [native_sf0_lh0]
+  [mirror +5s] chunk int3(261, 41, 384) | ABSENT stage queued [native_sf0_lh0]
+  [mirror +5s] chunk int3(264, 41, 384) | ABSENT stage queued [native_sf0_lh0]
+  [mirror +5s] chunk int3(265, 41, 384) | ABSENT stage queued [native_sf0_lh0]
+  [mirror +5s] chunk int3(269, 40, 381) | held | stage Resident | dense | inBox True owner self held True lastUpload 33 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(268, 40, 380) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 827 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(270, 42, 380) | ABSENT stage Unloaded [native_sf0_lh0]
+  [mirror +5s] chunk int3(270, 41, 380) | ABSENT stage Unloaded [native_sf0_lh0]
+  [mirror +5s] chunk int3(270, 39, 380) | ABSENT stage Unloaded [native_sf0_lh0]
+  [frame] fixed_forest native_sf0: settle frames mean 165.9 ms, p50 167.0 ms, max 174.5 ms (skyfill 0)
+  [refused] now 27, total 10,389, in use 254,383 of 254,400 | box chunks int3(255, 34, 380)..int3(270, 49, 395) | shell 1 cam chunk int3(131, 21, 194) hole +-1 (25.6 m chunks: tier-0 x/z 260..265 / 386..391) [native_sf0]
+  [refused] chunk int3(262, 41, 385) world x 3353.6..3366.4 y 524.8..537.6 z 4928.0..4940.8 | dist 39 m | dense 883 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1114, 425) [native_sf0]
+  [refused] chunk int3(264, 41, 385) world x 3379.2..3392.0 y 524.8..537.6 z 4928.0..4940.8 | dist 43 m | dense 1349 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (498, 425) [native_sf0]
+  [refused] chunk int3(263, 40, 384) world x 3366.4..3379.2 y 512.0..524.8 z 4915.2..4928.0 | dist 52 m | dense 924 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (851, 605) [native_sf0]
+  [refused] chunk int3(264, 40, 384) world x 3379.2..3392.0 y 512.0..524.8 z 4915.2..4928.0 | dist 55 m | dense 825 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (632, 605) [native_sf0]
+  [refused] chunk int3(264, 41, 384) world x 3379.2..3392.0 y 524.8..537.6 z 4915.2..4928.0 | dist 55 m | dense 790 | below dense | shell 1 STORES it | top centre at px (609, 385) [native_sf0]
+  [refused] chunk int3(260, 41, 384) world x 3328.0..3340.8 y 524.8..537.6 z 4915.2..4928.0 | dist 61 m | dense 703 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1545, 385) [native_sf0]
+  [refused] chunk int3(265, 40, 384) world x 3392.0..3404.8 y 512.0..524.8 z 4915.2..4928.0 | dist 61 m | dense 669 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (414, 605) [native_sf0]
+  [refused] chunk int3(262, 41, 383) world x 3353.6..3366.4 y 524.8..537.6 z 4902.4..4915.2 | dist 65 m | dense 676 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1054, 361) [native_sf0]
+  [refused] chunk int3(263, 41, 383) world x 3366.4..3379.2 y 524.8..537.6 z 4902.4..4915.2 | dist 65 m | dense 633 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (866, 361) [native_sf0]
+  [refused] chunk int3(261, 40, 383) world x 3340.8..3353.6 y 512.0..524.8 z 4902.4..4915.2 | dist 67 m | dense 961 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1228, 542) [native_sf0]
+  [refused] of 27: on screen 10, in shell 1's hole 2, chunk below drawn solid by tier 0 25 [native_sf0]
+  [mirror] box int3(255, 34, 380)..int3(270, 49, 395) layers 39..45 | MISSING (resident, not air, slot not its own): refused 38, dirty 38, parked 0, LOST 0 | ABSENT over solid 5 (queued 1, loading 0) | dirty set 1,063, pending loads 151, in flight 43, refused now 38 | evicted total 18,229 (LRU valve 15,870) | hand-over columns 54 [native_sf0]
+  [mirror] chunk int3(262, 41, 385) dist 39 m px (1107, 571) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 2 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(264, 41, 385) dist 43 m px (519, 571) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 2 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(263, 40, 384) dist 52 m px (854, 704) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 2 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(264, 41, 384) dist 55 m px (621, 499) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 2 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(264, 40, 384) dist 55 m px (643, 704) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 2 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(259, 40, 385) dist 59 m px (1904, 827) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 2 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(260, 41, 384) dist 61 m px (1525, 499) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 2 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(265, 40, 384) dist 61 m px (432, 704) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 2 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(262, 41, 383) dist 65 m px (1052, 454) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 1 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(262, 40, 383) dist 65 m px (1047, 625) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 6 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(263, 41, 383) dist 65 m px (868, 454) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 1 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(261, 40, 383) dist 67 m px (1221, 625) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 1 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(260, 40, 383) dist 72 m px (1394, 625) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 0 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(260, 41, 383) dist 72 m px (1419, 454) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 0 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(266, 40, 383) dist 78 m px (352, 625) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 0 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [mirror] chunk int3(261, 42, 381) dist 92 m px (1169, 262) | ABSENT stage Unloaded | column resident False hand-over False | shell 1 stores [native_sf0]
+  [mirror] chunk int3(265, 40, 381) dist 95 m px (640, 529) | ABSENT stage Unloaded | column resident False hand-over False | shell 1 stores [native_sf0]
+  [mirror] chunk int3(268, 40, 380) dist 124 m px (337, 498) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 888 passes ago | column resident False hand-over True | shell 1 stores [native_sf0]
+  [gpu] band chunks whose GPU clipmap differs from the CPU mirror: 0 (GPU air over CPU solid: 0, of them CPU says held: 0) | air-mip words differing: 0 [native_sf0]
+  [gen] resident band chunks stored as uniform AIR: 708; of them the GENERATOR has solid voxels in 0 (sampled 1024 points each) [native_sf0]
+  [mirror +5s] of 18 listed: still missing/absent 16 | dirty set 1,143, refused now 15 | evicted total 18,607 (LRU valve 16,248) [native_sf0]
+  [mirror +5s] chunk int3(262, 41, 385) | held | stage Resident | dense | inBox True owner self held True lastUpload 23 passes ago [native_sf0]
+  [mirror +5s] chunk int3(264, 41, 385) | held | stage Resident | dense | inBox True owner self held True lastUpload 23 passes ago [native_sf0]
+  [mirror +5s] chunk int3(263, 40, 384) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 0 passes ago [native_sf0]
+  [mirror +5s] chunk int3(264, 41, 384) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 0 passes ago [native_sf0]
+  [mirror +5s] chunk int3(264, 40, 384) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 0 passes ago [native_sf0]
+  [mirror +5s] chunk int3(259, 40, 385) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 0 passes ago [native_sf0]
+  [mirror +5s] chunk int3(260, 41, 384) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 0 passes ago [native_sf0]
+  [mirror +5s] chunk int3(265, 40, 384) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 0 passes ago [native_sf0]
+  [mirror +5s] chunk int3(262, 41, 383) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 6 passes ago [native_sf0]
+  [mirror +5s] chunk int3(262, 40, 383) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 0 passes ago [native_sf0]
+  [mirror +5s] chunk int3(263, 41, 383) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 7 passes ago [native_sf0]
+  [mirror +5s] chunk int3(261, 40, 383) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 6 passes ago [native_sf0]
+  [mirror +5s] chunk int3(260, 40, 383) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 6 passes ago [native_sf0]
+  [mirror +5s] chunk int3(260, 41, 383) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 7 passes ago [native_sf0]
+  [mirror +5s] chunk int3(266, 40, 383) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 8 passes ago [native_sf0]
+  [mirror +5s] chunk int3(261, 42, 381) | ABSENT stage queued [native_sf0]
+  [mirror +5s] chunk int3(265, 40, 381) | ABSENT stage queued [native_sf0]
+  [mirror +5s] chunk int3(268, 40, 380) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 922 passes ago [native_sf0]
+WSPOSE fixed_forest|3366.4,544.2,4973.0|3366.4,530.7,4928.0|fixed pose forest (-wsfixed)
+  fixed_forest: yaw 180 pitch -17 deg, distance 47 m, 296 s
+  [shells] waited 45 s (cap 45 s): stored/missing/in flight:  s1 2170/0/0  s2 2170/0/0  s3 1238/755/8  s4 0/987/0  s5 0/441/0  s6 0/162/0  s7 0/16/0   total stored 5578, missing 2361, pending 0; requested 11750, generated 11742 (125 ms each on a worker), dropped stale 16, over-budget frames 54 (of 3469)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 82263/82263/150016 312/312/1540 r0  s2 78635/78635/119296 187/260/1392 r0  s3 45493/45493/102400 144/158/320 r0  s4 0/0/102400 0/0/320 r0  s5 0/0/102400 0/0/320 r0  s6 0/0/71680 0/0/224 r0  s7 0/0/17280 0/0/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 493,621 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 15,062 (124.2 MB) | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2384.7 MB, peak 2686.8 MB of the 3,000 MB cap
+  [frame] fixed_jungle_high native_sf0_lh0: settle frames mean 224.4 ms, p50 226.1 ms, max 239.3 ms (skyfill 0)
+  [refused] now 97, total 15,749, in use 253,816 of 254,400 | box chunks int3(443, 34, 384)..int3(458, 49, 399) | shell 1 cam chunk int3(225, 22, 196) hole +-1 (25.6 m chunks: tier-0 x/z 448..453 / 390..395) [native_sf0_lh0]
+  [refused] chunk int3(448, 41, 387) world x 5734.4..5747.2 y 524.8..537.6 z 4953.6..4966.4 | dist 72 m | dense 947 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1392, 382) [native_sf0_lh0]
+  [refused] chunk int3(453, 41, 387) world x 5798.4..5811.2 y 524.8..537.6 z 4953.6..4966.4 | dist 72 m | dense 918 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (528, 382) [native_sf0_lh0]
+  [refused] chunk int3(453, 42, 387) world x 5798.4..5811.2 y 537.6..550.4 z 4953.6..4966.4 | dist 72 m | dense 1054 | below dense | shell 1 STORES it | top centre at px (479, 204) [native_sf0_lh0]
+  [refused] chunk int3(446, 41, 388) world x 5708.8..5721.6 y 524.8..537.6 z 4966.4..4979.2 | dist 77 m | dense 1161 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1878, 466) [native_sf0_lh0]
+  [refused] chunk int3(450, 42, 386) world x 5760.0..5772.8 y 537.6..550.4 z 4940.8..4953.6 | dist 77 m | dense 685 | below dense | shell 1 STORES it | top centre at px (1042, 162) [native_sf0_lh0]
+  [refused] chunk int3(450, 41, 386) world x 5760.0..5772.8 y 524.8..537.6 z 4940.8..4953.6 | dist 77 m | dense 983 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1035, 320) [native_sf0_lh0]
+  [refused] chunk int3(451, 42, 386) world x 5772.8..5785.6 y 537.6..550.4 z 4940.8..4953.6 | dist 77 m | dense 607 | below dense | shell 1 STORES it | top centre at px (878, 162) [native_sf0_lh0]
+  [refused] chunk int3(451, 41, 386) world x 5772.8..5785.6 y 524.8..537.6 z 4940.8..4953.6 | dist 77 m | dense 878 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (885, 320) [native_sf0_lh0]
+  [refused] chunk int3(447, 41, 387) world x 5721.6..5734.4 y 524.8..537.6 z 4953.6..4966.4 | dist 78 m | dense 1227 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1564, 382) [native_sf0_lh0]
+  [refused] chunk int3(449, 41, 386) world x 5747.2..5760.0 y 524.8..537.6 z 4940.8..4953.6 | dist 79 m | dense 1084 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1185, 320) [native_sf0_lh0]
+  [refused] chunk int3(449, 42, 386) world x 5747.2..5760.0 y 537.6..550.4 z 4940.8..4953.6 | dist 79 m | dense 1030 | below dense | shell 1 STORES it | top centre at px (1206, 162) [native_sf0_lh0]
+  [refused] chunk int3(452, 42, 386) world x 5785.6..5798.4 y 537.6..550.4 z 4940.8..4953.6 | dist 79 m | dense 427 | below dense | shell 1 STORES it | top centre at px (714, 162) [native_sf0_lh0]
+  [refused] chunk int3(452, 41, 386) world x 5785.6..5798.4 y 524.8..537.6 z 4940.8..4953.6 | dist 79 m | dense 853 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (735, 320) [native_sf0_lh0]
+  [refused] chunk int3(448, 41, 386) world x 5734.4..5747.2 y 524.8..537.6 z 4940.8..4953.6 | dist 83 m | dense 1124 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1334, 320) [native_sf0_lh0]
+  [refused] chunk int3(453, 41, 386) world x 5798.4..5811.2 y 524.8..537.6 z 4940.8..4953.6 | dist 83 m | dense 837 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (586, 320) [native_sf0_lh0]
+  [refused] chunk int3(453, 42, 386) world x 5798.4..5811.2 y 537.6..550.4 z 4940.8..4953.6 | dist 83 m | dense 637 | below dense | shell 1 STORES it | top centre at px (549, 162) [native_sf0_lh0]
+  [refused] chunk int3(446, 42, 387) world x 5708.8..5721.6 y 537.6..550.4 z 4953.6..4966.4 | dist 86 m | dense 199 | below dense | shell 1 STORES it | top centre at px (1826, 204) [native_sf0_lh0]
+  [refused] chunk int3(446, 41, 387) world x 5708.8..5721.6 y 524.8..537.6 z 4953.6..4966.4 | dist 86 m | dense 949 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1737, 382) [native_sf0_lh0]
+  [refused] chunk int3(455, 41, 387) world x 5824.0..5836.8 y 524.8..537.6 z 4953.6..4966.4 | dist 86 m | dense 806 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (183, 382) [native_sf0_lh0]
+  [refused] chunk int3(447, 42, 386) world x 5721.6..5734.4 y 537.6..550.4 z 4940.8..4953.6 | dist 89 m | dense 306 | below dense | shell 1 STORES it | top centre at px (1535, 162) [native_sf0_lh0]
+  [refused] chunk int3(447, 41, 386) world x 5721.6..5734.4 y 524.8..537.6 z 4940.8..4953.6 | dist 89 m | dense 787 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1484, 320) [native_sf0_lh0]
+  [refused] chunk int3(454, 41, 386) world x 5811.2..5824.0 y 524.8..537.6 z 4940.8..4953.6 | dist 89 m | dense 800 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (436, 320) [native_sf0_lh0]
+  [refused] chunk int3(454, 42, 386) world x 5811.2..5824.0 y 537.6..550.4 z 4940.8..4953.6 | dist 89 m | dense 758 | below dense | shell 1 STORES it | top centre at px (385, 162) [native_sf0_lh0]
+  [refused] chunk int3(452, 41, 385) world x 5785.6..5798.4 y 524.8..537.6 z 4928.0..4940.8 | dist 92 m | dense 942 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (762, 272) [native_sf0_lh0]
+  [refused] of 97: on screen 34, in shell 1's hole 0, chunk below drawn solid by tier 0 55 [native_sf0_lh0]
+  [mirror] box int3(443, 34, 384)..int3(458, 49, 399) layers 39..45 | MISSING (resident, not air, slot not its own): refused 101, dirty 104, parked 0, LOST 0 | ABSENT over solid 0 (queued 0, loading 0) | dirty set 1,178, pending loads 156, in flight 39, refused now 101 | evicted total 32,380 (LRU valve 27,635) | hand-over columns 60 [native_sf0_lh0]
+  [mirror] chunk int3(448, 41, 387) dist 72 m px (1371, 458) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 8 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(453, 41, 387) dist 72 m px (549, 458) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 8 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(453, 42, 387) dist 72 m px (505, 297) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 8 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(446, 41, 388) dist 77 m px (1826, 550) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 8 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(450, 42, 386) dist 77 m px (1038, 244) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 6 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(450, 41, 386) dist 77 m px (1032, 389) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 5 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(451, 41, 386) dist 77 m px (888, 389) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 7 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(451, 42, 386) dist 77 m px (882, 244) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 5 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(447, 41, 387) dist 78 m px (1535, 458) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 8 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(449, 41, 386) dist 79 m px (1175, 389) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 4 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(449, 42, 386) dist 79 m px (1195, 244) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 7 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(452, 42, 386) dist 79 m px (725, 244) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 7 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(452, 41, 386) dist 79 m px (745, 389) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 4 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(453, 41, 386) dist 83 m px (602, 389) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 7 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(448, 41, 386) dist 83 m px (1318, 389) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 7 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(453, 42, 386) dist 83 m px (568, 244) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 4 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(446, 42, 387) dist 86 m px (1779, 297) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 8 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(446, 41, 387) dist 86 m px (1699, 458) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 8 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(455, 41, 387) dist 86 m px (221, 458) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 8 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(445, 40, 388) dist 87 m px (1910, 693) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 3 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(447, 42, 386) dist 89 m px (1508, 244) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 4 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(447, 41, 386) dist 89 m px (1462, 389) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 6 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(454, 41, 386) dist 89 m px (458, 389) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 4 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [mirror] chunk int3(454, 42, 386) dist 89 m px (412, 244) | MISSING refused | stage Resident | dense | inBox True owner self held False lastUpload 7 passes ago | column resident False hand-over True | shell 1 stores [native_sf0_lh0]
+  [gpu] band chunks whose GPU clipmap differs from the CPU mirror: 0 (GPU air over CPU solid: 0, of them CPU says held: 0) | air-mip words differing: 0 [native_sf0_lh0]
+  [gen] resident band chunks stored as uniform AIR: 643; of them the GENERATOR has solid voxels in 0 (sampled 1024 points each) [native_sf0_lh0]
+  [mirror +5s] of 24 listed: still missing/absent 18 | dirty set 1,292, refused now 0 | evicted total 32,689 (LRU valve 27,944) [native_sf0_lh0]
+  [mirror +5s] chunk int3(448, 41, 387) | held | stage Resident | dense | inBox True owner self held True lastUpload 5 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(453, 41, 387) | held | stage Resident | dense | inBox True owner self held True lastUpload 6 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(453, 42, 387) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 6 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(446, 41, 388) | held | stage Resident | dense | inBox True owner self held True lastUpload 5 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(450, 42, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 12 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(450, 41, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 12 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(451, 41, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 13 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(451, 42, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 11 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(447, 41, 387) | held | stage Resident | dense | inBox True owner self held True lastUpload 6 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(449, 41, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 3 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(449, 42, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 14 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(452, 42, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 3 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(452, 41, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 13 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(453, 41, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 4 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(448, 41, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 12 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(453, 42, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 3 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(446, 42, 387) | held | stage Resident | dense | inBox True owner self held True lastUpload 24 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(446, 41, 387) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 6 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(455, 41, 387) | held | stage Resident | dense | inBox True owner self held True lastUpload 5 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(445, 40, 388) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 12 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(447, 42, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 5 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(447, 41, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 5 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(454, 41, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 12 passes ago [native_sf0_lh0]
+  [mirror +5s] chunk int3(454, 42, 386) | MISSING dirty (upload queued) | stage Resident | dense | inBox True owner self held False lastUpload 12 passes ago [native_sf0_lh0]
+  [frame] fixed_jungle_high native_sf0: settle frames mean 223.0 ms, p50 225.3 ms, max 262.9 ms (skyfill 0)
+  [refused] now 0, total 16,022, in use 241,408 of 254,400 | box chunks int3(443, 34, 384)..int3(458, 49, 399) | shell 1 cam chunk int3(225, 22, 196) hole +-1 (25.6 m chunks: tier-0 x/z 448..453 / 390..395) [native_sf0]
+  [mirror] box int3(443, 34, 384)..int3(458, 49, 399) layers 39..45 | MISSING (resident, not air, slot not its own): refused 0, dirty 2, parked 0, LOST 0 | ABSENT over solid 6 (queued 0, loading 0) | dirty set 415, pending loads 168, in flight 62, refused now 0 | evicted total 33,310 (LRU valve 28,565) | hand-over columns 2 [native_sf0]
+  [mirror] chunk int3(447, 40, 388) dist 68 m px (1564, 693) | ABSENT stage Unloaded | column resident False hand-over False | shell 1 stores [native_sf0]
+  [mirror] chunk int3(453, 40, 387) dist 72 m px (586, 590) | ABSENT stage Unloaded | column resident False hand-over False | shell 1 stores [native_sf0]
+  [mirror] chunk int3(455, 40, 388) dist 77 m px (183, 693) | ABSENT stage Unloaded | column resident False hand-over False | shell 1 stores [native_sf0]
+  [gpu] band chunks whose GPU clipmap differs from the CPU mirror: 0 (GPU air over CPU solid: 0, of them CPU says held: 0) | air-mip words differing: 0 [native_sf0]
+  [gen] resident band chunks stored as uniform AIR: 456; of them the GENERATOR has solid voxels in 0 (sampled 1024 points each) [native_sf0]
+  [mirror +5s] of 3 listed: still missing/absent 3 | dirty set 103, refused now 0 | evicted total 33,611 (LRU valve 28,866) [native_sf0]
+  [mirror +5s] chunk int3(447, 40, 388) | ABSENT stage queued [native_sf0]
+  [mirror +5s] chunk int3(453, 40, 387) | ABSENT stage queued [native_sf0]
+  [mirror +5s] chunk int3(455, 40, 388) | ABSENT stage queued [native_sf0]
+WSPOSE fixed_jungle_high|5772.8,566.3,5024.2|5772.8,536.3,4979.2|fixed pose jungle_high (-wsfixed)
+  fixed_jungle_high: yaw 180 pitch -34 deg, distance 54 m, 311 s
+LOOK REVIEW done: /Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/LookReview/2026-11-14_000231_high

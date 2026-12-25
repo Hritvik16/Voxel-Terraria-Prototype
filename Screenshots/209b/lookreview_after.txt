@@ -1,0 +1,185 @@
+UPSCALER CLIPS -- 2026-11-15_115538
+device Apple M1  screen 1920x1080  RELEASE  preset Quality  temporal shadows ON
+captured frame 1920x1080 (Screen 1920x1080, FullScreenWindow)
+bootstrapper transform: 0 children, camera is child: False
+
+LOOK REVIEW (task 114): preset high, sizing rows 720, render rows 720 (UpscalerSelect clamps 540-720), camera vFOV 60.0 deg, noon 12.00 h (sun elevation 78 deg), shell wait cap 35 s
+  shell 0: voxel 0.1 m,      0-    69 m; voxel px at 720 rows inner inf -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 1: voxel 0.2 m,     69-   138 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 2: voxel 0.4 m,    138-   275 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 3: voxel 0.8 m,    275-   550 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 4: voxel 1.6 m,    550-  1100 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 5: voxel 3.2 m,   1100-  2200 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 6: voxel 6.4 m,   2200-  4400 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 7: voxel 12.8 m,   4400-  6600 m; voxel px at 720 rows inner 2.00 -> outer 1.33 (at 1080 output: outer 2.00)
+
+WORLD SURVEY (task 173): seed 42, map v4, 1024^2 record cells of 8 m, sea 512.0 m; noon 12.00 h, sun elevation 78 deg, heading away from the sun (0.00, -1.00); arms native; shell wait cap 35 s; start (4015.6, 860.2, 3999.6)
+map v4 Height FNV 32D19FFC21BE14D0  cell(613,259) 1068.80900
+  biome x landform pairs on land (289061 cells = 18.5 km^2):
+    forest    x river plains         20941 cells   7.2 %  -> shot
+    snow      x river plains         17819 cells   6.2 %  -> shot
+    desert    x canyonlands          16703 cells   5.8 %  -> shot
+    snow      x breaks               15847 cells   5.5 %  -> shot
+    savanna   x wetland basin        15844 cells   5.5 %  -> shot
+    snow      x volcanic             15650 cells   5.4 %  -> shot
+    snow      x rolling highlands    13821 cells   4.8 %  -> shot
+    desert    x alpine range         12666 cells   4.4 %  -> shot
+    forest    x breaks               12260 cells   4.2 %  -> shot
+    snow      x high plateau         11713 cells   4.1 %  -> shot
+    desert    x wetland basin        10666 cells   3.7 %  -> shot
+    desert    x breaks               10099 cells   3.5 %  -> shot
+    forest    x alpine range          9269 cells   3.2 %  -> shot
+    jungle    x dune sea              8604 cells   3.0 %  -> shot
+    jungle    x river plains          8245 cells   2.9 %  -> shot
+    desert    x river plains          8072 cells   2.8 %  -> shot
+    savanna   x alpine range          7993 cells   2.8 %  -> shot
+    desert    x high plateau          7480 cells   2.6 %  -> shot
+    badlands  x high plateau          6906 cells   2.4 %
+    badlands  x rolling highlands     6308 cells   2.2 %
+    forest    x dune sea              5714 cells   2.0 %
+    snow      x dune sea              5082 cells   1.8 %
+    forest    x volcanic              4741 cells   1.6 %
+    badlands  x canyonlands           4532 cells   1.6 %
+    forest    x wetland basin         3929 cells   1.4 %
+    badlands  x river plains          3714 cells   1.3 %
+    forest    x rolling highlands     3483 cells   1.2 %
+    savanna   x breaks                3412 cells   1.2 %
+    jungle    x rolling highlands     2974 cells   1.0 %
+    savanna   x canyonlands           2424 cells   0.8 %
+    forest    x high plateau          2348 cells   0.8 %
+    snow      x alpine range          2116 cells   0.7 %
+    savanna   x volcanic              1999 cells   0.7 %
+    desert    x rolling highlands     1373 cells   0.5 %
+    badlands  x alpine range          1207 cells   0.4 %
+    badlands  x breaks                1074 cells   0.4 %
+    savanna   x rolling highlands      523 cells   0.2 %
+    badlands  x volcanic               461 cells   0.2 %
+    savanna   x river plains           406 cells   0.1 %
+    jungle    x alpine range           366 cells   0.1 %
+    forest    x canyonlands            143 cells   0.0 %
+    jungle    x volcanic                76 cells   0.0 %
+    snow      x wetland basin           31 cells   0.0 %
+    savanna   x high plateau            27 cells   0.0 %
+  coast: 1713 sun-lit coastal cells (step 2)
+  45 poses; map worldsurvey_map.png (1024 px, +x right, +z UP; a pixel = one 8 m cell)
+  [shells] waited 35 s (cap 35 s): stored/missing/in flight:  s1 2170/0/0  s2 1472/695/3  s3 20/1976/5  s4 0/987/0  s5 0/480/0  s6 0/182/0  s7 0/16/0   total stored 3662, missing 4336, pending 0; requested 4312, generated 4304 (56 ms each on a worker), dropped stale 12, over-budget frames 0 (of 1096)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 39392/39392/150016 167/167/1540 r0  s2 29651/29651/119296 107/107/1392 r0  s3 804/804/102400 3/3/320 r0  s4 0/0/102400 0/0/320 r0  s5 0/0/102400 0/0/320 r0  s6 0/0/71680 0/0/224 r0  s7 0/0/17280 0/0/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 430,693 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 138,374 refused 0 (124.2 MB), in use 138,374, sealed 115,649 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2365.1 MB, peak 2477.6 MB of the 3,000 MB cap
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_oil_shore native: settle frames mean 122.6 ms, p50 122.9 ms, max 129.7 ms (skyfill 0)
+  [refused] now 0, total 0, in use 138,374 of 254,400 | box chunks int3(215, 42, 259)..int3(230, 57, 274) | shell 1 cam chunk int3(111, 25, 133) hole +-1 (25.6 m chunks: tier-0 x/z 220..225 / 264..269) [native]
+  [kernel] fixed_oil_shore native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_oil_shore|2858.4,641.9,3428.7|2851.0,632.9,3412.1|fixed pose oil_shore (-wsfixed)
+  fixed_oil_shore: yaw 204 pitch -26 deg, distance 20 m, 90 s
+  [shells] waited 35 s (cap 35 s): stored/missing/in flight:  s1 2170/0/0  s2 2170/0/0  s3 1123/870/8  s4 0/987/0  s5 0/441/0  s6 0/162/0  s7 0/16/0   total stored 5463, missing 2476, pending 0; requested 9901, generated 9893 (92 ms each on a worker), dropped stale 20, over-budget frames 1 (of 2806)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 75388/75388/150016 282/282/1540 r0  s2 75101/75101/119296 215/215/1392 r0  s3 38629/38629/102400 126/126/320 r0  s4 0/0/102400 0/0/320 r0  s5 0/0/102400 0/0/320 r0  s6 0/0/71680 0/0/224 r0  s7 0/0/17280 0/0/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 492,453 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 723 (124.2 MB), in use 254,398, sealed 84,181 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2388.9 MB, peak 2477.6 MB of the 3,000 MB cap
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_water_shore native: settle frames mean 149.0 ms, p50 149.6 ms, max 164.1 ms (skyfill 0)
+  [refused] now 90, total 758, in use 254,400 of 254,400 | box chunks int3(250, 33, 161)..int3(265, 48, 176) | shell 1 cam chunk int3(129, 20, 84) hole +-1 (25.6 m chunks: tier-0 x/z 256..261 / 166..171) [native]
+  [refused] chunk int3(251, 40, 173) world x 3212.8..3225.6 y 512.0..524.8 z 2214.4..2227.2 | dist 102 m | dense 1025 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (158, 172) [native]
+  [refused] chunk int3(251, 40, 174) world x 3212.8..3225.6 y 512.0..524.8 z 2227.2..2240.0 | dist 110 m | dense 474 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (300, 153) [native]
+  [refused] chunk int3(253, 39, 176) world x 3238.4..3251.2 y 499.2..512.0 z 2252.8..2265.6 | dist 113 m | dense 339 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (711, 256) [native]
+  [refused] chunk int3(250, 40, 173) world x 3200.0..3212.8 y 512.0..524.8 z 2214.4..2227.2 | dist 113 m | dense 913 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (45, 166) [native]
+  [refused] chunk int3(250, 39, 174) world x 3200.0..3212.8 y 499.2..512.0 z 2227.2..2240.0 | dist 120 m | dense 310 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (245, 284) [native]
+  [refused] chunk int3(250, 40, 174) world x 3200.0..3212.8 y 512.0..524.8 z 2227.2..2240.0 | dist 120 m | dense 689 | below dense | shell 1 STORES it | top centre at px (195, 148) [native]
+  [refused] chunk int3(250, 40, 175) world x 3200.0..3212.8 y 512.0..524.8 z 2240.0..2252.8 | dist 128 m | dense 237 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (313, 135) [native]
+  [refused] of 90: on screen 7, in shell 1's hole 0, chunk below drawn solid by tier 0 44 [native]
+  [kernel] fixed_water_shore native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_water_shore|3303.9,535.3,2163.4|3298.5,525.1,2181.0|fixed pose water_shore (-wsfixed)
+  fixed_water_shore: yaw 343 pitch -29 deg, distance 21 m, 235 s
+  [shells] waited 35 s (cap 35 s): stored/missing/in flight:  s1 2170/0/0  s2 2170/0/0  s3 2001/0/0  s4 959/25/3  s5 213/224/4  s6 11/150/1  s7 0/16/0   total stored 7524, missing 415, pending 0; requested 12302, generated 12294 (130 ms each on a worker), dropped stale 20, over-budget frames 1 (of 5202)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 76737/76737/150016 280/282/1540 r0  s2 75101/75101/119296 215/215/1392 r0  s3 66571/66571/102400 227/227/320 r0  s4 55944/55944/102400 203/203/320 r0  s5 24182/24182/102400 83/83/320 r0  s6 1798/1798/71680 9/9/224 r0  s7 0/0/17280 0/0/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 492,453 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 1,859 (124.2 MB), in use 254,314, sealed 78,546 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2403.8 MB, peak 2477.6 MB of the 3,000 MB cap
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_water_middle native: settle frames mean 97.1 ms, p50 97.1 ms, max 107.1 ms (skyfill 0)
+  [refused] now 91, total 1,899, in use 254,332 of 254,400 | box chunks int3(250, 33, 163)..int3(265, 48, 178) | shell 1 cam chunk int3(129, 21, 85) hole +-1 (25.6 m chunks: tier-0 x/z 256..261 / 168..173) [native]
+  [refused] chunk int3(257, 41, 177) world x 3289.6..3302.4 y 524.8..537.6 z 2265.6..2278.4 | dist 79 m | dense 640 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1360, 130) [native]
+  [refused] chunk int3(252, 41, 173) world x 3225.6..3238.4 y 524.8..537.6 z 2214.4..2227.2 | dist 81 m | dense 1331 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (105, 139) [native]
+  [refused] chunk int3(255, 41, 177) world x 3264.0..3276.8 y 524.8..537.6 z 2265.6..2278.4 | dist 87 m | dense 900 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1041, 123) [native]
+  [refused] chunk int3(252, 41, 175) world x 3225.6..3238.4 y 524.8..537.6 z 2240.0..2252.8 | dist 93 m | dense 1289 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (483, 124) [native]
+  [refused] chunk int3(254, 41, 177) world x 3251.2..3264.0 y 524.8..537.6 z 2265.6..2278.4 | dist 93 m | dense 872 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (914, 120) [native]
+  [refused] chunk int3(251, 40, 173) world x 3212.8..3225.6 y 512.0..524.8 z 2214.4..2227.2 | dist 93 m | dense 1025 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (98, 323) [native]
+  [refused] chunk int3(251, 41, 173) world x 3212.8..3225.6 y 524.8..537.6 z 2214.4..2227.2 | dist 93 m | dense 495 | below dense | shell 1 STORES it | top centre at px (21, 133) [native]
+  [refused] chunk int3(256, 39, 178) world x 3276.8..3289.6 y 499.2..512.0 z 2278.4..2291.2 | dist 94 m | dense 207 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1202, 399) [native]
+  [refused] chunk int3(251, 41, 174) world x 3212.8..3225.6 y 524.8..537.6 z 2227.2..2240.0 | dist 98 m | dense 780 | below dense | shell 1 STORES it | top centre at px (232, 126) [native]
+  [refused] chunk int3(251, 40, 174) world x 3212.8..3225.6 y 512.0..524.8 z 2227.2..2240.0 | dist 98 m | dense 474 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (284, 293) [native]
+  [refused] chunk int3(252, 41, 176) world x 3225.6..3238.4 y 524.8..537.6 z 2252.8..2265.6 | dist 101 m | dense 1033 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (608, 119) [native]
+  [refused] chunk int3(253, 41, 177) world x 3238.4..3251.2 y 524.8..537.6 z 2265.6..2278.4 | dist 101 m | dense 869 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (804, 118) [native]
+  [refused] chunk int3(251, 41, 175) world x 3212.8..3225.6 y 524.8..537.6 z 2240.0..2252.8 | dist 104 m | dense 1143 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (393, 121) [native]
+  [refused] chunk int3(250, 40, 173) world x 3200.0..3212.8 y 512.0..524.8 z 2214.4..2227.2 | dist 106 m | dense 913 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (28, 304) [native]
+  [refused] chunk int3(252, 41, 177) world x 3225.6..3238.4 y 524.8..537.6 z 2265.6..2278.4 | dist 109 m | dense 895 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (707, 115) [native]
+  [refused] chunk int3(250, 41, 174) world x 3200.0..3212.8 y 524.8..537.6 z 2227.2..2240.0 | dist 110 m | dense 354 | below dense | shell 1 STORES it | top centre at px (156, 123) [native]
+  [refused] chunk int3(250, 40, 174) world x 3200.0..3212.8 y 512.0..524.8 z 2227.2..2240.0 | dist 110 m | dense 689 | below dense | shell 1 STORES it | top centre at px (210, 278) [native]
+  [refused] chunk int3(250, 39, 174) world x 3200.0..3212.8 y 499.2..512.0 z 2227.2..2240.0 | dist 110 m | dense 310 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (256, 414) [native]
+  [refused] chunk int3(251, 41, 176) world x 3212.8..3225.6 y 524.8..537.6 z 2252.8..2265.6 | dist 111 m | dense 1070 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (519, 117) [native]
+  [refused] chunk int3(250, 41, 175) world x 3200.0..3212.8 y 524.8..537.6 z 2240.0..2252.8 | dist 115 m | dense 1338 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (314, 119) [native]
+  [refused] chunk int3(251, 41, 177) world x 3212.8..3225.6 y 524.8..537.6 z 2265.6..2278.4 | dist 119 m | dense 886 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (621, 114) [native]
+  [refused] chunk int3(252, 41, 178) world x 3225.6..3238.4 y 524.8..537.6 z 2278.4..2291.2 | dist 119 m | dense 942 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (788, 112) [native]
+  [refused] chunk int3(250, 41, 176) world x 3200.0..3212.8 y 524.8..537.6 z 2252.8..2265.6 | dist 121 m | dense 1227 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (441, 115) [native]
+  [refused] chunk int3(251, 41, 178) world x 3212.8..3225.6 y 524.8..537.6 z 2278.4..2291.2 | dist 127 m | dense 888 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (705, 111) [native]
+  [refused] of 91: on screen 26, in shell 1's hole 0, chunk below drawn solid by tier 0 53 [native]
+  [kernel] fixed_water_middle native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_water_middle|3308.8,540.7,2194.1|3299.4,531.7,2209.9|fixed pose water_middle (-wsfixed)
+  fixed_water_middle: yaw 329 pitch -26 deg, distance 20 m, 230 s
+  [shells] waited 35 s (cap 35 s): stored/missing/in flight:  s1 2170/0/0  s2 2150/18/2  s3 781/1214/6  s4 36/951/0  s5 111/369/0  s6 12/170/0  s7 0/16/0   total stored 5260, missing 2738, pending 0; requested 17462, generated 17454 (130 ms each on a worker), dropped stale 24, over-budget frames 1 (of 6713)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 54139/76737/150016 238/282/1540 r0  s2 55394/75101/119296 227/227/1392 r0  s3 22016/66571/102400 86/227/320 r0  s4 1875/56675/102400 8/205/320 r0  s5 11615/26505/102400 47/90/320 r0  s6 2056/2462/71680 8/11/224 r0  s7 0/0/17280 0/0/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 492,453 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 1,899 (124.2 MB), in use 166,603, sealed 118,914 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2379.5 MB, peak 2477.6 MB of the 3,000 MB cap
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_acid_shore native: settle frames mean 170.3 ms, p50 170.3 ms, max 184.8 ms (skyfill 0)
+  [refused] now 0, total 1,899, in use 166,603 of 254,400 | box chunks int3(415, 33, 334)..int3(430, 48, 349) | shell 1 cam chunk int3(211, 21, 171) hole +-1 (25.6 m chunks: tier-0 x/z 420..425 / 340..345) [native]
+  [kernel] fixed_acid_shore native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_acid_shore|5425.7,561.0,4383.4|5443.4,551.5,4378.3|fixed pose acid_shore (-wsfixed)
+  fixed_acid_shore: yaw 106 pitch -27 deg, distance 21 m, 239 s
+  [shells] waited 35 s (cap 35 s): stored/missing/in flight:  s1 2170/0/0  s2 2170/0/0  s3 2001/0/0  s4 833/147/7  s5 174/305/1  s6 12/170/0  s7 0/16/0   total stored 7360, missing 638, pending 0; requested 20696, generated 20688 (143 ms each on a worker), dropped stale 24, over-budget frames 1 (of 8256)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 54878/76737/150016 239/282/1540 r0  s2 56993/75101/119296 238/238/1392 r0  s3 63128/66571/102400 228/228/320 r0  s4 50495/56675/102400 182/205/320 r0  s5 19314/26505/102400 68/90/320 r0  s6 2056/2462/71680 8/11/224 r0  s7 0/0/17280 0/0/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 492,453 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 1,899 (124.2 MB), in use 181,009, sealed 122,642 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2374.6 MB, peak 2477.6 MB of the 3,000 MB cap
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_lava_shore native: settle frames mean 153.4 ms, p50 153.5 ms, max 163.6 ms (skyfill 0)
+  [refused] now 0, total 1,899, in use 181,009 of 254,400 | box chunks int3(409, 33, 330)..int3(424, 48, 345) | shell 1 cam chunk int3(208, 21, 169) hole +-1 (25.6 m chunks: tier-0 x/z 414..419 / 336..341) [native]
+  [kernel] fixed_lava_shore native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_lava_shore|5343.6,562.0,4335.0|5347.4,553.0,4317.1|fixed pose lava_shore (-wsfixed)
+  fixed_lava_shore: yaw 168 pitch -26 deg, distance 20 m, 238 s
+  [shells] waited 0 s (cap 35 s): stored/missing/in flight:  s1 2170/0/0  s2 2170/0/0  s3 2001/0/0  s4 987/0/0  s5 480/0/0  s6 182/0/0  s7 16/0/0   total stored 8006, missing 0, pending 0; requested 22244, generated 22244 (148 ms each on a worker), dropped stale 26, over-budget frames 1 (of 9516)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 55192/76737/150016 245/282/1540 r0  s2 56873/75101/119296 235/238/1392 r0  s3 62535/66571/102400 229/229/320 r0  s4 58287/58287/102400 214/214/320 r0  s5 51980/51980/102400 170/170/320 r0  s6 26605/26605/71680 94/94/224 r0  s7 2230/2230/17280 16/16/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 492,453 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 1,899 (124.2 MB), in use 181,027, sealed 118,143 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2380.1 MB, peak 2477.6 MB of the 3,000 MB cap
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_lava_middle native: settle frames mean 153.0 ms, p50 153.0 ms, max 167.1 ms (skyfill 0)
+  [refused] now 0, total 1,899, in use 181,027 of 254,400 | box chunks int3(407, 35, 333)..int3(422, 50, 348) | shell 1 cam chunk int3(207, 21, 170) hole +-1 (25.6 m chunks: tier-0 x/z 412..417 / 338..343) [native]
+  [kernel] fixed_lava_middle native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_lava_middle|5317.4,554.7,4375.5|5331.9,545.7,4364.2|fixed pose lava_middle (-wsfixed)
+  fixed_lava_middle: yaw 128 pitch -26 deg, distance 20 m, 203 s
+  [shells] waited 35 s (cap 35 s): stored/missing/in flight:  s1 2170/0/0  s2 2170/0/0  s3 1754/240/7  s4 518/468/1  s5 312/129/0  s6 152/10/0  s7 13/3/0   total stored 7089, missing 850, pending 0; requested 28042, generated 28034 (135 ms each on a worker), dropped stale 26, over-budget frames 6 (of 10571)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 72805/76737/150016 290/290/1540 r0  s2 73047/75101/119296 243/243/1392 r0  s3 64486/66571/102400 208/229/320 r0  s4 30388/58287/102400 96/214/320 r0  s5 32880/51980/102400 114/170/320 r0  s6 22558/26605/71680 79/94/224 r0  s7 1965/2230/17280 13/16/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 494,244 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 2,304 (124.2 MB), in use 254,367, sealed 54,692 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2385.8 MB, peak 2477.6 MB of the 3,000 MB cap
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_honey_shore native: settle frames mean 246.6 ms, p50 246.5 ms, max 261.6 ms (skyfill 0)
+  [refused] now 139, total 2,315, in use 254,384 of 254,400 | box chunks int3(452, 33, 405)..int3(467, 48, 420) | shell 1 cam chunk int3(230, 20, 206) hole +-1 (25.6 m chunks: tier-0 x/z 458..463 / 410..415) [native]
+  [refused] chunk int3(467, 40, 419) world x 5977.6..5990.4 y 512.0..524.8 z 5363.2..5376.0 | dist 119 m | dense 983 | below uniform 188 (tier 0 draws it) | shell 1 STORES it | top centre at px (895, 172) [native]
+  [refused] chunk int3(467, 41, 419) world x 5977.6..5990.4 y 524.8..537.6 z 5363.2..5376.0 | dist 119 m | dense 996 | below dense | shell 1 STORES it | top centre at px (892, 49) [native]
+  [refused] chunk int3(467, 41, 420) world x 5977.6..5990.4 y 524.8..537.6 z 5376.0..5388.8 | dist 128 m | dense 641 | below dense | shell 1 STORES it | top centre at px (813, 52) [native]
+  [refused] chunk int3(467, 40, 420) world x 5977.6..5990.4 y 512.0..524.8 z 5376.0..5388.8 | dist 128 m | dense 979 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (821, 166) [native]
+  [refused] of 139: on screen 4, in shell 1's hole 0, chunk below drawn solid by tier 0 54 [native]
+  [kernel] fixed_honey_shore native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_honey_shore|5897.0,534.4,5289.1|5911.4,525.3,5300.8|fixed pose honey_shore (-wsfixed)
+  fixed_honey_shore: yaw 51 pitch -26 deg, distance 21 m, 247 s
+  [shells] waited 35 s (cap 35 s): stored/missing/in flight:  s1 2170/0/0  s2 2170/0/0  s3 1004/989/8  s4 360/627/0  s5 258/222/0  s6 144/38/0  s7 10/6/0   total stored 6116, missing 1882, pending 0; requested 33674, generated 33666 (133 ms each on a worker), dropped stale 34, over-budget frames 6 (of 12085)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 53141/76737/150016 339/339/1540 r0  s2 54131/75101/119296 244/244/1392 r0  s3 30141/70367/102400 99/229/320 r0  s4 19576/58287/102400 65/214/320 r0  s5 27714/51980/102400 96/170/320 r0  s6 21216/26605/71680 74/94/224 r0  s7 1216/2230/17280 10/16/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 494,244 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 2,316 (124.2 MB), in use 195,979, sealed 84,291 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2384.4 MB, peak 2477.6 MB of the 3,000 MB cap
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_sludge_shore native: settle frames mean 174.6 ms, p50 174.3 ms, max 195.4 ms (skyfill 0)
+  [refused] now 0, total 2,316, in use 195,979 of 254,400 | box chunks int3(348, 33, 399)..int3(363, 48, 414) | shell 1 cam chunk int3(178, 21, 203) hole +-1 (25.6 m chunks: tier-0 x/z 354..359 / 404..409) [native]
+  [kernel] fixed_sludge_shore native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_sludge_shore|4566.5,549.4,5212.4|4579.5,540.4,5199.5|fixed pose sludge_shore (-wsfixed)
+  fixed_sludge_shore: yaw 135 pitch -26 deg, distance 20 m, 239 s
+  [shells] waited 35 s (cap 35 s): stored/missing/in flight:  s1 2170/0/0  s2 2170/0/0  s3 1317/684/0  s4 122/857/8  s5 87/354/0  s6 108/54/0  s7 6/10/0   total stored 5980, missing 1959, pending 0; requested 39610, generated 39602 (125 ms each on a worker), dropped stale 42, over-budget frames 8 (of 13189)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 80064/80064/150016 311/339/1540 r0  s2 75101/75101/119296 215/244/1392 r0  s3 44036/70367/102400 146/229/320 r0  s4 6997/58287/102400 22/214/320 r0  s5 9169/51980/102400 39/170/320 r0  s6 15916/26605/71680 55/94/224 r0  s7 530/2230/17280 6/16/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 494,244 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 2,316 (124.2 MB), in use 238,216, sealed 61,784 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2387.4 MB, peak 2477.6 MB of the 3,000 MB cap
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_aerial_water native: settle frames mean 261.6 ms, p50 263.3 ms, max 280.8 ms (skyfill 0)
+  [refused] now 0, total 2,316, in use 238,216 of 254,400 | box chunks int3(249, 36, 162)..int3(264, 51, 177) | shell 1 cam chunk int3(128, 23, 85) hole +-1 (25.6 m chunks: tier-0 x/z 254..259 / 168..173) [native]
+  [kernel] fixed_aerial_water native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_aerial_water|3299.4,601.7,2184.8|3299.4,531.7,2209.9|fixed pose aerial_water (-wsfixed)
+  fixed_aerial_water: yaw 0 pitch -70 deg, distance 74 m, 250 s
+[kernels] heartbeat reads 0; verified none; FAILED none; unchecked CSMainFarShadeLean,CSShellPrepassLean
+LOOK REVIEW done: /Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/LookReview/2026-11-15_115538_high

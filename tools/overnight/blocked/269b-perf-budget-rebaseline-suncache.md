@@ -1,5 +1,5 @@
 # 269b-perf-budget-rebaseline-suncache
-Model: opus
+Model: sonnet
 Requires: 269-suncache-default-on
 Approval: OWNER 2026-11-26, Q-264 (a) includes "then a budget --rebaseline run, because every sun / sky-fill number moves".
 NEEDS AN IDLE MAC (released by `release-when-idle.sh ... 45`). Performance task.

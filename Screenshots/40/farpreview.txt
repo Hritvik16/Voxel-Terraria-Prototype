@@ -1,0 +1,9 @@
+SIZECLASS 2 WORLD (-world tg2: voxel band streamed in Y + the far band) -- 2026-11-19_155549
+seed 42: world 8 km, sea at Y 5120, peak site float2(39000f, 37000f), max top 10993 (engine voxels), ring initial fill 7792 ms
+map v4 Height FNV 32D19FFC21BE14D0  cell(613,259) 1068.80900
+volcano_from_2km, caldera_above: this world drew no volcano (map v4 feature pool) -- skipped
+cliff feet found: 3  (band placement: terrain-aware)
+POSES (-poses): 1 kept of 1 named: ledge_view
+ledge_view               golden  eye (4791.55, 601.20, 3467.82)  95.95 ms (diagnostic)  MIRROR lost 0 lag 0 stale 0  outOfBox 0 (resident now 0, recentre-dirtied 0)  band 46+-3  resident 3087  deficit 0  dense 263890  lruEvictions 0
+ledge_view                 noon  eye (4791.55, 601.20, 3467.82)  86.15 ms (diagnostic)  band 46+-3  resident 3087  deficit 0  dense 263890  lruEvictions 0
+ring upkeep: 4 strips, 3 refills, 33.3 MB uploaded

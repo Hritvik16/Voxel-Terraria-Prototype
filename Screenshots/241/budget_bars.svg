@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="1300" viewBox="0 0 1300 1300" font-family="Helvetica,Arial,sans-serif">
+<rect width="1300" height="1300" fill="#fcfcfb"/>
+<text x="20" y="30" font-size="19" fill="#0b0b0b" font-weight="bold">Worst poses today: where the frame goes (p50 ms, M1 Air, 432 rows, FSR 3)</text>
+<text x="20" y="52" font-size="13" fill="#52514e">Task 235 budget check, Logs/budget/2026-11-17_235256/check.txt. Arms do not add exactly; rest = FULL - sun - sky fill - flood.</text>
+<line x1="210.0" y1="80" x2="210.0" y2="358" stroke="#e4e3df" stroke-width="1"/>
+<text x="210.0" y="374" font-size="12" fill="#52514e" text-anchor="middle">0</text>
+<line x1="341.25" y1="80" x2="341.25" y2="358" stroke="#e4e3df" stroke-width="1"/>
+<text x="341.25" y="374" font-size="12" fill="#52514e" text-anchor="middle">20</text>
+<line x1="472.5" y1="80" x2="472.5" y2="358" stroke="#e4e3df" stroke-width="1"/>
+<text x="472.5" y="374" font-size="12" fill="#52514e" text-anchor="middle">40</text>
+<line x1="603.75" y1="80" x2="603.75" y2="358" stroke="#e4e3df" stroke-width="1"/>
+<text x="603.75" y="374" font-size="12" fill="#52514e" text-anchor="middle">60</text>
+<line x1="735.0" y1="80" x2="735.0" y2="358" stroke="#e4e3df" stroke-width="1"/>
+<text x="735.0" y="374" font-size="12" fill="#52514e" text-anchor="middle">80</text>
+<line x1="866.25" y1="80" x2="866.25" y2="358" stroke="#e4e3df" stroke-width="1"/>
+<text x="866.25" y="374" font-size="12" fill="#52514e" text-anchor="middle">100</text>
+<line x1="997.5" y1="80" x2="997.5" y2="358" stroke="#e4e3df" stroke-width="1"/>
+<text x="997.5" y="374" font-size="12" fill="#52514e" text-anchor="middle">120</text>
+<line x1="1128.75" y1="80" x2="1128.75" y2="358" stroke="#e4e3df" stroke-width="1"/>
+<text x="1128.75" y="374" font-size="12" fill="#52514e" text-anchor="middle">140</text>
+<line x1="1260.0" y1="80" x2="1260.0" y2="358" stroke="#e4e3df" stroke-width="1"/>
+<text x="1260.0" y="374" font-size="12" fill="#52514e" text-anchor="middle">160</text>
+<text x="200" y="118.0" font-size="14" fill="#0b0b0b" text-anchor="end">forest_eye, sun 16 deg</text>
+<rect x="210.0" y="90" width="357.0" height="46" fill="#eb6834"><title>sun shadows: 54.7 ms</title></rect>
+<text x="388.5" y="118.0" font-size="13" fill="#ffffff" text-anchor="middle">54.7</text>
+<rect x="569.0" y="90" width="165.3" height="46" fill="#2a78d6"><title>sky fill: 25.5 ms</title></rect>
+<text x="651.6" y="118.0" font-size="13" fill="#ffffff" text-anchor="middle">25.5</text>
+<rect x="736.3" y="90" width="360.2" height="46" fill="#8a8984"><title>rest (march, shading, shells, far, CPU, FSR 3): 55.2 ms</title></rect>
+<text x="916.4" y="118.0" font-size="13" fill="#ffffff" text-anchor="middle">55.2</text>
+<text x="1106.6" y="118.0" font-size="14" fill="#0b0b0b" font-weight="bold">135.4 ms</text>
+<text x="200" y="190.0" font-size="14" fill="#0b0b0b" text-anchor="end">jungle_eye, noon</text>
+<rect x="210.0" y="162" width="99.7" height="46" fill="#eb6834"><title>sun shadows: 15.5 ms</title></rect>
+<text x="259.9" y="190.0" font-size="13" fill="#ffffff" text-anchor="middle">15.5</text>
+<rect x="311.7" y="162" width="360.9" height="46" fill="#8a8984"><title>rest (march, shading, shells, far, CPU, FSR 3): 55.3 ms</title></rect>
+<text x="492.2" y="190.0" font-size="13" fill="#ffffff" text-anchor="middle">55.3</text>
+<text x="682.6" y="190.0" font-size="14" fill="#0b0b0b" font-weight="bold">70.0 ms</text>
+<text x="200" y="262.0" font-size="14" fill="#0b0b0b" text-anchor="end">torch_camp, night</text>
+<rect x="210.0" y="234" width="1.0" height="46" fill="#eb6834"><title>sun shadows: 0.4 ms</title></rect>
+<rect x="212.6" y="234" width="3.9" height="46" fill="#2a78d6"><title>sky fill: 0.9 ms</title></rect>
+<rect x="218.5" y="234" width="53.1" height="46" fill="#eda100"><title>torch flood: 8.4 ms</title></rect>
+<text x="245.1" y="262.0" font-size="13" fill="#0b0b0b" text-anchor="middle">8.4</text>
+<rect x="273.7" y="234" width="280.2" height="46" fill="#8a8984"><title>rest (march, shading, shells, far, CPU, FSR 3): 43.0 ms</title></rect>
+<text x="413.8" y="262.0" font-size="13" fill="#ffffff" text-anchor="middle">43</text>
+<text x="563.8" y="262.0" font-size="14" fill="#0b0b0b" font-weight="bold">52.7 ms</text>
+<text x="200" y="334.0" font-size="14" fill="#0b0b0b" text-anchor="end">walk_near, sun 16 deg</text>
+<rect x="210.0" y="306" width="82.7" height="46" fill="#eb6834"><title>sun shadows: 12.9 ms</title></rect>
+<text x="251.3" y="334.0" font-size="13" fill="#ffffff" text-anchor="middle">12.9</text>
+<rect x="294.7" y="306" width="148.9" height="46" fill="#8a8984"><title>rest (march, shading, shells, far, CPU, FSR 3): 23.0 ms</title></rect>
+<text x="369.1" y="334.0" font-size="13" fill="#ffffff" text-anchor="middle">23</text>
+<text x="453.6" y="334.0" font-size="14" fill="#0b0b0b" font-weight="bold">35.4 ms</text>
+<line x1="428.53125" y1="76" x2="428.53125" y2="358" stroke="#0b0b0b" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="432.53125" y="74" font-size="12" fill="#0b0b0b">33.3 ms = 30 fps</text>
+<line x1="538.125" y1="76" x2="538.125" y2="358" stroke="#0b0b0b" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="542.125" y="74" font-size="12" fill="#0b0b0b">50 ms = 20 fps</text>
+<rect x="210" y="440" width="14" height="14" rx="3" fill="#eb6834"/>
+<text x="230" y="452" font-size="13" fill="#0b0b0b">sun shadows</text>
+<rect x="347" y="440" width="14" height="14" rx="3" fill="#2a78d6"/>
+<text x="367" y="452" font-size="13" fill="#0b0b0b">sky fill</text>
+<rect x="463" y="440" width="14" height="14" rx="3" fill="#eda100"/>
+<text x="483" y="452" font-size="13" fill="#0b0b0b">torch flood</text>
+<rect x="600" y="440" width="14" height="14" rx="3" fill="#8a8984"/>
+<text x="620" y="452" font-size="13" fill="#0b0b0b">rest (march, shading, shells, far, CPU, FSR 3)</text>
+</svg>
