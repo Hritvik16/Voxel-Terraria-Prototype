@@ -150,7 +150,9 @@ public unsafe class CrossingChunkTests
 
             // ---- the engine at the longest bridge and at a ford ----
             var stripped = (int[])plane.Clone();
-            stripped[Towns.HDR + Crossings.R_COUNT] = 0;
+            // task 276: switch the crossings off (their boxes hold nothing), keep the waymarks (and their tree clearance)
+            for (int k = 0, C0 = stripped[Towns.HDR + Crossings.R_CROSS]; k < Crossings.Count(stripped); k++)
+                if ((stripped[C0 + k * Crossings.CROSS_INTS + 7] >> 24) != Crossings.WAYMARK) stripped[C0 + k * Crossings.CROSS_INTS + 4] = 1 << 28;
             var picks = new List<Part>();
             var deck = parts.Where(p => p.kind == Crossings.PART_DECK).OrderByDescending(p => p.len).FirstOrDefault();
             if (deck.len > 0) picks.Add(deck);

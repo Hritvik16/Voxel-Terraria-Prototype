@@ -199,6 +199,8 @@ namespace TerrainGen
         public long RoadMs { get; private set; }
         /// Task 275: the river crossings planned on the road plane (stepping stones, plank bridges).
         public TerrainGen.Crossings.Stats CrossStats { get; private set; }
+        /// Task 276: the waymarks planned with the crossings.
+        public TerrainGen.Waymarks.Stats MarkStats { get; private set; }
 
         /// The road plane: the sites' buildings from RoadPlan's street layout (the same programs),
         /// then the road section (paths + streets + squares). `inp` must read the NATURAL ground.
@@ -222,12 +224,15 @@ namespace TerrainGen
         /// append them (TownPlane is re-pinned). AFTER the pocket plane (EnsurePocketPlane): ponds and
         /// their streams are water a path may cross. `spec`: the chunk source's spec (its pocket
         /// switch). Once; no-op without a road plane. Not thread-safe: call between Generate calls.
-        public void EnsureCrossings(in TerrainSpec spec)
+        /// Task 276: + the waymarks (cairns, signposts) in the same section; `crossings` / `waymarks`
+        /// false leave that part out (the `-crossings 0` / `-waymarks 0` arms).
+        public void EnsureCrossings(in TerrainSpec spec, bool crossings = true, bool waymarks = true)
         {
             if (_crossingsPlanned || RoadNet == null || TownPlane == null || !TerrainGen.Roads.Has(TownPlane)) return;
+            if (!crossings && !waymarks) return;
             if (_hTn.IsAllocated) _hTn.Free();
-            var plane = TerrainGen.Crossings.Build(in spec, View, TownPlane, RoadNet, out var cst);
-            CrossStats = cst;
+            var plane = TerrainGen.Crossings.Build(in spec, View, TownPlane, RoadNet, crossings, waymarks, out var cst, out var wst);
+            CrossStats = cst; MarkStats = wst;
             _crossingsPlanned = true;
             _hTn = GCHandle.Alloc(plane, GCHandleType.Pinned);
             TownPlane = plane;

@@ -79,6 +79,16 @@ namespace VoxelEngine.WorldGen
         /// -crossings 0 (task 275, a capture / cost arm): `-roads 1` without the river crossings (no
         /// crossing section: the plane is step 2's). Absent or 1 = on (they are part of -roads 1).
         /// Last match wins.
+        /// Task 276: `-waymarks 0` = roads without the waymarks (capture / cost arm only).
+        public static bool WaymarksArg()
+        {
+            string[] a = Environment.GetCommandLineArgs();
+            bool on = true;
+            for (int i = 0; i + 1 < a.Length; i++)
+                if (a[i] == "-waymarks" && int.TryParse(a[i + 1], out int p)) on = p != 0;
+            return on;
+        }
+
         public static bool CrossingsArg()
         {
             string[] a = Environment.GetCommandLineArgs();
@@ -101,7 +111,7 @@ namespace VoxelEngine.WorldGen
             {
                 if (!Spec.Towns) SetTowns(true);
                 Map.EnsureRoads();
-                if (CrossingsArg()) Map.EnsureCrossings(Spec);   // task 275 (the pocket plane is already built: ponds + streams count)
+                Map.EnsureCrossings(Spec, CrossingsArg(), WaymarksArg());   // task 275 / 276 (the pocket plane is already built: ponds + streams count)
                 if (_town.IsCreated) _town.Dispose();
                 _town = new NativeArray<int>(Map.TownPlane, Allocator.Persistent);
             }

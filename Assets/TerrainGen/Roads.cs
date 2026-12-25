@@ -62,7 +62,10 @@ namespace TerrainGen
         public const byte SEG_ROUTE = 0, SEG_SPUR = 1, SEG_STREET = 2, SEG_LANE = 3;
         public struct Seg { public float2 a, b; public byte kind; public int hw; }
         public const byte MARK_CAIRN = 0, MARK_SIGN = 1;
-        public struct Mark { public float2 p; public byte kind; public int site; }
+        /// A waymark spot. p: the prototype's spot (task 271's map renders); task 276: `at` is the
+        /// junction node / the entry it marks, `dirs` boards pointing along d0 (, d1): a turn-off
+        /// (site -2) points along the spur, an entry signpost into the settlement and out along its path.
+        public struct Mark { public float2 p; public byte kind; public int site; public float2 at, d0, d1; public int dirs; }
 
         public sealed class SiteLayout
         {
@@ -310,7 +313,11 @@ namespace TerrainGen
                 int v0 = g.adj[u].First(v => !g.dead[v]);
                 float2 dir = math.normalizesafe(g.pos[v0] - p);
                 bool turnoff = g.adj[u].Any(v => !g.dead[v] && g.owner[v] < 0) || g.owner[u] < 0;   // a spur branches off here
-                net.marks.Add(new Mark { p = p + new float2(dir.y, -dir.x) * 25f, kind = MARK_CAIRN, site = turnoff ? -2 : -1 });
+                // task 276: a turn-off's board points along the spur (the first live spur neighbour)
+                int vs = -1;
+                foreach (int v in g.adj[u]) if (!g.dead[v] && g.owner[v] < 0) { vs = v; break; }
+                float2 sd = vs >= 0 ? math.normalizesafe(g.pos[vs] - p) : dir;
+                net.marks.Add(new Mark { p = p + new float2(dir.y, -dir.x) * 25f, kind = MARK_CAIRN, site = turnoff ? -2 : -1, at = p, d0 = sd, dirs = turnoff ? 1 : 0 });
             }
             net.junctions = junc.Count;
             // 6. square, streets, buildings, signposts per site
@@ -484,7 +491,18 @@ namespace TerrainGen
             {
                 float2 outw = math.normalizesafe(e - c), inw = -outw;
                 float2 right = new float2(inw.y, -inw.x);
-                net.marks.Add(new Mark { p = e + outw * 30f + right * 25f, kind = MARK_SIGN, site = k });
+                // task 276: boards into the settlement and out along the path (the far end of the
+                // line piece that ends nearest this entry, if one ends within 15 m)
+                float2 outPath = default; float best = 15f * 15f * 100f;
+                foreach (var q in net.segs)
+                {
+                    if (q.kind > SEG_SPUR) continue;
+                    float da = math.distancesq(q.a, e), db = math.distancesq(q.b, e);
+                    float2 far = da <= db ? q.b : q.a; float dn = math.min(da, db);
+                    if (dn < best && math.distancesq(far, e) > 400f) { best = dn; outPath = math.normalizesafe(far - e); }
+                }
+                bool two = math.lengthsq(outPath) > 0.5f;
+                net.marks.Add(new Mark { p = e + outw * 30f + right * 25f, kind = MARK_SIGN, site = k, at = e, d0 = inw, d1 = outPath, dirs = two ? 2 : 1 });
             }
             // buildings
             var prog = Towns.Program(s.kind);
@@ -881,8 +899,9 @@ namespace TerrainGen
         }
 
         /// Trees: no trunk at (x, z) while the roads are on (Trees.Build, Trees2.Site).
+        /// Task 276: nor within 2 m of a waymark's box (Waymarks.TREE_CLEAR).
         public static bool NoTree(in TerrainSpec spec, in MapView map, int x, int z)
-            => spec.Roads && Has(map.town) && Near(map.town, x, z, TREE_CLEAR);
+            => spec.Roads && Has(map.town) && (Near(map.town, x, z, TREE_CLEAR) || Crossings.NearMark(map.town, x, z, Waymarks.TREE_CLEAR));
 
         /// The column rules Trees2.SiteOk uses: land, not under still water, no stamp / ledge / lip / opening.
         public static bool Plain(in TerrainSpec spec, in ColumnSample c)

@@ -340,5 +340,91 @@ namespace TerrainGen
                 default: return GenMat.Air;   // AIR and NONE
             }
         }
+
+        // ------------------------------------------------------------------
+        // Task 276: WAYMARKS (owner 2026-11-28, Q-R3 / Q-R4 (a)). Two small kit shapes, pure
+        // integer functions of (centre corner (cx, cz), ground level y0, buried base, boards):
+        // the road plan places them (Waymarks.cs), Crossings.PartVoxel asks them per voxel.
+        // Horizontal geometry uses DOUBLED coordinates about the corner (cx, cz): a voxel's
+        // centre is at q = (2 (x - cx) + 1, 2 (z - cz) + 1), so even widths stay symmetric.
+        //   CAIRN     0.8 m wide x 1.2 m tall, stacked biome rock (Stone): 4 stones from y0 up,
+        //             0.4 / 0.3 / 0.3 / 0.2 m tall, 8 / 6 / 4 / 3 voxels across, the upper three
+        //             set off together by up to 1 voxel (a hash of the cairn), the top and bottom rows of each
+        //             stone one size smaller (the seams); under y0 the bottom stone's disc runs down
+        //             to `base` (buried; on a slope it is the plinth on the low side).
+        //   SIGNPOST  a 2.2 m post (0.2 m square, kit Wood) from y0 up, buried down to `base`;
+        //             1 board per direction (<= 3): 0.3 m tall, 0.8 m out from the post's centre
+        //             (pointed: the middle row 0.1 m longer), 0.3 m tail through the post; the
+        //             first board's top 0.1 m under the post top, each next one 0.4 m lower.
+        // ------------------------------------------------------------------
+        public const int CAIRN_H = 12, CAIRN_HALF = 4, SIGN_H = 22, BOARD_LEN = 8, BOARD_TAIL = 1, MAX_BOARDS = 3;
+        /// The reach of a shape's voxels from (cx, cz), whole voxels: a cairn (+1 for the set-off), a signpost's boards.
+        public const int CAIRN_REACH = CAIRN_HALF + 1, SIGN_REACH = BOARD_LEN + 1;
+        /// The 64-unit board direction vector, packed as two signed bytes.
+        public const int DIR_UNIT = 64;
+
+        public static int PackDir(float2 d)
+        {
+            d = math.normalizesafe(d);
+            int dx = (int)math.round(d.x * DIR_UNIT), dz = (int)math.round(d.y * DIR_UNIT);
+            return (dx & 0xFF) | ((dz & 0xFF) << 8);
+        }
+        public static int2 UnpackDir(int v) => new int2((sbyte)(v & 0xFF), (sbyte)((v >> 8) & 0xFF));
+
+        /// Squared doubled radius per cairn stone (tier): its full rows, its top row, its bottom row.
+        /// Each bottom row (shifted by the set-off) lies inside the top row of the stone under it,
+        /// so no stone overhangs the one it sits on (WaymarkTests).
+        private static int CairnR2(int tier, int row)
+        {
+            switch (tier)
+            {
+                case 0: return row == 1 ? 40 : 64;
+                case 1: return row == 0 ? 40 : row == 1 ? 20 : 10;
+                case 2: return row == 0 ? 20 : 10;
+                default: return row == 0 ? 10 : 2;
+            }
+        }
+
+        /// Is (x, y, z) part of the cairn on corner (cx, cz), ground level y0, buried to baseY?
+        public static bool CairnVoxel(int cx, int cz, int y0, int baseY, int x, int y, int z)
+        {
+            int dy = y - y0;
+            if (y < baseY || dy >= CAIRN_H) return false;
+            int qx = 2 * (x - cx) + 1, qz = 2 * (z - cz) + 1;
+            if (dy < 0) return qx * qx + qz * qz <= CairnR2(0, 0);
+            int tier = dy < 4 ? 0 : dy < 7 ? 1 : dy < 10 ? 2 : 3;
+            int lo = tier == 0 ? 0 : tier == 1 ? 4 : tier == 2 ? 7 : 10, hi = tier == 0 ? 3 : tier == 1 ? 6 : tier == 2 ? 9 : 11;
+            int row = dy == hi ? 1 : tier > 0 && dy == lo ? 2 : 0;
+            if (tier > 0)
+            {
+                uint h = Ores.Hash(0xCA12A5u, cx, 1, cz);   // one set-off for the upper three: they stay stacked
+                qx -= 2 * ((int)(h % 3u) - 1);
+                qz -= 2 * ((int)((h >> 8) % 3u) - 1);
+            }
+            return qx * qx + qz * qz <= CairnR2(tier, row);
+        }
+
+        /// Is (x, y, z) part of the signpost on corner (cx, cz), ground level y0, buried to baseY,
+        /// with `boards` boards along the packed directions b0, b1, b2?
+        public static bool SignVoxel(int cx, int cz, int y0, int baseY, int boards, int b0, int b1, int b2, int x, int y, int z)
+        {
+            int dy = y - y0;
+            if (y < baseY || dy >= SIGN_H) return false;
+            int qx = 2 * (x - cx) + 1, qz = 2 * (z - cz) + 1;
+            if (qx >= -1 && qx <= 1 && qz >= -1 && qz <= 1) return true;   // the post
+            for (int k = 0; k < boards && k < MAX_BOARDS; k++)
+            {
+                int top = SIGN_H - 2 - 4 * k;                                // board k: dy top - 2 .. top
+                if (dy > top || dy < top - 2) continue;
+                int2 d = UnpackDir(k == 0 ? b0 : k == 1 ? b1 : b2);
+                long l2 = (long)d.x * d.x + (long)d.y * d.y;
+                if (l2 == 0) continue;
+                long along = (long)qx * d.x + (long)qz * d.y, cr = (long)qx * d.y - (long)qz * d.x;
+                if (4 * cr * cr > 9 * l2) continue;                          // 1.5 voxels either side of the line
+                long len = dy == top - 1 ? 2 * BOARD_LEN : 2 * BOARD_LEN - 2;  // the point: the middle row runs 0.1 m on
+                if (along >= 0 ? along * along <= len * len * l2 : along * along <= (long)(2 * BOARD_TAIL + 1) * (2 * BOARD_TAIL + 1) * l2) return true;
+            }
+            return false;
+        }
     }
 }

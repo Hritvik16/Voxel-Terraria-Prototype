@@ -331,16 +331,18 @@ namespace VoxelEngine.WorldGen
             InitTrees2();   // task 210 (returns at once with -trees2 0 / -trees 0)
             BuildOreCellPlane();   // task 181 (length 1 = none while -ores is off)
             BuildPocketPlane();   // task 183 (length 1 = none under -fluidpockets 0)
-            if (Spec.Roads && Map.RoadNet != null && CrossingsArg())   // task 275: the crossings read the ponds + streams too
+            if (Spec.Roads && Map.RoadNet != null && (CrossingsArg() || WaymarksArg()))   // task 275: the crossings read the ponds + streams too; 276: + waymarks
             {
                 long h0 = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong(), u0 = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
-                Map.EnsureCrossings(Spec);
+                Map.EnsureCrossings(Spec, CrossingsArg(), WaymarksArg());
                 _town.Dispose();
                 _town = TownArray(Map);
                 long h1 = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong(), u1 = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
                 UnityEngine.Debug.Log($"[Roads] crossings (task 275): {Map.CrossStats.Line()}; managed heap {h0 / 1048576.0:F1} -> {h1 / 1048576.0:F1} MB (used {u0 / 1048576.0:F1} -> {u1 / 1048576.0:F1})");
             }
-            else if (Spec.Roads) UnityEngine.Debug.Log("[Roads] crossings (task 275): OFF (-crossings 0)");
+            else if (Spec.Roads) UnityEngine.Debug.Log("[Roads] crossings (task 275) + waymarks (task 276): OFF (-crossings 0 -waymarks 0)");
+            if (Spec.Roads && Map.RoadNet != null)
+                UnityEngine.Debug.Log(WaymarksArg() ? $"[Roads] waymarks (task 276): {Map.MarkStats.Line()}" : "[Roads] waymarks (task 276): OFF (-waymarks 0)");
             if (Spec.Sites && Map.Record != null)   // task 187: records only, no terrain change
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();

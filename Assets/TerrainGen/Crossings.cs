@@ -68,6 +68,11 @@ namespace TerrainGen
         public const int CROSS_INTS = 8, PART_INTS = 8;
         public const int PART_STONE = 0, PART_DECK = 1;
         public const int FORD = 0, BRIDGE = 1;
+        /// Task 276: waymarks ride in the same record list (Waymarks.cs): record kind WAYMARK, one
+        /// part each, PART_CAIRN / PART_SIGN: [0] kind | biome << 8 | boards << 16, [1] cx, [2] cz,
+        /// [3] board 0 | board 1 << 16 (BuildingKit.PackDir), [4] board 2, [5] top, [6] base, [7] y0.
+        /// They follow the crossings; Count() is crossings + waymarks.
+        public const int PART_CAIRN = 2, PART_SIGN = 3, WAYMARK = 2;
         /// The owner's rule: stones where the water is <= 0.6 m deep.
         public const int FORD_MAX_DEPTH = 6;
         /// A dry gap of up to 2 m inside a run joins it; runs within 2 m are one crossing.
@@ -93,6 +98,16 @@ namespace TerrainGen
             byte biome = (byte)((p[0] >> 8) & 255);
             int top = p[5];
             if (y < p[6]) return false;
+            if (kind >= PART_CAIRN)   // task 276: a waymark (band limit: its half width, 0.4 m / 0.1 m)
+            {
+                if (y > top || texel > (kind == PART_CAIRN ? BuildingKit.CAIRN_HALF : 2)) return false;
+                bool on = kind == PART_CAIRN
+                    ? BuildingKit.CairnVoxel(p[1], p[2], p[7], p[6], x, y, z)
+                    : BuildingKit.SignVoxel(p[1], p[2], p[7], p[6], (p[0] >> 16) & 3, p[3] & 0xFFFF, (p[3] >> 16) & 0xFFFF, p[4], x, y, z);
+                if (!on) return false;
+                g = kind == PART_CAIRN ? BuildingKit.Stone(biome) : BuildingKit.Wood(biome);
+                return true;
+            }
             if (kind == PART_STONE)
             {
                 int r = p[7];
@@ -182,6 +197,21 @@ namespace TerrainGen
                 top = math.max(top, c[5]);
             }
             return top;
+        }
+
+        /// Task 276: a waymark's box grown by r holds column (x, z) (Roads.NoTree: no trunk there).
+        public static bool NearMark(int* t, int x, int z, int r)
+        {
+            int n = Count(t);
+            if (n <= 0) return false;
+            int* C = t + t[Towns.HDR + R_CROSS];
+            for (int k = n - 1; k >= 0; k--)   // waymarks follow the crossings
+            {
+                int* c = C + k * CROSS_INTS;
+                if ((c[7] >> 24) != WAYMARK) break;
+                if (x >= c[0] - r && x <= c[2] + r && z >= c[1] - r && z <= c[3] + r) return true;
+            }
+            return false;
         }
 
         // ------------------------------------------------------------------
@@ -479,6 +509,20 @@ namespace TerrainGen
             return res;
         }
 
+        /// Task 276: two sections (records then parts, first parts relative) as one: a's records, b's
+        /// records (their first parts moved past a's parts), a's parts, b's parts.
+        public static int[] Merge(int[] a, int na, int[] b, int nb)
+        {
+            int ar = na * CROSS_INTS, br = nb * CROSS_INTS, aParts = (a.Length - ar) / PART_INTS;
+            var res = new int[a.Length + b.Length];
+            Array.Copy(a, 0, res, 0, ar);
+            Array.Copy(b, 0, res, ar, br);
+            for (int k = 0; k < nb; k++) res[ar + k * CROSS_INTS + 6] += aParts;
+            Array.Copy(a, ar, res, ar + br, a.Length - ar);
+            Array.Copy(b, br, res, ar + br + (a.Length - ar), b.Length - br);
+            return res;
+        }
+
         /// The road plane with the crossing section appended (header slots [5]..[7]).
         public static int[] Append(int[] plane, int[] section, int count)
         {
@@ -553,14 +597,31 @@ namespace TerrainGen
         /// The world's crossings: plans them on `plane` (a road plane without crossings, pinned
         /// here for the samples) and returns the plane with the section appended.
         public static int[] Build(in TerrainSpec spec, MapView view, int[] plane, RoadPlan.Net net, out Stats st)
+            => Build(in spec, view, plane, net, true, true, out st, out _);
+
+        /// Task 276: + the waymarks (after the crossings, clear of them). `crossings` / `waymarks`
+        /// false = that part left out (the `-crossings 0` / `-waymarks 0` cost arms).
+        public static int[] Build(in TerrainSpec spec, MapView view, int[] plane, RoadPlan.Net net, bool crossings, bool waymarks,
+                                  out Stats st, out Waymarks.Stats wst)
         {
+            st = default; wst = default;
             var h = GCHandle.Alloc(plane, GCHandleType.Pinned);
             try
             {
                 view.town = (int*)h.AddrOfPinnedObject();
-                var sec = Plan(net.segs, new WorldColumns(in spec, in view), spec.seed, out int n, out st);
+                int n = 0;
+                var sec = crossings ? Plan(net.segs, new WorldColumns(in spec, in view), spec.seed, out n, out st) : new int[0];
+                int sb = sec.Length * 4;
+                if (waymarks)
+                {
+                    var avoid = Waymarks.BuildingBoxes(plane);
+                    for (int k = 0; k < n; k++) avoid.Add(new int4(sec[k * CROSS_INTS], sec[k * CROSS_INTS + 1], sec[k * CROSS_INTS + 2], sec[k * CROSS_INTS + 3]));
+                    var marks = Waymarks.Plan(net, new Waymarks.WorldColumns(in spec, in view), avoid, out int nm, out wst);
+                    sec = Merge(sec, n, marks, nm);
+                    n += nm;
+                }
                 var res = Append(plane, sec, n);
-                st.bytes = (res.Length - plane.Length) * 4;
+                if (crossings) st.bytes = sb;
                 return res;
             }
             finally { h.Free(); }
