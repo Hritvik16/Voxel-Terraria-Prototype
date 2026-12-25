@@ -1,0 +1,19 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Task 179: rivers that meander and carve</title>
+<style>body{margin:0;background:#111;color:#eee;font:15px -apple-system,Helvetica,sans-serif}
+#bar{padding:8px 12px;background:#222}#wrap{overflow:auto;height:calc(100vh - 84px)}
+img{display:block;image-rendering:pixelated}b{color:#ffcc55}#err{color:#ff6666}</style></head><body>
+<div id="bar"><b id="t"></b> &nbsp; <span id="c"></span> <span id="err"></span><br>
+Keys: left/right = pose, Space = flip before/after, B / A = before / after, Z = zoom (fit width | 100 %).</div>
+<div id="wrap"><img id="im"></div>
+<script>
+const S=[{"name": "pair_snow_river-plains", "caption": "snow river plains: the channel in the middle -- was an aqueduct between raised levee walls; now look for water below the snow, carved banks, a curving course", "files": ["pair_snow_river-plains_1_before.png", "pair_snow_river-plains_2_after.png"]}, {"name": "river", "caption": "the biggest river valley: look along the river -- straight D8 runs with 45/90 deg kinks before, a curving course after; the water should sit in the ground, not on it", "files": ["river_1_before.png", "river_2_after.png"]}, {"name": "pair_desert_canyonlands", "caption": "desert canyonlands: the channels on the canyon floor -- straight canals before; after they bend and keep to the floor (no climbing the walls)", "files": ["pair_desert_canyonlands_1_before.png", "pair_desert_canyonlands_2_after.png"]}, {"name": "feature_mesa-4", "caption": "mesa: the 'canal grid' on the flats -- after, the channels curve and sit below the ground", "files": ["feature_mesa-4_1_before.png", "feature_mesa-4_2_after.png"]}, {"name": "pair_badlands_high-plateau", "caption": "badlands high plateau: the segment that rose out of the ground like a bent pipe -- after, the water should be in a cut channel", "files": ["pair_badlands_high-plateau_1_before.png", "pair_badlands_high-plateau_2_after.png"]}], A=["BEFORE (-rivershape 0)", "AFTER (task 179 rivers)"];let i=0,a=1,fit=true;
+const im=document.getElementById('im');
+im.onerror=()=>{document.getElementById('err').textContent=' MISSING FILE: '+im.getAttribute('src');};
+function show(){const s=S[i];document.getElementById('err').textContent='';im.src=s.files[a];
+document.getElementById('t').textContent=(i+1)+'/'+S.length+'  '+s.name+'  ['+A[a]+']';
+document.getElementById('c').textContent=s.caption;im.style.width=fit?'100%':'auto';}
+document.onkeydown=e=>{const k=e.key.toLowerCase();
+if(k=='arrowright')i=(i+1)%S.length;else if(k=='arrowleft')i=(i+S.length-1)%S.length;
+else if(k==' '){a=1-a;e.preventDefault();}else if(k=='b')a=0;else if(k=='a')a=1;
+else if(k=='z')fit=!fit;show();};show();
+</script></body></html>

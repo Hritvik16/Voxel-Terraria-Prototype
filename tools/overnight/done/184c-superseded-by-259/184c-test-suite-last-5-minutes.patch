@@ -1,0 +1,1050 @@
+diff --git a/Assets/CoreEngine/Tests/FarQueryTests.cs b/Assets/CoreEngine/Tests/FarQueryTests.cs
+index 462aa78..2eafeb0 100644
+--- a/Assets/CoreEngine/Tests/FarQueryTests.cs
++++ b/Assets/CoreEngine/Tests/FarQueryTests.cs
+@@ -148,7 +148,7 @@ public class FarQueryTests
+     // Generator
+     // ==================================================================
+ 
+-    [Test]
++    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+     public void Generator_EqualsGeneratedChunks_RandomPoints_Borders_NegativeCoords_AboveAndBelowTheWorld()
+     {
+         int3 s = SurfaceVoxel(out int3 sea);
+diff --git a/Assets/CoreEngine/Tests/FluidPocketTests.cs b/Assets/CoreEngine/Tests/FluidPocketTests.cs
+index 2e03213..d312d12 100644
+--- a/Assets/CoreEngine/Tests/FluidPocketTests.cs
++++ b/Assets/CoreEngine/Tests/FluidPocketTests.cs
+@@ -41,6 +41,7 @@ using System.Diagnostics;
+ using System.IO;
+ using System.Text;
+ using NUnit.Framework;
++using VoxelEngine.Tests.Par;
+ using TerrainGen;
+ using Unity.Collections;
+ using Unity.Mathematics;
+@@ -146,7 +147,7 @@ public unsafe partial class FluidPocketTests
+     /// 1 voxel per column, irregular (not the ellipse), reaching toward the low direction;
+     /// the outline bit off = the ellipse exactly; Pack / Decode round trip. Writes a few
+     /// outlines as text to Logs/TerrainGen/outline203/shapes.txt.
+-    [Test]
++    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+     public void Outline_Rules()
+     {
+         var rng = new Unity.Mathematics.Random(203u);
+@@ -259,7 +260,7 @@ public unsafe partial class FluidPocketTests
+     /// centre in it, one 4-connected body, rings nested and in the box grown by t, bed step
+     /// <= 2 voxels, irregular (not its base ellipse); the shore bit off = 203's lobes exactly;
+     /// Pack / Decode. Writes outlines as text to Logs/TerrainGen/shore209/shapes.txt.
+-    [Test]
++    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+     public void Shore_Rules()
+     {
+         var spec = TerrainSpec.SizeClass2(42);
+@@ -656,6 +657,7 @@ public unsafe partial class FluidPocketTests
+         int n = FluidPockets.PlaneCells(in spec);
+         int[] plane = map.PocketPlane;
+         var cases = new List<Case>();
++        var phaseSw = Stopwatch.StartNew();   // task 184c: where the test's time goes
+ 
+         // the largest surface site of each fluid (water: a valley one when there is one)
+         foreach (byte f in PocketFluids)
+@@ -679,38 +681,47 @@ public unsafe partial class FluidPocketTests
+         {
+             Case bestC = default; float bestV = float.MaxValue;
+             int cyMax = (spec.seaLevelY >> DetailField.POCKET_CELL_SHIFT) + 1;
+-            for (int cz = 0; cz < n; cz++)
+-            for (int cx = 0; cx < n; cx++)
++            // Task 184c: one cz row per worker, each its own best (the first strictly smaller
++            // volume in (cx, cy) order); rows merged in cz order with the same strict test =
++            // the serial pick.
++            var rowBest = TestPar.Map(n, (cz, ck) =>
+             {
+-                byte ctx = (byte)((plane[(cz * n + cx) * FluidPockets.STRIDE] >> 24) & 15);
+-                if (ctx == 0) continue;
+-                for (int cy = 0; cy <= cyMax; cy++)
++                Case rBestC = default; float rBestV = float.MaxValue;
++                for (int cx = 0; cx < n; cx++)
+                 {
+-                    if (!DetailField.TryGetPocket(in spec, in o, cx, cy, cz, out var pk)) continue;
+-                    if (FluidPockets.DeepFluid(in spec, in o, ctx, cx, cy, cz, pk.centre) != f) continue;
+-                    if (f == GenMat.Acid)   // the control: a pocket the OLD rule made acid too (unlined then)
++                    byte ctx = (byte)((plane[(cz * n + cx) * FluidPockets.STRIDE] >> 24) & 15);
++                    if (ctx == 0) continue;
++                    for (int cy = 0; cy <= cyMax; cy++)
+                     {
+-                        int3 v = (int3)math.floor(pk.centre - new float3(0, pk.radii.y * 0.5f, 0));
+-                        if (DetailField.Pocket(in spec, in o, v.x, v.y, v.z, out _) != GenMat.Acid) continue;
++                        if (!DetailField.TryGetPocket(in spec, in o, cx, cy, cz, out var pk)) continue;
++                        if (FluidPockets.DeepFluid(in spec, in o, ctx, cx, cy, cz, pk.centre) != f) continue;
++                        if (f == GenMat.Acid)   // the control: a pocket the OLD rule made acid too (unlined then)
++                        {
++                            int3 v = (int3)math.floor(pk.centre - new float3(0, pk.radii.y * 0.5f, 0));
++                            if (DetailField.Pocket(in spec, in o, v.x, v.y, v.z, out _) != GenMat.Acid) continue;
++                        }
++                        if (pk.radii.x > 60f || pk.radii.z > 60f || pk.level - (pk.centre.y - pk.radii.y) > 56f) continue;
++                        float vol = pk.radii.x * pk.radii.y * pk.radii.z;
++                        if (vol >= rBestV) continue;
++                        rBestV = vol;
++                        int3 c0 = (int3)math.floor(pk.centre);
++                        int fy0 = (int)math.floor(pk.centre.y - pk.radii.y) - 3;
++                        rBestC = new Case
++                        {
++                            name = $"deep_{FluidName(f)}", deep = true, pk = pk, deepFluid = f,
++                            lo = new int3(c0.x - (int)pk.radii.x - 4, fy0, c0.z - (int)pk.radii.z - 4),
++                            hi = new int3(c0.x + (int)pk.radii.x + 4, (int)math.ceil(pk.level) + 6, c0.z + (int)pk.radii.z + 4),
++                            org = new int3(c0.x - 64, fy0, c0.z - 64), bx = 16, by = 8, bz = 16,
++                        };
+                     }
+-                    if (pk.radii.x > 60f || pk.radii.z > 60f || pk.level - (pk.centre.y - pk.radii.y) > 56f) continue;
+-                    float vol = pk.radii.x * pk.radii.y * pk.radii.z;
+-                    if (vol >= bestV) continue;
+-                    bestV = vol;
+-                    int3 c0 = (int3)math.floor(pk.centre);
+-                    int fy0 = (int)math.floor(pk.centre.y - pk.radii.y) - 3;
+-                    bestC = new Case
+-                    {
+-                        name = $"deep_{FluidName(f)}", deep = true, pk = pk, deepFluid = f,
+-                        lo = new int3(c0.x - (int)pk.radii.x - 4, fy0, c0.z - (int)pk.radii.z - 4),
+-                        hi = new int3(c0.x + (int)pk.radii.x + 4, (int)math.ceil(pk.level) + 6, c0.z + (int)pk.radii.z + 4),
+-                        org = new int3(c0.x - 64, fy0, c0.z - 64), bx = 16, by = 8, bz = 16,
+-                    };
+                 }
+-            }
++                return (rBestV, rBestC);
++            });
++            foreach (var (v, c) in rowBest) if (v < bestV) { bestV = v; bestC = c; }
+             if (bestV < float.MaxValue) cases.Add(bestC); else log.AppendLine($"  no deep {FluidName(f)} pocket fits the settle box");
+         }
+ 
++        double msPick = phaseSw.Elapsed.TotalMilliseconds;
+         // ADVERSARIAL: a forced site on the tallest cliff edge and in the deepest canyon floor
+         // Task 196: + a FORCED site on a ~20 deg slope, its level the planner's (1 under the lowest rim
+         // column): the uphill bank is cut, the downhill rim must still hold.
+@@ -740,6 +751,7 @@ public unsafe partial class FluidPocketTests
+             cases.Add(SurfaceCase(name, pi, s, true));
+         }
+ 
++        double msForced = phaseSw.Elapsed.TotalMilliseconds - msPick;
+         int failures = 0;
+         var poses = new List<string>();
+         foreach (var cs in cases)
+@@ -766,6 +778,7 @@ public unsafe partial class FluidPocketTests
+                 }
+             }
+         }
++        log.AppendLine($"  time: case picks {msPick / 1000:F1} s, forced sites {msForced / 1000:F1} s, cases {(phaseSw.Elapsed.TotalMilliseconds - msPick - msForced) / 1000:F1} s");
+         File.WriteAllText(Path.Combine(LogDir, "sites.txt"), log.ToString());
+         File.WriteAllText(Path.Combine(LogDir, "poses.txt"), string.Join(";", poses));
+         UnityEngine.Debug.Log(log.ToString());
+@@ -818,6 +831,8 @@ public unsafe partial class FluidPocketTests
+         var spec = src.Spec; var o = src.O;
+         int fails = 0; var sb = new StringBuilder(); var sb2 = new StringBuilder();
+         void Fail(string m) { fails++; if (sb.Length < 600) sb.Append(m).Append("; "); }
++        var tSec = Stopwatch.StartNew(); var marks = new StringBuilder();   // task 184c: where the case's time goes
++        void Mark(string what) { marks.Append($" {what} {tSec.Elapsed.TotalSeconds:F1} s,"); tSec.Restart(); }
+ 
+         // ON twice, ON with the brick skip off, OFF -- over the box's chunks
+         src.SetFluidPockets(true);
+@@ -840,25 +855,31 @@ public unsafe partial class FluidPocketTests
+                 if (a[i] != a3[i]) { Fail($"chunk {cc} voxel {i}: brick skip on {a[i]} != off {a3[i]}"); break; }
+             }
+         }
++        Mark("ON + determinism");
+         sw.Restart();
+         foreach (var cc in coords) off.Chunk(cc);
+         double msOff = sw.Elapsed.TotalMilliseconds;
+-        foreach (var cc in coords)
++        // Task 184c: the chunks are fetched on the main thread (Region generates on a miss);
++        // the per-chunk counts run on worker threads and are summed (integer sums = serial).
++        var onA = new byte[coords.Count][]; var offA = new byte[coords.Count][];
++        for (int q = 0; q < coords.Count; q++) { onA[q] = on.Chunk(coords[q]); offA[q] = off.Chunk(coords[q]); }
++        foreach (var (fo, ch, ou) in TestPar.Map(coords.Count, (q, ck) =>
+         {
+-            byte[] a = on.Chunk(cc), b = off.Chunk(cc);
+-            int3 org = cc << 7;
++            byte[] a = onA[q], b = offA[q];
++            int3 org = coords[q] << 7; int nFluid = 0, nChanged = 0, nOut = 0;
+             for (int i = 0; i < a.Length; i++)
+             {
+-                if (MaterialRules.IsFluidMaterial(a[i]) && a[i] != Materials.Water) fluidOn++;
++                if (MaterialRules.IsFluidMaterial(a[i]) && a[i] != Materials.Water) nFluid++;
+                 if (a[i] == b[i]) continue;
+-                changed++;
++                nChanged++;
+                 int x = org.x + (i & 127), z = org.z + ((i >> 7) & 127), y = org.y + (i >> 14);
+                 bool inside = cs.deep
+                     ? (x >> DetailField.POCKET_CELL_SHIFT) == ((int)cs.pk.centre.x >> DetailField.POCKET_CELL_SHIFT) && (y >> DetailField.POCKET_CELL_SHIFT) == ((int)cs.pk.centre.y >> DetailField.POCKET_CELL_SHIFT) && (z >> DetailField.POCKET_CELL_SHIFT) == ((int)cs.pk.centre.z >> DetailField.POCKET_CELL_SHIFT)
+                     : math.abs(x - cs.site.cx) <= cs.site.rx + Ext(cs.site) && math.abs(z - cs.site.cz) <= cs.site.rz + Ext(cs.site);
+-                if (!inside) outside++;
++                if (!inside) nOut++;
+             }
+-        }
++            return (nFluid, nChanged, nOut);
++        })) { fluidOn += fo; changed += ch; outside += ou; }
+         // a surface site OFF->ON may also retint deep pockets elsewhere in these chunks: allowed only for deep cases
+         if (outside > 0 && !cs.deep)
+         {
+@@ -869,24 +890,26 @@ public unsafe partial class FluidPocketTests
+             for (int g = 0; g < 256; g++)
+                 if (GenMat.IsTreeTrunk((byte)g) || GenMat.IsTreeLeaf((byte)g)) treeMat[VoxelEngine.Rendering.FarField.GenToEngine((byte)g)] = true;
+             int realOutside = 0;
+-            foreach (var cc in coords)
++            foreach (var (ro, tm) in TestPar.Map(coords.Count, (q, ck) =>   // task 184c: per chunk on workers, summed
+             {
+-                byte[] a = on.Chunk(cc), b = off.Chunk(cc); int3 org = cc << 7;
++                byte[] a = onA[q], b = offA[q]; int3 org = coords[q] << 7; int nReal = 0, nTree = 0;
+                 for (int i = 0; i < a.Length; i++)
+                 {
+                     if (a[i] == b[i]) continue;
+                     int x = org.x + (i & 127), z = org.z + ((i >> 7) & 127), y = org.y + (i >> 14);
+                     if (math.abs(x - cs.site.cx) <= cs.site.rx + Ext(cs.site) && math.abs(z - cs.site.cz) <= cs.site.rz + Ext(cs.site)) continue;
+                     if (DetailField.Pocket(in spec, in o, x, y, z, out bool inShell) != 255 || inShell) continue;
+-                    if (treeMat[a[i]] || treeMat[b[i]]) { treeMoved++; continue; }
+-                    realOutside++;
++                    if (treeMat[a[i]] || treeMat[b[i]]) { nTree++; continue; }
++                    nReal++;
+                 }
+-            }
++                return (nReal, nTree);
++            })) { realOutside += ro; treeMoved += tm; }
+             outside = realOutside;
+         }
+         if (outside > 0) Fail($"{outside} voxels changed outside the pocket's columns");
+         if (treeMoved > 0) sb2.Append($"tree voxels moved past the band (a tree on the bank) {treeMoved:N0}; ");
+ 
++        Mark("OFF + diff");
+         // the settle check (CPU fluid oracle)
+         sw.Restart();
+         string settle = Settle((x, y, z) => on.At(x, y, z), cs.org, cs.bx, cs.by, cs.bz, 150, out int fluidCells);
+@@ -913,6 +936,7 @@ public unsafe partial class FluidPocketTests
+             control = $"OFF (old fluid {offFluid}, unlined, {offCells:N0} mobile cells) -> " + (old.Length > 0 ? old : "at rest");
+         }
+ 
++        Mark("settle + control");
+         // FarQuery = chunk (pocket voxels + random points in the box)
+         var pts = new List<int3>(); var want = new List<byte>();
+         var rng = new Unity.Mathematics.Random(183u + (uint)cs.name.Length);
+@@ -934,6 +958,7 @@ public unsafe partial class FluidPocketTests
+             finally { p.Dispose(); res.Dispose(); }
+         }
+ 
++        Mark("FarQuery");
+         // shell 0 = Generate; shells 1-2 agree wherever either is pocket fluid or the voxel
+         // is a LINING POSITION. Task 186: the lining is told by position, not by material --
+         // the material rules (the default) paint the same materials beside a fluid (sludge's
+@@ -996,6 +1021,7 @@ public unsafe partial class FluidPocketTests
+             finally { src.ShellFill = true; }
+         }
+ 
++        Mark("shells 0-2");
+         // the far band's column: texels 8-64 whose sample lies in the footprint hold the same fluid at L
+         int farCmp = 0;
+         if (!cs.deep)
+@@ -1019,13 +1045,17 @@ public unsafe partial class FluidPocketTests
+             }
+         }
+ 
++        Mark("far band");
+         LogCase(log, cs, fails, sb, changed, fluidOn, shellCmp, farCmp, msOn, msOff, msSettle, coords.Count);
+         log.AppendLine("    negative control: " + control);
+         if (sb2.Length > 0) log.AppendLine("    " + sb2);
+         if (!cs.deep) { int bf = NaturalBasin(src, cs, log); fails += bf; }
++        Mark("basin");
+         CutAway(cs, on, off);
+         if (!cs.deep) TopView(src, cs);   // task 203
+         if (!cs.deep && !cs.forced) poses.Add(Pose(src, cs));
++        Mark("images + pose");
++        log.AppendLine("    time:" + marks.ToString().TrimEnd(','));
+         return fails;
+     }
+ 
+diff --git a/Assets/CoreEngine/Tests/GenScratchHashTests.cs b/Assets/CoreEngine/Tests/GenScratchHashTests.cs
+index 1994993..b41fd51 100644
+--- a/Assets/CoreEngine/Tests/GenScratchHashTests.cs
++++ b/Assets/CoreEngine/Tests/GenScratchHashTests.cs
+@@ -153,7 +153,7 @@ public class GenScratchHashTests
+             Assert.AreEqual(mid[i] - before[i], after[i] - mid[i], $"{what}: stats slot {i} (reused vs fresh)");
+     }
+ 
+-    [Test]
++    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+     public void VoxelReuseIsExact_DenseThenSparse()
+     {
+         var src = new TerrainGenChunkSource(42u);
+diff --git a/Assets/CoreEngine/Tests/MaterialRuleChunkTests.cs b/Assets/CoreEngine/Tests/MaterialRuleChunkTests.cs
+index e837f76..744f7ca 100644
+--- a/Assets/CoreEngine/Tests/MaterialRuleChunkTests.cs
++++ b/Assets/CoreEngine/Tests/MaterialRuleChunkTests.cs
+@@ -26,6 +26,7 @@ using System.Diagnostics;
+ using System.IO;
+ using System.Text;
+ using NUnit.Framework;
++using VoxelEngine.Tests.Par;
+ using TerrainGen;
+ using Unity.Mathematics;
+ using VoxelEngine;
+@@ -238,13 +239,22 @@ public class MaterialRuleChunkTests
+                 _src.SetMatRules(true); _src.GenerateShellChunk(k, coord, a);
+                 int bad = 0, first = -1;
+                 if (!(a.IsUniformAir && b.IsUniformAir))
+-                    for (int y = 0; y < 128; y++)
+-                    for (int z = 0; z < 128; z++)
+-                    for (int x = 0; x < 128; x++)
++                {
++                    // Task 184c: one y slab per worker (reads only); merged in y order = the serial first + count
++                    bool airA = a.IsUniformAir, airB = b.IsUniformAir;
++                    var slabs = TestPar.Map(128, (y, ck) =>
+                     {
+-                        byte va = a.IsUniformAir ? Materials.Air : At(a, x, y, z), vb = b.IsUniformAir ? Materials.Air : At(b, x, y, z);
+-                        if ((non.Contains(va) || non.Contains(vb)) && va != vb) { if (bad++ == 0) first = TerrainGenChunkSource.Index(x, y, z); }
+-                    }
++                        int sBad = 0, sFirst = -1;
++                        for (int z = 0; z < 128; z++)
++                        for (int x = 0; x < 128; x++)
++                        {
++                            byte va = airA ? Materials.Air : At(a, x, y, z), vb = airB ? Materials.Air : At(b, x, y, z);
++                            if ((non.Contains(va) || non.Contains(vb)) && va != vb) { if (sBad++ == 0) sFirst = TerrainGenChunkSource.Index(x, y, z); }
++                        }
++                        return (sBad, sFirst);
++                    });
++                    foreach (var (sBad, sFirst) in slabs) { if (bad == 0 && sBad > 0) first = sFirst; bad += sBad; }
++                }
+                 log.AppendLine($"  {s.name,-15} shell {k} {coord}: {bad} air/fluid voxels differ");
+                 Assert.AreEqual(0, bad, $"{s.name} shell {k} {coord}: air / fluid differs ON vs OFF (first at index {first})");
+             }
+@@ -257,8 +267,13 @@ public class MaterialRuleChunkTests
+                     var cc = new int3((snow.x >> 7) + dx, (snow.h >> 7) + dy, (snow.z >> 7) + dz);
+                     _src.SetMatRules(false); var off = Gen(cc, out _, out _);
+                     _src.SetMatRules(true); var on = Gen(cc, out _, out _);
+-                    int bad = 0;
+-                    for (int i = 0; i < on.Length; i++) if ((non.Contains(on[i]) || non.Contains(off[i])) && on[i] != off[i]) bad++;
++                    int bad = 0, len = on.Length, B = (len + 63) / 64;   // task 184c: 64 blocks on worker threads, summed
++                    foreach (int k in TestPar.Map(64, (blk, ck) =>
++                    {
++                        int nb = 0;
++                        for (int i = blk * B; i < math.min(len, blk * B + B); i++) if ((non.Contains(on[i]) || non.Contains(off[i])) && on[i] != off[i]) nb++;
++                        return nb;
++                    })) bad += k;
+                     log.AppendLine($"  cliff_snow LOD 0 {cc}: {bad} air/fluid voxels differ");
+                     Assert.AreEqual(0, bad, $"cliff_snow LOD 0 {cc}: air / fluid differs ON vs OFF");
+                 }
+@@ -465,7 +480,7 @@ public class MaterialRuleChunkTests
+     }
+ 
+     // ------------------------------------------------------------------
+-    [Test, Explicit("writes Logs/TerrainGen/180b/poses.txt for -wsfixed")]
++    [Test, Explicit("writes Logs/TerrainGen/180b/poses.txt for -wsfixed"), Category("Slow")]   // task 184c: else fast ran this fixture's 8.6 s set-up for a skipped test
+     public void Poses()
+     {
+         var on = _src.Spec; var view = _src.Map.View; var o = _src.O;
+diff --git a/Assets/CoreEngine/Tests/OreRuleTests.cs b/Assets/CoreEngine/Tests/OreRuleTests.cs
+index f31ace5..b109d74 100644
+--- a/Assets/CoreEngine/Tests/OreRuleTests.cs
++++ b/Assets/CoreEngine/Tests/OreRuleTests.cs
+@@ -26,6 +26,7 @@ using System.Collections.Generic;
+ using System.Diagnostics;
+ using System.IO;
+ using System.Text;
++using VoxelEngine.Tests.Par;
+ using NUnit.Framework;
+ using TerrainGen;
+ using Unity.Collections;
+@@ -563,9 +564,9 @@ public class OreRuleTests
+     // Four seeds: the start stays hidden; the counts table
+     // ------------------------------------------------------------------
+     // Task 184b: one case per seed (was one 4x serial test; its assert was the SUM of the
+-    // per-seed failures, so per-seed cases assert the same). 42 + 31337 run in SUITE=all.
++    // per-seed failures, so per-seed cases assert the same). Task 184c: 31337 alone runs in SUITE=all.
+     [Category("Slow"), Timeout(1800000)]
+-    [TestCase(42u)]
++    [TestCase(42u, Category = "Nightly")]   // task 184c (option (a)): 31337 alone in SUITE=all; M5b (start cells skip the depth guard) fails both 42 and 31337
+     [TestCase(7u, Category = "Nightly")]
+     [TestCase(2026u, Category = "Nightly")]
+     [TestCase(31337u)]
+@@ -602,22 +603,33 @@ public class OreRuleTests
+                 if (r > bestR) { bestR = r; bcx = cx; bcz = cz; }
+             }
+             if (bestR >= 0f) blocks.Add(("zone's steepest cell", SteepestColumn(src, bcx, bcz, out _, out _) >> 7, 1));
++            var genSw = new Stopwatch();   // task 184c: the chunk generation's share of the start blocks
+             foreach (var bl in blocks)
+             {
+                 int exposed = 0, total = 0, stacks = 0; string first = null;
+                 for (int dz = -bl.r; dz <= bl.r; dz++)
+-                for (int dx = -bl.r; dx <= bl.r; dx++)
+                 {
+-                    int2 cc = bl.centre + new int2(dx, dz);
+-                    var hr = HeightRange(src, cc);
+-                    var st = BuildStack(src, cc, hr.x - 160, hr.y + 16, true);
+-                    exposed += Exposed(st, out int t, out string f, plane, spec); total += t; stacks++;
+-                    if (first == null) first = f;
++                    // Task 184c: a row of stacks generates on the main thread (the chunk jobs), then
++                    // its exposure scans run on worker threads (each reads only its own stack) and
++                    // merge in the serial order (first = the first stack's first, sums).
++                    var row = new List<Stack>();
++                    for (int dx = -bl.r; dx <= bl.r; dx++)
++                    {
++                        int2 cc = bl.centre + new int2(dx, dz);
++                        var hr = HeightRange(src, cc);
++                        genSw.Start(); row.Add(BuildStack(src, cc, hr.x - 160, hr.y + 16, true)); genSw.Stop();
++                    }
++                    var ex = TestPar.Map(row.Count, (k, ck) => (Exposed(row[k], out int t, out string f, plane, spec), t, f));
++                    foreach (var (e, t, f) in ex)
++                    {
++                        exposed += e; total += t; stacks++;
++                        if (first == null) first = f;
++                    }
+                 }
+                 log.AppendLine($"  {bl.what} round chunk column {bl.centre}: {stacks} chunk columns, rule ore voxels on zone cells {total:N0}, with open sky beside them {exposed}{(first != null ? " e.g. " + first : "")}");
+                 if (exposed > 0) failures++;
+             }
+-            log.AppendLine($"  start zone: {zoneCells} map cells ({zoneCells * 0.0064:F1} km^2); start blocks {phase.Elapsed.TotalSeconds:F1} s");
++            log.AppendLine($"  start zone: {zoneCells} map cells ({zoneCells * 0.0064:F1} km^2); start blocks {phase.Elapsed.TotalSeconds:F1} s (chunk generation {genSw.Elapsed.TotalSeconds:F1} s)");
+             phase.Restart();
+ 
+             // ---- the deposit table: passing 32^3 cells over every 8th cell column ----
+@@ -625,28 +637,46 @@ public class OreRuleTests
+             var harsh = new long[5, 5]; var depthBins = new long[5, 8];
+             long cols = 0;
+             int cellCols = spec.worldSizeVoxels >> Ores.CELL_SHIFT;
+-            for (int cz = 4; cz < cellCols; cz += 8)
+-            for (int cx = 4; cx < cellCols; cx += 8)
++            // Task 184c: one cell row (cz) per worker, its own counts; summed on the main thread.
++            var dep = TestPar.Map((cellCols - 4 + 7) / 8, (row, ck) =>
+             {
+-                int x = (cx << 5) + 16, z = (cz << 5) + 16;
+-                var c = ShapeField.Sample(in spec, in view, in o, x + 0.5f, z + 0.5f, 1);
+-                var cd = DetailField.PrepareColumn(in spec, in o, x, z);
+-                int idx = Ores.CellIndex(x, z, n, spec.mapCellVoxels);
+-                byte m = mul[idx]; uint cell = plane[idx];
+-                cols++;
+-                for (int cy = spec.worldBottomY >> 5; (cy << 5) + 16 < c.height; cy++)
++                int cz = 4 + row * 8;
++                var r = new long[5 * GenBiome.Count * 2 + 5 * 5 + 5 * 8 + 1];
++                const int OFF = 5 * GenBiome.Count, HA = 2 * OFF, DB = HA + 25, CO = DB + 40;
++                for (int cx = 4; cx < cellCols; cx += 8)
+                 {
+-                    int y = (cy << 5) + 16;
+-                    if (c.height - y <= Ores.MIN_DEPTH) continue;
+-                    int layer = Ores.Layer(in spec, y, cd.deepOffset, cd.cavernOffset, cd.underOffset);
+-                    int hsh = (int)(Ores.Hash(spec.seed, cx, cy, cz) & 0xFFFFu);
+-                    if (hsh < OreRules.CellChance(layer, c.biome, m, cell))
++                    int x = (cx << 5) + 16, z = (cz << 5) + 16;
++                    var c = ShapeField.Sample(in spec, in view, in o, x + 0.5f, z + 0.5f, 1);
++                    var cd = DetailField.PrepareColumn(in spec, in o, x, z);
++                    int idx = Ores.CellIndex(x, z, n, spec.mapCellVoxels);
++                    byte m = mul[idx]; uint cell = plane[idx];
++                    r[CO]++;
++                    for (int cy = spec.worldBottomY >> 5; (cy << 5) + 16 < c.height; cy++)
+                     {
+-                        on[layer, c.biome]++; harsh[layer, (int)(cell & 7u)]++;
+-                        depthBins[layer, math.clamp((spec.seaLevelY - y) / 1000 + 1, 0, 7)]++;
++                        int y = (cy << 5) + 16;
++                        if (c.height - y <= Ores.MIN_DEPTH) continue;
++                        int layer = Ores.Layer(in spec, y, cd.deepOffset, cd.cavernOffset, cd.underOffset);
++                        int hsh = (int)(Ores.Hash(spec.seed, cx, cy, cz) & 0xFFFFu);
++                        if (hsh < OreRules.CellChance(layer, c.biome, m, cell))
++                        {
++                            r[layer * GenBiome.Count + c.biome]++; r[HA + layer * 5 + (int)(cell & 7u)]++;
++                            r[DB + layer * 8 + math.clamp((spec.seaLevelY - y) / 1000 + 1, 0, 7)]++;
++                        }
++                        if (hsh < Ores.CellChance(layer, c.biome, m)) r[OFF + layer * GenBiome.Count + c.biome]++;
+                     }
+-                    if (hsh < Ores.CellChance(layer, c.biome, m)) offT[layer, c.biome]++;
+                 }
++                return r;
++            });
++            foreach (var r in dep)
++            {
++                const int OFF = 5 * GenBiome.Count, HA = 2 * OFF, DB = HA + 25, CO = DB + 40;
++                for (int l = 0; l < 5; l++)
++                {
++                    for (int b = 0; b < GenBiome.Count; b++) { on[l, b] += r[l * GenBiome.Count + b]; offT[l, b] += r[OFF + l * GenBiome.Count + b]; }
++                    for (int k = 0; k < 5; k++) harsh[l, k] += r[HA + l * 5 + k];
++                    for (int k = 0; k < 8; k++) depthBins[l, k] += r[DB + l * 8 + k];
++                }
++                cols += r[CO];
+             }
+             log.AppendLine($"  deposits (32^3 cells that hold one) over {cols:N0} sampled cell columns (1 in 64 of the world), ON / OFF:");
+             var sb = new StringBuilder("    ore         ");
+diff --git a/Assets/CoreEngine/Tests/PointTreeMemoryTests.cs b/Assets/CoreEngine/Tests/PointTreeMemoryTests.cs
+index 76a7488..ed72deb 100644
+--- a/Assets/CoreEngine/Tests/PointTreeMemoryTests.cs
++++ b/Assets/CoreEngine/Tests/PointTreeMemoryTests.cs
+@@ -40,7 +40,7 @@ public class PointTreeMemoryTests
+         public void Dispose() => _pool.Dispose();
+     }
+ 
+-    [Test]
++    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+     public void PointQuery_Trees2_FootprintFlat()
+     {
+         int keep = TerrainGenChunkSource.Trees2TestOverride;
+diff --git a/Assets/CoreEngine/Tests/ShellSkyExitTests.cs b/Assets/CoreEngine/Tests/ShellSkyExitTests.cs
+index 50cbce5..2945867 100644
+--- a/Assets/CoreEngine/Tests/ShellSkyExitTests.cs
++++ b/Assets/CoreEngine/Tests/ShellSkyExitTests.cs
+@@ -283,7 +283,7 @@ public class ShellSkyExitTests
+     }
+ 
+     /// The comparison can fail: a bound one shell-4 brick too low loses hits on the peak's top.
+-    [Test]
++    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+     public void Mutation_BoundOneBrickLow_IsCaught()
+     {
+         var v = Build();
+diff --git a/Assets/CoreEngine/Tests/SkyFillReferenceTests.cs b/Assets/CoreEngine/Tests/SkyFillReferenceTests.cs
+index f59b04f..3f19f7e 100644
+--- a/Assets/CoreEngine/Tests/SkyFillReferenceTests.cs
++++ b/Assets/CoreEngine/Tests/SkyFillReferenceTests.cs
+@@ -311,7 +311,7 @@ public class SkyFillReferenceTests
+     // A deep narrow trench: darker with depth, never black
+     // ---------------------------------------------------------------------
+ 
+-    [Test]
++    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+     public void DeepTrench_1mWide6mDeep_DarkensWithDepth_NeverZero()
+     {
+         Fill(new int3(100, 80, 0), new int3(400, 199, 511), Materials.Stone);    // top y 199
+diff --git a/Assets/CoreEngine/Tests/SunFarCoarseTests.cs b/Assets/CoreEngine/Tests/SunFarCoarseTests.cs
+index 7311757..c23ca49 100644
+--- a/Assets/CoreEngine/Tests/SunFarCoarseTests.cs
++++ b/Assets/CoreEngine/Tests/SunFarCoarseTests.cs
+@@ -72,7 +72,7 @@ public class SunFarCoarseTests
+ 
+     /// A scattered "forest" of random blobs over a floor: on every receiver x 3 sun angles, an exact hit is a
+     /// coarse hit (the rule only adds shadow), and a coarse-only hit really passed a brick holding solid.
+-    [Test]
++    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+     public void Coarse_OnlyAddsOcclusion()
+     {
+         Box(new int3(160, 0, 160), new int3(192, Floor, 192));
+@@ -104,7 +104,7 @@ public class SunFarCoarseTests
+ 
+     /// Bumpy lit ground (bumps <= 3 voxels): the climb guard keeps a far receiver's own surface exact, at a low,
+     /// a mid and a high sun. Not one receiver may go dark.
+-    [Test]
++    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+     public void Coarse_BumpyGroundDoesNotSelfShadow()
+     {
+         Box(new int3(160, 0, 160), new int3(192, Floor, 192));
+diff --git a/Assets/CoreEngine/Tests/TownChunkTests.cs b/Assets/CoreEngine/Tests/TownChunkTests.cs
+index 313d64a..3efa099 100644
+--- a/Assets/CoreEngine/Tests/TownChunkTests.cs
++++ b/Assets/CoreEngine/Tests/TownChunkTests.cs
+@@ -73,7 +73,7 @@ public unsafe class TownChunkTests
+ 
+     private static byte Want(int* tp, int3 v, out bool part) { part = Towns.VoxelAt(tp, v, out byte g); return FarField.GenToEngine(g); }
+ 
+-    [Test]
++    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+     public void Hall_ChunksPointShellsAgree_PoolCost()
+     {
+         var log = new StringBuilder("Task 190 towns in the engine (seed 42, the first town's hall)\n");
+diff --git a/Assets/TerrainGen/Tests/CliffTests.cs b/Assets/TerrainGen/Tests/CliffTests.cs
+index 3671ce9..d6fb5a1 100644
+--- a/Assets/TerrainGen/Tests/CliffTests.cs
++++ b/Assets/TerrainGen/Tests/CliffTests.cs
+@@ -379,7 +379,7 @@ namespace TerrainGen.Tests
+             return Danger.BandOfTan2(gx * gx + gz * gz);
+         }
+ 
+-        [Test]
++        [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+         public void FaceColumns_BandLimitAndLod0Contract()
+         {
+             int[] texels = { 8, 16, 32, 64, 128 };
+diff --git a/Assets/TerrainGen/Tests/CoverTests.cs b/Assets/TerrainGen/Tests/CoverTests.cs
+index 03fb588..f733304 100644
+--- a/Assets/TerrainGen/Tests/CoverTests.cs
++++ b/Assets/TerrainGen/Tests/CoverTests.cs
+@@ -213,27 +213,47 @@ namespace TerrainGen.Tests
+                 int highShape = 0;
+                 var wouldHigh = new int[3];   // non-steep land over 1/3, 1/2, 2/3 of the range (the high cut's alternatives)
+                 int landN = 0;
+-                foreach (var p in LandPoints(in w, 12000, seed * 7919u + 1u))
++                // Task 184c: the land points in blocks on worker threads (each block its own
++                // counts; integer sums merged on the main thread = the serial counts).
++                var pts = LandPoints(in w, 12000, seed * 7919u + 1u);
++                const int PB = 64;
++                var parts = TestPar.Map((pts.Count + PB - 1) / PB, (blk, ck) =>
+                 {
+-                    var c = S(in w.spec, in w, p.x, p.y);
+-                    if (c.height <= w.spec.seaLevelY) continue;
+-                    count[c.surfBiome, Cover.Slot(c.cover)]++;
+-                    tot[c.surfBiome]++;
+-                    if (c.height - w.spec.seaLevelY > (Cover.HIGH_FRACTION + Cover.HIGH_JITTER) * w.spec.peakHeight) highShape++;
+-                    landN++;
+-                    int sl = Cover.Slot(c.cover);
+-                    if (c.height - w.spec.seaLevelY > (CUTS[0] - Cover.HIGH_JITTER) * w.spec.peakHeight && sl != Cover.Shore && c.water <= c.height)
++                    var r = new CoverPart();
++                    for (int pi = blk * PB; pi < math.min(pts.Count, blk * PB + PB); pi++)
+                     {
+-                        // the real rule with the cut moved: peakHeight scaled so HIGH_FRACTION * it = the cut
+-                        var view = w.map.View;
+-                        ShapeField.SampleMap(in view, p.x + 0.5f, p.y + 0.5f, out float macro, out float rough);
+-                        for (int f = 0; f < 3; f++)
++                        var p = pts[pi];
++                        var c = S(in w.spec, in w, p.x, p.y);
++                        if (c.height <= w.spec.seaLevelY) continue;
++                        r.count[c.surfBiome * Cover.SlotCount + Cover.Slot(c.cover)]++;
++                        r.tot[c.surfBiome]++;
++                        if (c.height - w.spec.seaLevelY > (Cover.HIGH_FRACTION + Cover.HIGH_JITTER) * w.spec.peakHeight) r.highShape++;
++                        r.landN++;
++                        int sl = Cover.Slot(c.cover);
++                        if (c.height - w.spec.seaLevelY > (CUTS[0] - Cover.HIGH_JITTER) * w.spec.peakHeight && sl != Cover.Shore && c.water <= c.height)
+                         {
+-                            var sp = w.spec; sp.peakHeight *= CUTS[f] / Cover.HIGH_FRACTION;
+-                            if (Cover.ChooseSlot(in sp, in view, in w.o, new float2(p.x + 0.5f, p.y + 0.5f), macro, rough, c.height, c.water, c.regional, 1) == Cover.High)
+-                                wouldHigh[f]++;
++                            // the real rule with the cut moved: peakHeight scaled so HIGH_FRACTION * it = the cut
++                            var view = w.map.View;
++                            ShapeField.SampleMap(in view, p.x + 0.5f, p.y + 0.5f, out float macro, out float rough);
++                            for (int f = 0; f < 3; f++)
++                            {
++                                var sp = w.spec; sp.peakHeight *= CUTS[f] / Cover.HIGH_FRACTION;
++                                if (Cover.ChooseSlot(in sp, in view, in w.o, new float2(p.x + 0.5f, p.y + 0.5f), macro, rough, c.height, c.water, c.regional, 1) == Cover.High)
++                                    r.wouldHigh[f]++;
++                            }
+                         }
+                     }
++                    return r;
++                });
++                foreach (var r in parts)
++                {
++                    for (int b = 0; b < GenBiome.Count; b++)
++                    {
++                        tot[b] += r.tot[b];
++                        for (int s = 0; s < Cover.SlotCount; s++) count[b, s] += r.count[b * Cover.SlotCount + s];
++                    }
++                    highShape += r.highShape; landN += r.landN;
++                    for (int f = 0; f < 3; f++) wouldHigh[f] += r.wouldHigh[f];
+                 }
+                 sb.AppendLine($"seed {seed}");
+                 int[] slotTotal = new int[Cover.SlotCount];
+@@ -268,28 +288,46 @@ namespace TerrainGen.Tests
+                 const int WIN = 48, WINDOWS = 40;
+                 var acc = new long[GenBiome.Count + 1, 6];   // pairs, edges before, edges after, voxels, isolated before, after
+                 int placed = 0, guard = 0;
+-                while (placed < WINDOWS && guard++ < 4000)
++                // Task 184c: the same RNG draws in the same order on the main thread; the
++                // windows of a batch of candidates build on worker threads; the candidates are
++                // then taken IN ORDER until 40 are placed (later ones are dropped unused, and the
++                // rng is not read after this loop), so the windows taken = the serial loop's.
++                const int BATCH = 16;
++                var cand = new List<int2>(BATCH);
++                while (placed < WINDOWS && guard < 4000)
+                 {
+-                    int n = w.spec.mapCells, cv = w.spec.mapCellVoxels;
+-                    int cx = rng.NextInt(2, n - 2), cz = rng.NextInt(2, n - 2);
+-                    if (w.map.Height[cz * n + cx] <= Cover.SHORE_ABOVE + 10) continue;
+-                    int x0 = cx * cv, z0 = cz * cv;
+-                    var b0 = Window(in w, in w.off, x0, z0, WIN, out _, out bool wet0);
+-                    var b1 = Window(in w, in w.spec, x0, z0, WIN, out byte biome, out bool wet1);
+-                    if (wet0 || wet1) continue;   // lakes and rivers: the water is the top
+-                    placed++;
+-                    foreach (int row in new[] { biome, GenBiome.Count })
++                    cand.Clear();
++                    while (cand.Count < BATCH && guard++ < 4000)
++                    {
++                        int n = w.spec.mapCells, cv = w.spec.mapCellVoxels;
++                        int cx = rng.NextInt(2, n - 2), cz = rng.NextInt(2, n - 2);
++                        if (w.map.Height[cz * n + cx] <= Cover.SHORE_ABOVE + 10) continue;
++                        cand.Add(new int2(cx * cv, cz * cv));
++                    }
++                    var win = TestPar.Map(cand.Count, (k, ck) =>
+                     {
+-                        for (int k = 0; k < WIN; k++)
+-                        for (int i = 0; i < WIN; i++)
++                        var b0w = Window(in w, in w.off, cand[k].x, cand[k].y, WIN, out _, out bool wet0w);
++                        var b1w = Window(in w, in w.spec, cand[k].x, cand[k].y, WIN, out byte biomew, out bool wet1w);
++                        return (b0w, b1w, biomew, wet0w || wet1w);
++                    });
++                    for (int ci = 0; ci < win.Length && placed < WINDOWS; ci++)
++                    {
++                        var (b0, b1, biome, wet) = win[ci];
++                        if (wet) continue;   // lakes and rivers: the water is the top
++                        placed++;
++                        foreach (int row in new[] { biome, GenBiome.Count })
+                         {
+-                            int a = k * WIN + i;
+-                            if (i + 1 < WIN) { acc[row, 0]++; if (b0[a] != b0[a + 1]) acc[row, 1]++; if (b1[a] != b1[a + 1]) acc[row, 2]++; }
+-                            if (k + 1 < WIN) { acc[row, 0]++; if (b0[a] != b0[a + WIN]) acc[row, 1]++; if (b1[a] != b1[a + WIN]) acc[row, 2]++; }
+-                            if (i == 0 || k == 0 || i == WIN - 1 || k == WIN - 1) continue;
+-                            acc[row, 3]++;
+-                            if (Isolated(b0, a, WIN)) acc[row, 4]++;
+-                            if (Isolated(b1, a, WIN)) acc[row, 5]++;
++                            for (int k = 0; k < WIN; k++)
++                            for (int i = 0; i < WIN; i++)
++                            {
++                                int a = k * WIN + i;
++                                if (i + 1 < WIN) { acc[row, 0]++; if (b0[a] != b0[a + 1]) acc[row, 1]++; if (b1[a] != b1[a + 1]) acc[row, 2]++; }
++                                if (k + 1 < WIN) { acc[row, 0]++; if (b0[a] != b0[a + WIN]) acc[row, 1]++; if (b1[a] != b1[a + WIN]) acc[row, 2]++; }
++                                if (i == 0 || k == 0 || i == WIN - 1 || k == WIN - 1) continue;
++                                acc[row, 3]++;
++                                if (Isolated(b0, a, WIN)) acc[row, 4]++;
++                                if (Isolated(b1, a, WIN)) acc[row, 5]++;
++                            }
+                         }
+                     }
+                 }
+@@ -307,6 +345,15 @@ namespace TerrainGen.Tests
+             Assert.IsEmpty(fails, string.Join("; ", fails));
+         }
+ 
++        /// Task 184c: one block of land points' counts (worker-owned).
++        private sealed class CoverPart
++        {
++            public readonly int[] count = new int[GenBiome.Count * Cover.SlotCount];
++            public readonly int[] tot = new int[GenBiome.Count];
++            public readonly int[] wouldHigh = new int[3];
++            public int highShape, landN;
++        }
++
+         private static bool Isolated(byte[] t, int a, int win)
+         {
+             int d = (t[a] != t[a - 1] ? 1 : 0) + (t[a] != t[a + 1] ? 1 : 0) + (t[a] != t[a - win] ? 1 : 0) + (t[a] != t[a + win] ? 1 : 0);
+diff --git a/Assets/TerrainGen/Tests/FluidAtRestTests.cs b/Assets/TerrainGen/Tests/FluidAtRestTests.cs
+index 4062546..41a6c24 100644
+--- a/Assets/TerrainGen/Tests/FluidAtRestTests.cs
++++ b/Assets/TerrainGen/Tests/FluidAtRestTests.cs
+@@ -159,8 +159,8 @@ namespace TerrainGen.Tests
+         }
+ 
+         [Category("Slow")]   // one shared v4 map per case, then ~1-2 min of tiles
+-        [TestCase(42u)]
+-        [TestCase(7u, Category = "Nightly")]      // task 184b: 42 + 31337 (the adversarial river seed) in SUITE=all
++        [TestCase(42u, Category = "Nightly")]   // task 184c (option (a), supervisor 2026-11-07): SUITE=all keeps 31337 only
++        [TestCase(7u, Category = "Nightly")]      // task 184b; 184c: 31337 alone in SUITE=all -- the only one of 42 / 31337 with the volcano (5.5 M lava columns checked)
+         [TestCase(2026u, Category = "Nightly")]    // task 179: the shaped rivers on all four route seeds
+         [TestCase(31337u)]
+         public void RiverSeaLava_AreAtRest(uint seed)
+diff --git a/Assets/TerrainGen/Tests/LakeLevelTests.cs b/Assets/TerrainGen/Tests/LakeLevelTests.cs
+index b722a36..eb3d7e9 100644
+--- a/Assets/TerrainGen/Tests/LakeLevelTests.cs
++++ b/Assets/TerrainGen/Tests/LakeLevelTests.cs
+@@ -187,8 +187,8 @@ namespace TerrainGen.Tests
+         }
+ 
+         [Category("Slow")]   // one shared v4 map per case (~30 s to build when not cached)
+-        [TestCase(42u)]
+-        [TestCase(7u, Category = "Nightly")]      // task 184b: 42 + 31337 (the adversarial river seed) in SUITE=all
++        [TestCase(42u, Category = "Nightly")]   // task 184c (option (a), supervisor 2026-11-07): SUITE=all keeps 31337 only
++        [TestCase(7u, Category = "Nightly")]      // task 184b; 184c: 31337 alone in SUITE=all (TRADEOFF: 42 has 28x the exact lake checks; 51 vs 90 lakes)
+         [TestCase(2026u, Category = "Nightly")]
+         [TestCase(31337u)]
+         public void LakeWater_IsAtRest(uint seed)
+diff --git a/Assets/TerrainGen/Tests/LakeShoreTests.cs b/Assets/TerrainGen/Tests/LakeShoreTests.cs
+index 77ff072..5a9baa1 100644
+--- a/Assets/TerrainGen/Tests/LakeShoreTests.cs
++++ b/Assets/TerrainGen/Tests/LakeShoreTests.cs
+@@ -114,8 +114,8 @@ namespace TerrainGen.Tests
+         }
+ 
+         [Category("Slow")]   // one shared v4 map per case
+-        [TestCase(42u)]
+-        [TestCase(7u, Category = "Nightly")]      // task 184b: 42 + 31337 (the adversarial river seed) in SUITE=all
++        [TestCase(42u, Category = "Nightly")]   // task 184c (option (a), supervisor 2026-11-07): SUITE=all keeps 31337 only
++        [TestCase(7u, Category = "Nightly")]      // task 184b; 184c: 31337 alone in SUITE=all -- its ON GRID share 10.24 % is the closest to the 12.5 % gate
+         [TestCase(2026u, Category = "Nightly")]
+         [TestCase(31337u)]
+         public void LakeShore_IsNotGridAligned(uint seed)
+diff --git a/Assets/TerrainGen/Tests/LandSigTests.cs b/Assets/TerrainGen/Tests/LandSigTests.cs
+index 2380041..9d190b0 100644
+--- a/Assets/TerrainGen/Tests/LandSigTests.cs
++++ b/Assets/TerrainGen/Tests/LandSigTests.cs
+@@ -302,7 +302,7 @@ namespace TerrainGen.Tests
+             }
+         }
+ 
+-        [Test]
++        [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+         public void Plane_ZeroOnKeepOut_PresentPerLandform()
+         {
+             foreach (uint seed in new[] { 42u, 7u })
+diff --git a/Assets/TerrainGen/Tests/MaterialRuleTests.cs b/Assets/TerrainGen/Tests/MaterialRuleTests.cs
+index 025eaab..fccaf49 100644
+--- a/Assets/TerrainGen/Tests/MaterialRuleTests.cs
++++ b/Assets/TerrainGen/Tests/MaterialRuleTests.cs
+@@ -398,67 +398,99 @@ namespace TerrainGen.Tests
+             var oasisMats = new Dictionary<int, long>();
+             foreach (uint seed in SEEDS)
+             {
+-                var w = Get(seed);
++                var w = Get(seed);   // the map builds on the main thread (its jobs); the rows only read it
+                 var view = w.map.View;
+                 int G = 24 * 10;   // 24 m grid over the island's box
+                 int half = (int)(w.off.islandRadius * 1.25f);
+                 int cxW = w.off.worldSizeVoxels / 2;
+                 long seedCols = 0;
+-                for (int z = cxW - half; z < cxW + half; z += G)
+-                for (int x = cxW - half; x < cxW + half; x += G)
++                // Task 184c: one grid row (z) per worker; each row fills its own MrRow, the main
++                // thread replays the first failed assert in row order and sums the rows in order.
++                int z0 = cxW - half, rows = (2 * half + G - 1) / G;
++                var rr = TestPar.Map(rows, (ri0, ck) =>
+                 {
+-                    var c = S(in w.on, in w, x, z);
+-                    if (c.height <= w.off.seaLevelY) continue;
+-                    int slot = GroundRules.Slot(c.mrSlot);
+-                    byte b = c.surfBiome;
+-                    seedCols++; colsN[b]++; slotN[b, slot]++;
+-                    float st = Step(in w.on, in w, x, z, c.height);
+-                    // the table: material at each depth (first solid at or under it)
+-                    if (c.stampMat == 0 && !c.stamp3D)
++                    var r = new MrRow();
++                    int z = z0 + ri0 * G;
++                    for (int x = cxW - half; x < cxW + half; x += G)
+                     {
+-                        var cd = DetailField.PrepareColumn(in w.on, in w.o, x, z);
+-                        for (int di = 0; di < DEPTHS.Length; di++)
++                        var c = S(in w.on, in w, x, z);
++                        if (c.height <= w.off.seaLevelY) continue;
++                        int slot = GroundRules.Slot(c.mrSlot);
++                        byte b = c.surfBiome;
++                        r.seedCols++; r.colsN[b]++; r.slotN[b * GroundRules.SlotCount + slot]++;
++                        float st = Step(in w.on, in w, x, z, c.height);
++                        // the table: material at each depth (first solid at or under it)
++                        if (c.stampMat == 0 && !c.stamp3D)
+                         {
+-                            byte m = DetailField.Material(in w.on, in w.o, in c, in cd, st, x, c.height - DEPTHS[di], z);
+-                            matN[b, di][m] = matN[b, di].TryGetValue(m, out long k) ? k + 1 : 1;
++                            var cd = DetailField.PrepareColumn(in w.on, in w.o, x, z);
++                            for (int di = 0; di < DEPTHS.Length; di++)
++                            {
++                                byte m = DetailField.Material(in w.on, in w.o, in c, in cd, st, x, c.height - DEPTHS[di], z);
++                                r.Count(r.Mat(b, di), m);
++                            }
++                        }
++                        ShapeField.SampleMap(in view, x + 0.5f, z + 0.5f, out float macro, out float rough);
++                        var ri = GroundRules.Inputs(in w.on, in view, in w.o, new float2(x + 0.5f, z + 0.5f), macro, rough, false, 1, in c);
++                        // river / lake bank across a biome border: both sides' banks occur
++                        byte bA = DetailField.RockA(in c), bB = DetailField.RockB(in c);
++                        if (slot == GroundRules.Hollow && bA != bB)
++                        {
++                            r.borderWet++;
++                            if (b == bA) r.borderWetA++; else r.borderWetB++;
++                        }
++                        // oasis: a desert bank
++                        if (slot == GroundRules.Hollow && b == GenBiome.Desert && !(c.water > c.height) && c.stampMat == 0 && !(st > DetailField.SHEER_STEP))
++                        {
++                            r.oasis++;
++                            byte top = DetailField.TopMaterial(in w.on, in c, st, in w.o, x, z);
++                            r.Count(r.oasisMats, top);
++                            int xx = x, zz = z;
++                            ck.That(top == GenMat.Grass || top == GenMat.Mud || top == GenMat.RiverLip,
++                                    () => Assert.IsTrue(false, $"oasis top {top} at ({xx},{zz})"));
++                        }
++                        // tall cliff: a > 60 deg 6 m slope is steep or bare; a sheer face shows the biome's stone
++                        if (ri.slopeDeg > 60f && !ri.shoreLow && !ri.underWater)
++                        {
++                            r.cliffs++;
++                            int xx = x, zz = z;
++                            ck.That(slot == GroundRules.Steep || slot == GroundRules.Bare,
++                                    () => Assert.IsTrue(false, $"cliff slot {slot} at ({xx},{zz}) seed {seed}"));
++                            if (st > DetailField.SHEER_STEP && c.lipLo == 0 && c.stampMat == 0)
++                            {
++                                byte want = GroundRules.Stone(DetailField.RockA(in c)), got = DetailField.TopMaterial(in w.on, in c, st, in w.o, x, z);
++                                ck.That(want == got, () => Assert.AreEqual(want, got, "a sheer face is the biome's stone"));
++                            }
++                        }
++                        // canyon floor: gentle ground under > 46 deg within 20 m upslope is never plain flat / bare
++                        if (ri.slopeDeg < 20f && ri.upSlopeDeg > 47f && !ri.route)
++                        {
++                            r.canyon++;
++                            int xx = x, zz = z;
++                            ck.That(slot == GroundRules.Scree || slot == GroundRules.Hollow || slot == GroundRules.High || slot == GroundRules.Shore,
++                                    () => Assert.IsTrue(false, $"canyon floor slot {GroundRules.SlotName(slot)} at ({xx},{zz}) seed {seed}"));
+                         }
+                     }
+-                    ShapeField.SampleMap(in view, x + 0.5f, z + 0.5f, out float macro, out float rough);
+-                    var ri = GroundRules.Inputs(in w.on, in view, in w.o, new float2(x + 0.5f, z + 0.5f), macro, rough, false, 1, in c);
+-                    // river / lake bank across a biome border: both sides' banks occur
+-                    byte bA = DetailField.RockA(in c), bB = DetailField.RockB(in c);
+-                    if (slot == GroundRules.Hollow && bA != bB)
+-                    {
+-                        borderWet++;
+-                        if (b == bA) borderWetA++; else borderWetB++;
+-                    }
+-                    // oasis: a desert bank
+-                    if (slot == GroundRules.Hollow && b == GenBiome.Desert && !(c.water > c.height) && c.stampMat == 0 && !(st > DetailField.SHEER_STEP))
+-                    {
+-                        oasis++;
+-                        byte top = DetailField.TopMaterial(in w.on, in c, st, in w.o, x, z);
+-                        oasisMats[top] = oasisMats.TryGetValue(top, out long k) ? k + 1 : 1;
+-                        Assert.IsTrue(top == GenMat.Grass || top == GenMat.Mud || top == GenMat.RiverLip, $"oasis top {top} at ({x},{z})");
+-                    }
+-                    // tall cliff: a > 60 deg 6 m slope is steep or bare; a sheer face shows the biome's stone
+-                    if (ri.slopeDeg > 60f && !ri.shoreLow && !ri.underWater)
+-                    {
+-                        cliffs++;
+-                        Assert.IsTrue(slot == GroundRules.Steep || slot == GroundRules.Bare, $"cliff slot {slot} at ({x},{z}) seed {seed}");
+-                        if (st > DetailField.SHEER_STEP && c.lipLo == 0 && c.stampMat == 0)
+-                            Assert.AreEqual(GroundRules.Stone(DetailField.RockA(in c)), DetailField.TopMaterial(in w.on, in c, st, in w.o, x, z), "a sheer face is the biome's stone");
+-                    }
+-                    // canyon floor: gentle ground under > 46 deg within 20 m upslope is never plain flat / bare
+-                    if (ri.slopeDeg < 20f && ri.upSlopeDeg > 47f && !ri.route)
++                    return r;
++                });
++                foreach (var r in rr)   // row order = the serial loop's order
++                {
++                    seedCols += r.seedCols;
++                    for (int b = 0; b < GenBiome.Count; b++)
+                     {
+-                        canyon++;
+-                        Assert.IsTrue(slot == GroundRules.Scree || slot == GroundRules.Hollow || slot == GroundRules.High || slot == GroundRules.Shore,
+-                                      $"canyon floor slot {GroundRules.SlotName(slot)} at ({x},{z}) seed {seed}");
++                        colsN[b] += r.colsN[b];
++                        for (int s = 0; s < GroundRules.SlotCount; s++) slotN[b, s] += r.slotN[b * GroundRules.SlotCount + s];
++                        for (int di = 0; di < DEPTHS.Length; di++)
++                            if (r.mat[b * DEPTHS.Length + di] != null)
++                                foreach (var kv in r.mat[b * DEPTHS.Length + di]) MrRow.Add(matN[b, di], kv.Key, kv.Value);
+                     }
++                    borderWet += r.borderWet; borderWetA += r.borderWetA; borderWetB += r.borderWetB;
++                    oasis += r.oasis; cliffs += r.cliffs; canyon += r.canyon;
++                    foreach (var kv in r.oasisMats) MrRow.Add(oasisMats, kv.Key, kv.Value);
+                 }
+                 // lake outlets: dry gentle ground within 4 m of the junction's water, at most 0.5 m over it, is a bank
+-                int n = w.off.mapCells, cv = w.off.mapCellVoxels, outlets = 0;
+-                for (int i = 0; i < n * n && outlets < 40; i += 7)
++                int n = w.off.mapCells, cv = w.off.mapCellVoxels;
++                var outletCells = new List<int>();   // the serial scan's first 40 (cheap), then one outlet per worker
++                for (int i = 0; i < n * n && outletCells.Count < 40; i += 7)
+                 {
+                     if (w.map.WaterClass[i] != Hydrology.LAKE) continue;
+                     int ix = i % n, iz = i / n; bool river = false;
+@@ -467,8 +499,13 @@ namespace TerrainGen.Tests
+                         int j = (iz + dz) * n + ix + dx;
+                         if (j >= 0 && j < n * n && w.map.WaterClass[j] == Hydrology.RIVER) river = true;
+                     }
+-                    if (!river) continue;
+-                    outlets++;
++                    if (river) outletCells.Add(i);
++                }
++                int outlets = outletCells.Count;
++                var oc = TestPar.Map(outlets, (k, ck) =>
++                {
++                    long cols = 0, wet = 0;
++                    int i = outletCells[k], ix = i % n, iz = i / n;
+                     for (int z = iz * cv - 2 * cv; z < iz * cv + 3 * cv; z += 20)
+                     for (int x = ix * cv - 2 * cv; x < ix * cv + 3 * cv; x += 20)
+                     {
+@@ -478,13 +515,16 @@ namespace TerrainGen.Tests
+                         if (ri.shoreLow || ri.underWater) continue;
+                         if (!GroundRules.NearestWater(in view, new float2(x + 0.5f, z + 0.5f), out float wd, out float wl)) continue;
+                         if (wd > 40f || c.height - (w.off.seaLevelY + (int)math.floor(wl)) > 5) continue;
+-                        outletCols++;
++                        cols++;
+                         int slot = GroundRules.Slot(c.mrSlot);
+-                        Assert.IsTrue(slot == GroundRules.Hollow || slot == GroundRules.Steep || slot == GroundRules.Bare,
+-                                      $"outlet bank slot {GroundRules.SlotName(slot)} at ({x},{z}) seed {seed}");
+-                        if (slot == GroundRules.Hollow) outletWet++;
++                        int xx = x, zz = z;
++                        ck.That(slot == GroundRules.Hollow || slot == GroundRules.Steep || slot == GroundRules.Bare,
++                                () => Assert.IsTrue(false, $"outlet bank slot {GroundRules.SlotName(slot)} at ({xx},{zz}) seed {seed}"));
++                        if (slot == GroundRules.Hollow) wet++;
+                     }
+-                }
++                    return (cols, wet);
++                });
++                foreach (var v in oc) { outletCols += v.Item1; outletWet += v.Item2; }
+                 rep.AppendLine($"seed {seed}: {seedCols} land columns on a 24 m grid, {outlets} lake outlets");
+             }
+             rep.AppendLine($"adversarial: banks in a biome border zone {borderWet} (skin = side A {borderWetA}, side B {borderWetB}); "
+@@ -538,6 +578,19 @@ namespace TerrainGen.Tests
+             Debug.Log(t.ToString());
+         }
+ 
++        /// Task 184c: one grid row's share of FourSeeds_AdversarialCases_AndTheTable (worker-owned).
++        private sealed class MrRow
++        {
++            public readonly long[] slotN = new long[GenBiome.Count * GroundRules.SlotCount];
++            public readonly long[] colsN = new long[GenBiome.Count];
++            public readonly Dictionary<int, long>[] mat = new Dictionary<int, long>[GenBiome.Count * DEPTHS.Length];
++            public readonly Dictionary<int, long> oasisMats = new Dictionary<int, long>();
++            public long seedCols, borderWet, borderWetA, borderWetB, oasis, cliffs, canyon;
++            public Dictionary<int, long> Mat(int b, int di) => mat[b * DEPTHS.Length + di] ??= new Dictionary<int, long>();
++            public void Count(Dictionary<int, long> d, int m) => Add(d, m, 1);
++            public static void Add(Dictionary<int, long> d, int m, long k) => d[m] = d.TryGetValue(m, out long v) ? v + k : k;
++        }
++
+         private static string MatName(byte m)
+         {
+             foreach (var f in typeof(GenMat).GetFields())
+diff --git a/Assets/TerrainGen/Tests/StampFitTests.cs b/Assets/TerrainGen/Tests/StampFitTests.cs
+index 5fb2aa9..cd8a4b0 100644
+--- a/Assets/TerrainGen/Tests/StampFitTests.cs
++++ b/Assets/TerrainGen/Tests/StampFitTests.cs
+@@ -381,7 +381,7 @@ namespace TerrainGen.Tests
+         }
+ 
+         // ------------------------------------------------------------------ hoops
+-        [Test]
++        [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+         public void Hoops_OnlyOnARiseOrInRock_FourSeeds_AndThePlain()
+         {
+             var lines = new List<string>(); int keptAll = 0, droppedAll = 0;
+diff --git a/Assets/TerrainGen/Tests/TownTests.cs b/Assets/TerrainGen/Tests/TownTests.cs
+index 05c2928..434fb8f 100644
+--- a/Assets/TerrainGen/Tests/TownTests.cs
++++ b/Assets/TerrainGen/Tests/TownTests.cs
+@@ -252,7 +252,7 @@ namespace TerrainGen.Tests
+                 h = (h ^ (uint)v) * 16777619u;
+         }
+ 
+-        [Test]
++        [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+         public void Flatten_OffPins_OutsideIdentical()
+         {
+             var log = new StringBuilder("Task 190 flatten: OFF pins, ON outside identical, disc at the pad, ring between\n");
+diff --git a/Assets/TerrainGen/Tests/WorldMapBurstTests.cs b/Assets/TerrainGen/Tests/WorldMapBurstTests.cs
+index a9cc7c6..f1babe3 100644
+--- a/Assets/TerrainGen/Tests/WorldMapBurstTests.cs
++++ b/Assets/TerrainGen/Tests/WorldMapBurstTests.cs
+@@ -54,7 +54,7 @@ namespace TerrainGen.Tests
+ 
+         /// Burst self-consistency: a second build of the same spec is the same
+         /// map and record, byte for byte.
+-        [Test]
++        [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
+         public void Seed42V4_SecondBuildIsIdentical()
+         {
+             var a = SharedMaps.Get(TerrainSpec.SizeClass2(42u));
+diff --git a/TASKS.md b/TASKS.md
+index 6102495..ce20f1e 100644
+--- a/TASKS.md
++++ b/TASKS.md
+@@ -2123,3 +2123,16 @@ mid-snapshot, == scratch), `Reserve_GrowsToGrowCapExactly_KeepsContents`; all ea
+ (`run-cost-split.sh EXTRA="-costpaths torch -tfl3 1"`, `Logs/costsplit_2026-11-19_090913.txt`, 28 torches): CPU allocated 31.0 -> 15.9 MB,
+ GPU 20.0 -> 9.25 MB, scratch peak 26-27 -> 13.1 MB, fill 5.3 -> 14.4 s (one job), exact + GPU readback + twin probe PASS at every step;
+ main-thread p99 NOT under 1 ms (fill 3.6, edits 2.6-6.1 ms): upload (236's one span per buffer re-sends ~4 MB per 1,024-brick merge) and merge apply.
++
++Task 184c (test suite, last minutes; supervisor 2026-11-07 options (a) + (c) of 184b): (a) the per-seed generator tests
++FluidAtRest.RiverSeaLava / LakeShore / LakeLevel / OreRule.FourSeeds keep seed 31337 ONLY in `SUITE=all`; 42 (with 7 and 2026) is Nightly.
++Data: 31337 has the volcano (FluidAtRest checks 5.5 M lava columns; 42 none), LakeShore's ON GRID 10.24 % is the closest to its 12.5 % gate,
++OreRule's mutant M5b (start cells skip the depth guard) fails on 42 AND on 31337; TRADEOFF: LakeLevel(42) has 28x 31337's exact lake checks
++(Nightly keeps it). (c) `TestPar` (one copy per test assembly: `TerrainGen/Tests/TestPar.cs`, `CoreEngine/Tests/TestPar.cs`): a loop's rows on
++worker threads, each row writes only its own result, asserts recorded with `ck.That(ok, () => Assert...)` and REPLAYED on the main thread in row
++order (same first failure, same message), results merged in row order (integer sums; dictionaries in order = serial insertion order); chunk /
++shell generation stays on the main thread (Burst jobs). Used by MaterialRule.FourSeeds (grid rows + lake outlets), Cover.FourSeeds (point blocks
+++ speckle windows in batches of 16, the RNG drawn in the serial order), OreRule.FourSeeds (exposure scans per stack row, deposit table rows),
++FluidPocket.Sites (deep-pocket search rows, per-chunk diff counts; + per-section `time:` lines in `pockets183/sites.txt`), MaterialRuleChunk.Shells
++(compare slabs). Nightly `*_SerialEqualsParallel` (both `ParallelEquivalenceTests.cs`) run each test with `TestPar.Serial` true then false and
++require the same report bytes (timings masked). Logs: `Logs/overnight/184c/`. Result: HANDOFF 184c.
+diff --git a/run-editmode-tests.sh b/run-editmode-tests.sh
+index ab52ab7..f40a507 100755
+--- a/run-editmode-tests.sh
++++ b/run-editmode-tests.sh
+@@ -13,8 +13,10 @@
+ #        SUITE=nightly ./run-editmode-tests.sh  EVERYTHING (~1 h): before a merge
+ #                                            to main only (task 184b's third tier:
+ #                                            the big shell fills, long fuzzers, cost
+-#                                            reports, engine tests >= 2 s, seeds 7 /
+-#                                            2026 of the per-seed generator tests)
++#                                            reports, engine tests >= 2 s, seeds 42 /
++#                                            7 / 2026 of the per-seed generator tests
++#                                            -- task 184c: SUITE=all keeps 31337 --, and
++#                                            184c's serial-vs-parallel equivalence tests)
+ #        FILTER='<testFilter>' ...           only those tests (regex: escape "(42)"
+ #                                            as "\(42\)"); overrides SUITE
+ #        REPORTS=1 ...                       also the report-only tests

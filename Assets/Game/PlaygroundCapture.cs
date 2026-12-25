@@ -2126,6 +2126,11 @@ public partial class PlaygroundCapture : MonoBehaviour
               $"completion->admit wait mean {(smAdmit.AdmitWaitCount > 0 ? smAdmit.AdmitWaitMsTotal / smAdmit.AdmitWaitCount : 0):F1} ms  " +
               $"p50 {smAdmit.AdmitWaitQuantileMs(0.5):F0}  p95 {smAdmit.AdmitWaitQuantileMs(0.95):F0}  max {smAdmit.AdmitWaitMsMax:F0} ms   " +
               $"budget stops {smAdmit.AdmitBudgetStops}   load deficit at end {smAdmit.LoadDeficit()}   pending {smAdmit.PendingLoads}");
+            // Task 270b5: the streamer's eviction / failure counters over the whole launch.
+            L($"  VALVE (task 270b5, whole launch): evicted {smAdmit.ChunksEvictedTotal:N0} (LRU valve {smAdmit.LruEvictionsTotal:N0}, " +
+              $"in view {smAdmit.ValveInViewEvictionsTotal:N0}, in view near {smAdmit.ValveInViewNearEvictionsTotal:N0})   " +
+              $"admitted {smAdmit.ChunksAdmittedTotal:N0}   discarded on arrival {smAdmit.DiscardedOnArrivalTotal:N0}   " +
+              $"delta save failures {smAdmit.DeltaSaveFailuresTotal}   scratch leak reports {smAdmit.ScratchExhaustionWarnings}   generation errors {smAdmit.GenerationErrors}");
         }
         // Task 168e: the upload ring (row E) and the mirror's backlog at the end.
         L($"  UPLOAD (task 168e): ring {(VoxelEngine.Memory.UploadRing.On ? VoxelEngine.Memory.UploadRing.Shared.Report() : "OFF (SetData)")}   " +

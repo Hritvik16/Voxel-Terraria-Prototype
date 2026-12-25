@@ -1,0 +1,159 @@
+diff --git a/private/tmp/claude-270b3/clean/FluidCA.compute b/Assets/CoreEngine/Simulation/FluidCA.compute
+index e23f559..ca17b6f 100644
+--- a/private/tmp/claude-270b3/clean/FluidCA.compute
++++ b/Assets/CoreEngine/Simulation/FluidCA.compute
+@@ -221,10 +221,36 @@ RWStructuredBuffer<uint>      DebugCounters;
+ // ---- bit-packed per-cell state (task 270b3) ----
+ // 32 (Reacted) or 16 (WakeMark) cells share a word, so every SET is an InterlockedOr: a plain store would erase
+ // another thread's bit. Reads need no atomic: every reader is in a LATER dispatch than the writers.
+-bool IsReacted(int cell)   { return (ReactedBuffer[(uint)cell >> 5] & (1u << ((uint)cell & 31u))) != 0u; }
+-void MarkReacted(int cell) { InterlockedOr(ReactedBuffer[(uint)cell >> 5], 1u << ((uint)cell & 31u)); }
+-uint ReadWakeMark(int cell)           { return (WakeMark[(uint)cell >> 4] >> (((uint)cell & 15u) << 1)) & 3u; }
+-void SetWakeMark(int cell, uint mark) { InterlockedOr(WakeMark[(uint)cell >> 4], (mark & 3u) << (((uint)cell & 15u) << 1)); }
++RWStructuredBuffer<int> OldReacted;
++RWStructuredBuffer<int> OldWake;
++StructuredBuffer<int> OldRing;
++int4 _OldRingMask; int _OldRingShiftY, _OldRingShiftZ;
++// 19 reacted reads, 20 reacted mismatches, 21 wake reads, 22 nonzero mismatch, 23 broad: new only, 24 broad: old only,
++// 25 lookups, 26 lookup mismatch, 27 mark collisions: lateral home, 28 descend home, 29 descend d, 30 swap home, 31 swap d,
++// 32 collisions where the cell is not in a resident tile, 33 swap commits, 34 swap commits with ls == NONE
++bool IsReacted(int cell)
++{
++    bool n = (ReactedBuffer[(uint)cell >> 5] & (1u << ((uint)cell & 31u))) != 0u;
++    DBG(19); if (n != (OldReacted[cell] != 0)) DBG(20);
++    return n;
++}
++void MarkReacted(int cell) { InterlockedOr(ReactedBuffer[(uint)cell >> 5], 1u << ((uint)cell & 31u)); OldReacted[cell] = 1; }
++uint ReadWakeMark(int cell)
++{
++    uint n = (WakeMark[(uint)cell >> 4] >> (((uint)cell & 15u) << 1)) & 3u;
++    int o = OldWake[cell];
++    DBG(21); if ((n != 0u) != (o != 0)) DBG(22);
++    if ((n & 2u) != 0u && o != 2) DBG(23);
++    if ((n & 2u) == 0u && o == 2) DBG(24);
++    return n;
++}
++int RegionIndex(int3 v); int3 RegionVoxel(int i);
++void SetWakeMark(int cell, uint mark, uint cls)
++{
++    uint prev; InterlockedOr(WakeMark[(uint)cell >> 4], (mark & 3u) << (((uint)cell & 15u) << 1), prev);
++    OldWake[cell] = (int)mark;
++    if (((prev >> (((uint)cell & 15u) << 1)) & 3u) != 0u) { DBG(27u + cls); if (RegionIndex(RegionVoxel(cell)) != cell) DBG(32); }
++}
+ 
+ 
+ // ---- Material registry (A.7 flags + §7.4 tick intervals), 256 entries ----
+@@ -376,6 +402,9 @@ int RegionIndex(int3 v)
+ 
+     int3 tile = int3(v.x >> _TileShift, v.y >> _TileShift, v.z >> _TileShift);
+     int slot = LookupTileSlot(tile);
++    int3 ow = tile & _OldRingMask.xyz;
++    int oslot = OldRing[ow.x | (ow.y << _OldRingShiftY) | (ow.z << _OldRingShiftZ)];
++    DBG(25); if (oslot != slot) DBG(26);
+     if (slot < 0) return -1;                       // no tile here: sparse by design
+ 
+     int m = (1 << _TileShift) - 1;
+@@ -617,6 +646,7 @@ void CSClear(uint3 id : SV_DispatchThreadID)
+     int i;
+     if (!CellOfDispatch(LinearThread(id), i)) return;
+     ClaimBuffer[i] = NONE;
++    OldReacted[i] = 0; OldWake[i] = 0;
+     // A word of packed bits is cleared by the thread of its FIRST cell. Whole words only: a tile of >= 32 cells
+     // owns its words (slot << _TileCellShift is a multiple of 32), and a dense region is dispatched in full.
+     if (_Tiled == 0 || _TileCellShift >= 5)
+@@ -1044,8 +1074,9 @@ void CSCommit(uint3 id : SV_DispatchThreadID)
+         // material, or the CPU applies neither. src receives `light`.
+         EmitOp(dv, slot.materialID | OP_WAKE_BIT, hv, OP_HAS_SRC | OP_SWAP, light);
+         DBG(7);
+-        SetWakeMark(home, 2u);
+-        SetWakeMark((int)d, 2u);
++        DBG(33); if (ls == NONE) DBG(34);
++        SetWakeMark(home, 2u, 3u);
++        SetWakeMark((int)d, 2u, 4u);
+         SlotAtBuffer[d] = s;
+         SlotAtBuffer[home] = ls;
+         SetHome(slot, (int)d);
+@@ -1091,12 +1122,13 @@ void CSCommit(uint3 id : SV_DispatchThreadID)
+     // neighbour at the same level.
+     if (descended)
+     {
+-        SetWakeMark(home, 2u);
+-        SetWakeMark((int)d, 2u);
++        OldWake[home] = 1;
++        SetWakeMark(home, 2u, 1u);
++        SetWakeMark((int)d, 2u, 2u);
+     }
+     else
+     {
+-        SetWakeMark(home, 1u);
++        SetWakeMark(home, 1u, 0u);
+     }
+ 
+     SlotAtBuffer[home] = NONE;
+diff --git a/private/tmp/claude-270b3/clean/FluidGpuSimulation.cs b/Assets/CoreEngine/Simulation/FluidGpuSimulation.cs
+index 8cb2a86..134afd3 100644
+--- a/private/tmp/claude-270b3/clean/FluidGpuSimulation.cs
++++ b/Assets/CoreEngine/Simulation/FluidGpuSimulation.cs
+@@ -147,7 +147,7 @@ namespace VoxelEngine.Simulation
+         /// §10.4's per-subsystem diagnostic dump. See FluidCA.compute for the
+         /// slot meanings; they are duplicated in DebugCounterNames so a dump is
+         /// readable without opening the shader.
+-        public const int DebugSlots = 19;
++        public const int DebugSlots = 40;
+         public static readonly string[] DebugCounterNames =
+         {
+             "promote.seen", "promote.ALLOCATED", "promote.rej_owned", "promote.rej_notmobile",
+@@ -557,6 +557,10 @@ namespace VoxelEngine.Simulation
+             _counters = New(GraphicsBuffer.Target.Structured, 4, 4);
+             _dummyTileBuf = New(GraphicsBuffer.Target.Structured, 1, 4);
+             _dummyTileDirBuf = New(GraphicsBuffer.Target.Structured, 1, 16);
++            _oldReacted = New(GraphicsBuffer.Target.Structured, _cellCount, 4); _oldWake = New(GraphicsBuffer.Target.Structured, _cellCount, 4);
++            _oldReacted.SetData(new int[_cellCount]); _oldWake.SetData(new int[_cellCount]);
++            _oldRingArr = new int[tiles == null ? 1 : tiles.RingDimsTiles.x * tiles.RingDimsTiles.y * tiles.RingDimsTiles.z];
++            _oldRing = New(GraphicsBuffer.Target.Structured, _oldRingArr.Length, 4);
+             _dummyTileDirBuf.SetData(new[] { new int4(0, 0, 0, FluidTileMap.NO_TILE) });
+             for (int i = 0; i < RING; i++)
+             {
+@@ -744,6 +748,7 @@ namespace VoxelEngine.Simulation
+         private long CurrentMirrorStamp => Mirror?.UploadEpoch ?? long.MaxValue;
+ 
+         /// The tile's slot: resident, or acquired now (a full pool gives up a farther tile, TryDisplaceForWake).
++        private GraphicsBuffer _oldReacted, _oldWake, _oldRing; private int[] _oldRingArr;
+         private bool EnsureTileForWake(int3 tc, out int slot)
+         {
+             slot = Tiles.TryGetSlot(tc);
+@@ -1132,6 +1137,9 @@ namespace VoxelEngine.Simulation
+                 _activeScratch[_activeTileCount++] = slot;
+             }
+ 
++            for (int i = 0; i < _oldRingArr.Length; i++) _oldRingArr[i] = -1;
++            for (int i = 0; i < _residentScratch.Count; i++) _oldRingArr[Tiles.RingIndex(_residentScratch[i])] = Tiles.TryGetSlot(_residentScratch[i]);
++            _oldRing.SetData(_oldRingArr);
+             _tileDirectory.SetData(Tiles.HashTableData);
+             _tileCoords.SetData(_coordScratch);
+             if (_activeTileCount > 0) _activeTileSlots.SetData(_activeScratch, 0, 0, _activeTileCount);
+@@ -1190,6 +1198,8 @@ namespace VoxelEngine.Simulation
+             _cs.SetInt("_TileCellShift", tiled ? _tileCellShift : 0);
+             _cs.SetInt("_HomeShift", tiled ? _tileCellShift : 9);   // 9 = A.5's 512-cell brick
+             _cs.SetInt("_TileHashMask", tiled ? Tiles.HashMask : 0);
++            if (tiled) { var rd = Tiles.RingDimsTiles; _cs.SetInts("_OldRingMask", rd.x - 1, rd.y - 1, rd.z - 1, 0);
++                         _cs.SetInt("_OldRingShiftY", Log2(rd.x)); _cs.SetInt("_OldRingShiftZ", Log2(rd.x) + Log2(rd.y)); }
+             _cs.SetInt("_ActiveTileCount", _activeTileCount);
+             _cs.SetInt("_RecentreSeed", _recentreSeedTicks > 0 ? 1 : 0);
+             _cs.SetInt("_Tick", TickCount);
+@@ -1225,6 +1235,7 @@ namespace VoxelEngine.Simulation
+             {
+                 int k = _allKernels[i];
+                 _cs.SetBuffer(k, "TileDirectory", tileDirBuf);
++                _cs.SetBuffer(k, "OldReacted", _oldReacted); _cs.SetBuffer(k, "OldWake", _oldWake); _cs.SetBuffer(k, "OldRing", _oldRing);
+                 _cs.SetBuffer(k, "TileCoords", tileCoordsBuf);
+                 _cs.SetBuffer(k, "ActiveTileSlots", activeSlotsBuf);
+                 _cs.SetBuffer(k, "ClipmapBuffer", clipmap.ClipmapBuffer);
+@@ -1345,6 +1356,7 @@ namespace VoxelEngine.Simulation
+             _tileCoords?.Dispose(); _tileCoords = null;
+             _activeTileSlots?.Dispose(); _activeTileSlots = null;
+             _dummyTileBuf?.Dispose(); _dummyTileBuf = null;
++            _oldReacted?.Dispose(); _oldWake?.Dispose(); _oldRing?.Dispose();
+             _dummyTileDirBuf?.Dispose(); _dummyTileDirBuf = null;
+             for (int i = 0; i < RING; i++)
+             {

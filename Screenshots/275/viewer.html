@@ -1,0 +1,12 @@
+<html><body style="background:#111;color:#ddd;font-family:sans-serif">
+<h3>Task 275 river crossings (seed 42, midday, sun behind the camera): arrows = next / previous pose, Space = flip -roads 1 (crossings) / -roads 0 (today) at the same camera, Z = full size</h3>
+<div id=t></div><img id=i style="max-width:100%"><script>
+var p=['bridge_side','bridge_deck','ford','bridge_overhead150'],k=0,z=0,m=0;
+var cap={bridge_side:'the longest plank bridge (16.7 m) from 12 m off its side: deck, rails, piers into the river',
+bridge_deck:'standing on the path 5 m before the bridge, looking along the deck',
+ford:'a stepping-stone ford (5 stones) from 5 m: each stone 0.1-0.2 m over its own water',
+bridge_overhead150:'150 m over the bridge: the path, the bridge line across the river'};
+function s(){var f=p[k]+(m==1?'_off.png':'_on.png');document.getElementById('i').src=f;document.getElementById('i').style.maxWidth=z?'none':'100%';
+document.getElementById('t').textContent=(k+1)+'/'+p.length+'  '+f+'   ('+['ON (crossings)','OFF (today)'][m]+') -- '+cap[p[k]];}
+document.onkeydown=function(e){if(e.key==' '){m=1-m;}else if(e.key=='ArrowRight'){k=(k+1)%p.length;m=0;}else if(e.key=='ArrowLeft'){k=(k+p.length-1)%p.length;m=0;}else if(e.key=='z'||e.key=='Z'){z=1-z;}s();e.preventDefault();};s();
+</script></body></html>

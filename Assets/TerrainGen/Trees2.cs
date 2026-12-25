@@ -412,6 +412,7 @@ namespace TerrainGen
                                  int3 O, int h, byte biome, out LibInst t)
         {
             t = default;
+            if (Roads.NoTree(in spec, in map, O.x, O.z)) return false;   // task 271b: no trunk within 2.5 m of a path (-roads 1)
             ref var P = ref lib.protos[pi];
             // the crown stays over tree-plane cells (no crown over a road, town, feature or the sea)
             int R = P.reach, D = (R * 7) / 10;

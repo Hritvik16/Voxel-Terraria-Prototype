@@ -165,6 +165,15 @@
 // TASK 232: LOW-RES SUN's trace pass (see that block): one exact sun ray per 2x2 / 4x4 pixel block, after the primary
 // passes, written into every record of the block that shows the same face.
 #pragma kernel CSSunTrace VE_FAR_SHADE VE_SUN_TRACE
+// TASK 256 (AMENDMENT_8_18 step 1 = 247c, `-suncache 1`, OFF by default): the CACHED SUN SHADOW's build pass (one thread per
+// sun line, 16 x 16 lines per job) and its tile-key clear. VE_FAR_SHADE: the far map F's lines march the shells (ShellMarch).
+#pragma kernel CSSunCacheBuild VE_FAR_SHADE VE_SUNCACHE_BUILD
+#pragma kernel CSSunCacheClear VE_SUNCACHE_BUILD
+// TASK 262 (R3 of PLAN_JITTER_PROOF_REUSE.md, `-reusesub 1`, OFF by default): the queued faces' small passes, after the
+// primary passes and before CSSkyFillTrace: clear the two counts, compact the flagged records into lists, trace them.
+#pragma kernel CSReuseSubClear VE_REUSESUB_TRACE
+#pragma kernel CSReuseSubCompact VE_REUSESUB_TRACE
+#pragma kernel CSReuseSubTrace VE_FAR_SHADE VE_REUSESUB_TRACE
 #if defined(VE_FAR_SHADE) && !defined(VE_SHELL_DIAG)
 #define VE_SHELL_LEAN
 #endif
@@ -321,8 +330,32 @@ int _RayStats;
 #define RAY_STATS_ON false
 #endif
 #define RS_HDR  8u
+// Task 257: header [2..7] = the per-pixel history counters (once per in-bounds pixel, beside [1]): [2] sun temporal
+// lookups (task 56's keyed reuse, a pixel not on its tile's turn), [3] of them key hits; [4] sky-fill lookups, [5] key hits,
+// [6] compatible-neighbour priors (non-empty), [7] traced inline (orphans). C# twin RayStatsReport.HistLine.
+#define RS_HIST_SUN_LOOK   1u
+#define RS_HIST_SUN_KEY    2u
+#define RS_HIST_SKY_LOOK   4u
+#define RS_HIST_SKY_KEY    8u
+#define RS_HIST_SKY_PRIOR  16u
+#define RS_HIST_SKY_INLINE 32u
+// Task 262 (R3, -reusesub 1): words RS_R3 + 0..7 (C# twin RayStatsReport.R3Line): [0] sun key found only in the 4x4 block,
+// [1] sun 2x2 prior (queued), [2] sun block prior (queued), [3] sun edge (priors disagree: inline), [4] sun nothing (inline),
+// [5] sky orphan given a block value (queued), [6] sky orphan with none (still inline), [7] spare.
+#define RS_HIST_R3_SUNRING  64u
+#define RS_HIST_R3_SUNP1    128u
+#define RS_HIST_R3_SUNP2    256u
+#define RS_HIST_R3_SUNEDGE  512u
+#define RS_HIST_R3_SUNNONE  1024u
+#define RS_HIST_R3_SKYQ     2048u
+#define RS_HIST_R3_SKYINL   4096u
 #define RS_REC  200u
 #define RS_HIST 8u
+// Task 256: 8 words after the 12 records (RS_HDR + 12 x RS_REC): the sun cache path's counters (RayStatsReport.SunCacheLine):
+// [0] cache lookups, [1] of them in the near zone (< 12.8 m), [2] near legs run, [3] their ray steps (contact + leg),
+// [4] legs capped, [5] leg records taken from the history, [6] contact-only (no map), [7] all cache-path ray steps.
+#define RS_SC 2408u
+#define RS_R3 2416u   // task 262: 8 words after the sun cache's
 /// 0-63 exact, 64-1087 in 16s, 1088-5119 in 64s, 191 = 5120 and over (C# twin RayStatsReport.BinLow).
 uint RayStatsBin(uint s) { return s < 64u ? s : (s < 1088u ? 64u + ((s - 64u) >> 4) : min(128u + ((s - 1088u) >> 6), 191u)); }
 /// Camera distance in VOXELS (0.1 m) -> band 0-3 (10 / 40 / 82 m).
@@ -416,6 +449,11 @@ float4 _SunLowParams;   // task 232: x, y = dispatch width, height; z = render p
 #define SUN_LOW_ON false
 #endif
 float4x4 _PrevViewProj;
+// TASK 260 (R1, PLAN_JITTER_PROOF_REUSE.md): the sub-pixel jitter (render pixels, _TaaJitter's units) of the frame that
+// WROTE ShadowHistR / SkyHistR; (0, 0) with TAA/FSR off or `-reusejit 0`. Last frame's ray of pixel p ran through
+// p + 0.5 + _HistPrevJitter, so the reprojected point's nearest previous samples are found from ppf - _HistPrevJitter
+// (the three history probes subtract it; with 0 every lookup is exactly the old one). One float2, no new pass, 0 bytes.
+float2 _HistPrevJitter;
 int _TemporalShadows;
 int _ShadowHistValid;
 uint _ShadowFrame;
@@ -1430,23 +1468,56 @@ float3 BiomeTint(uint mat, int3 voxel)
     return lerp(b, a, smoothstep(0.2, 0.8, n)) * (0.96 + 0.08 * n);
 }
 
-float3 LookAlbedo(uint mat, int3 voxel)
+// ---- TASK 270c (look, owner 2026-11-28: task 270's P2): GRAIN FOOTPRINT FADE (`-grainfade`, RaymarchFeature.GrainFade) ----
+// _GrainFade: x mode (0 = the old LookAlbedo byte for byte, 1 = fade, 2 = every hash term at its mean: capture arm grain0),
+// y radians per dispatch pixel (2 tan(fov/2) / rows), z full px (1.5), w zero px (0.75). Each hash term is white noise
+// over its own cell (detail: the drawn cell, medium: 2 voxels, large: 8 voxels); once that cell is under ~1.5 render
+// pixels FSR 3's jitter samples a different cell every frame and never settles, so the term fades to its MEAN (detail 0,
+// medium smoothstep mean 0.4, large 0.5: the hashes are independent and the mix is bilinear in sL / sM, so the far
+// colour is exactly the average the jitter would have shown). The footprint is the face's SHORT screen axis:
+// cell x |n.d| / (t x y). Ground seen at a grazing angle is several pixels wide but under one pixel tall; task 270c's
+// first launch faded by t alone (cell / (t x y)) and removed nothing (town -3 %, play2 floor -2 %). At or above z px the
+// fade is skipped, so a near voxel's colour is the old one exactly. t <= 0: no fade (the far band: one colour per column).
+float4 _GrainFade;
+float GrainKeep(float cellVox, float tOverCos)
+{
+    float fp = cellVox / max(tOverCos * _GrainFade.y, 1e-6);   // the cell's short-axis footprint in render pixels
+    return smoothstep(_GrainFade.w, _GrainFade.z, fp);
+}
+// cosV = |dot(face normal, ray direction)| (1 = face on). Returns the fade of the 1-voxel (drawn cell) term in `keepD`
+// so the caller can fade task 226's per-voxel vary with the same footprint.
+float3 LookAlbedoFp(uint mat, int3 voxel, float cellVox, float t, float cosV, out float keepD)
 {
     float3 baseColor = MaterialAlbedoLook(mat);
     if (_BiomeTint != 0) baseColor *= BiomeTint(mat, voxel);
     float noiseLarge  = VoxelHash(voxel >> 3);
     float noiseMedium = VoxelHash(voxel >> 1);
     float noiseDetail = (VoxelHash(voxel) - 0.5) * 0.08;
+    float sL = smoothstep(0.2, 0.8, noiseLarge), sM = smoothstep(0.3, 0.9, noiseMedium);
+    keepD = 1.0;
+    if (_GrainFade.x != 0.0 && t > 0.0)
+    {
+        bool off = _GrainFade.x > 1.5;
+        float tc = t / max(cosV, 1e-3);
+        float fD = off ? 0.0 : GrainKeep(cellVox, tc);
+        float fM = off ? 0.0 : GrainKeep(max(cellVox, 2.0), tc);
+        float fL = off ? 0.0 : GrainKeep(max(cellVox, 8.0), tc);
+        keepD = fD;
+        if (fD < 1.0) noiseDetail *= fD;
+        if (fM < 1.0) sM = lerp(0.4, sM, fM);
+        if (fL < 1.0) sL = lerp(0.5, sL, fL);
+    }
     if (baseColor.g > baseColor.r && baseColor.g > baseColor.b)
     {
         float3 colorLush  = baseColor * float3(1.1, 1.1, 0.8);
         float3 colorOlive = baseColor * float3(0.8, 0.9, 0.6);
         float3 colorDeep  = baseColor * float3(0.5, 0.7, 0.5);
-        float3 mixColor = lerp(colorLush, colorOlive, smoothstep(0.2, 0.8, noiseLarge));
-        baseColor = lerp(mixColor, colorDeep, smoothstep(0.3, 0.9, noiseMedium));
+        float3 mixColor = lerp(colorLush, colorOlive, sL);
+        baseColor = lerp(mixColor, colorDeep, sM);
     }
     return baseColor + noiseDetail;
 }
+float3 LookAlbedo(uint mat, int3 voxel) { float k; return LookAlbedoFp(mat, voxel, 1.0, 0.0, 1.0, k); }
 
 // ---- TASK 226 (look, owner Q-AN 2026-11-16: "cheap look polish ... closer to Lay of the Land") ----
 // _LotlLook (RaymarchFeature.LotlLookBits; every bit ON by default, 0 = the pre-226 look byte for byte):
@@ -2215,6 +2286,58 @@ struct ShadowHit
 // (_MaxRayDistance, 128 m: shorter than the window's far corners); Stage F's clamp still applies.
 int _NearShadowShells;
 
+// TASK 252b (CAPTURE-ONLY cost arms `suncontact` / `suncontactnear`, AMENDMENT_8_18 sec. 3.2 / 6's 247b kill test; NOT a
+// product path, 0 everywhere but those two cost-split arms): far-shading primary kernels only. 1 = the tier-0 sun ray is
+// capped at SUN_CONTACT_CELLS DDA cells (8.18's contact ray, L_c), no roof skip, no coarse steps, no task 133 continuation,
+// plus 8 dummy taps of _SunContactTex (a constant 1x1 white texture: the 4 texels x 2 slots of 8.18 step 4); 2 = the same,
+// but a receiver closer than SUN_CONTACT_NEAR_VOX (8.18 NEAR_ZONE_VOX, 12.8 m) caps at 8 + SUN_CONTACT_LEG (NEAR_LEG_CAP)
+// cells: the near zone's leg on EVERY near face (an upper bound). gSunCellCap is the per-thread cap TraceShadowRay reads
+// (0 = none); the primary kernel sets it around its sun ray only, so sky-fill rays never see it.
+int _SunContactArm;
+Texture2D<float4> _SunContactTex;
+SamplerState sunct_point_clamp_sampler;
+#define SUN_CONTACT_CELLS 8
+#define SUN_CONTACT_LEG 128
+#define SUN_CONTACT_NEAR_VOX 128.0
+static int gSunCellCap = 0;
+
+// TASK 256 (AMENDMENT_8_18 step 1 = 247c; RaymarchFeature.SunCacheOn, `-suncache 1`, OFF by default): the CACHED SUN SHADOW.
+// Maps N0-N3 (0.05 / 0.1 / 0.2 / 0.4 m texels, receivers to 12.8 / 25.6 / 51.2 / 102.4 m) and F (1.6 m: blocked by the
+// shells up-sun of the window?), 3 slots each (prev / cur / next, crossfaded), 512 x 512 run-map texels per slot in ONE
+// Texture2DArray<uint> (15 slices: slice = map * 3 + slot), word = entry | exit << 16 in 1/16 voxel (8.18 sec. 1.2; F: bit 0 =
+// blocked). Tile keys (32 x 32 per slice) say which global tile a storage tile holds (toroidal `& 511`, the 6.2 phantom
+// trap). Slot basis (s toward the sun, U, V) and the integer anchor come from the CPU (SunCache.cs, twin SunCacheReference).
+// gSunDistCap: a per-thread DISTANCE cap (voxels) TraceShadowRay reads (0 = none), set only around the cache path's contact
+// ray + near leg (8.18 sec. 3.2 steps 2 and 4a), so every other ray is unchanged.
+int _SunCache;              // 1 = the cache path in the far-shading primaries and the sky-fill bounce leg
+int _SunCacheNear;          // 1 = the near zone (8.18 sec. 1.3a, `-suncachenear`)
+int _SunCacheNearFresh;     // 1 = an edit came within 25.6 m this frame: every near leg runs (no history read)
+float4 _SunCacheSlotS[15];  // xyz = s (toward the sun), w = this slot's texel (voxels)
+float4 _SunCacheSlotU[15];
+float4 _SunCacheSlotV[15];
+float4 _SunCacheSlotA[15];  // xyz = integer anchor voxel (the camera's chunk when the slot was made)
+float4 _SunCacheMapSel[5];  // per map: x = cur slice, y = prev slice (-1 none), z = crossfade alpha (prev -> cur), w = 1 live
+Texture2DArray<uint> _SunCacheTex;
+Texture2DArray<uint> _SunCacheKeys;
+#define SC_DEPTH_BASE 2048.0         // SunCacheReference.DEPTH_BASE_VOX
+#define SC_DEPTH_INV (1.0 / 16.0)    // 1 / DEPTH_UNIT
+#define SC_EPS 0.5                   // EPS_VOX
+#define SC_CONTACT 8.0               // CONTACT_CELLS (L_c)
+#define SC_LINE_OFFSET 0.125         // LINE_OFFSET_VOX (task 249's fix)
+#define SC_CLEAR 0xFFFEFFFEu         // CLEAR
+#define SC_KEY_NONE 0xFFFFFFFFu
+#define SC_NEAR_ZONE 128.0           // NEAR_ZONE_VOX
+#define SC_NEAR_BLEND_START 96.0     // NEAR_ZONE_VOX * (1 - NEAR_BLEND)
+#define SC_NEAR_LEG_CAP 128.0        // NEAR_LEG_CAP
+#define SC_NEAR_SLACK 2.0            // NEAR_LEG_SLACK_VOX
+#define SC_BLEND_BAND 0.1            // BLEND_BAND
+#if defined(VE_FAR_SHADE) && !defined(VE_SUNDEFER) && !defined(VE_SUNCACHE_BUILD)
+#define SUN_CACHE_ON (_SunCache != 0)
+#else
+#define SUN_CACHE_ON false
+#endif
+static float gSunDistCap = 0.0;
+
 /// Solid test at a tier, for C.10's near-miss scan.
 ///
 /// Out of the window means NO DATA, and no data must read as air -- returning
@@ -2363,6 +2486,7 @@ ShadowHit TraceShadowRay(int3 hitVoxel, int3 hitNormal, float3 sunDir,
 #endif
     // Stage F: an independent, shorter shadow clamp when one is configured.
     if (_ShadowMaxDistVoxels > 0.0) maxDist = min(maxDist, _ShadowMaxDistVoxels);
+    if (gSunDistCap > 0.0) maxDist = min(maxDist, gSunDistCap);   // task 256: the cache path's contact ray + near leg
 
     float m = 3.0e30;                 // C.10's minimum clearance/travel ratio
     float3 camVox = _CameraPos * 10.0;
@@ -2370,8 +2494,10 @@ ShadowHit TraceShadowRay(int3 hitVoxel, int3 hitNormal, float3 sunDir,
     int3 nrm = int3(0, 0, 0);         // the leap helpers want these; unused here
     int exitIters = 0, nonExitIters = 0;
 
+    int stepCap = gSunCellCap > 0 ? min(_MaxShadowSteps, gSunCellCap) : _MaxShadowSteps;   // task 252b (capture-only arms)
+
     [loop]
-    while (currentDist < maxDist && r.steps < _MaxShadowSteps)
+    while (currentDist < maxDist && r.steps < stepCap)
     {
         // Content-ceiling early exit. Same structural fact the primary ray
         // uses: above the highest chunk layer generation can produce, and
@@ -4622,7 +4748,7 @@ uint SunHistFetch(uint key, int3 fv, int3 fn, float shareT, float3 hpVox, uint w
     if (_ShadowHistValid == 0) return 0u;
     float4 pc = mul(_PrevViewProj, float4(hpVox * 0.1, 1.0));
     if (pc.w <= 1e-4) return 0u;
-    float2 ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height);
+    float2 ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height) - _HistPrevJitter;   // task 260
     int2 p0 = int2(floor(ppf));
     int2 dn = int2(ppf.x - p0.x >= 0.5 ? 1 : -1, ppf.y - p0.y >= 0.5 ? 1 : -1);
     int2 probes[4] = { p0, int2(p0.x + dn.x, p0.y), int2(p0.x, p0.y + dn.y), p0 + dn };
@@ -4686,6 +4812,317 @@ float SunTraceFace(int3 v, int3 n, uint shell)
         }
     }
     return vis;
+}
+#endif
+
+// ---- TASK 262 (R3 of PLAN_JITTER_PROOF_REUSE.md; owner Q-260 (a) 2026-11-22): SUB-PIXEL MISSES OUT OF THE BIG KERNEL ----
+// `-reusesub 0|1` (RaymarchFeature.ReuseSub, DEFAULT 0; capture arm `reusesub_on`). R1 (task 260) left ~31 % sun / ~8 % sky
+// misses at forest_eye 16 deg: faces smaller than a pixel that no previous sample landed on. Every miss traced INLINE, and a
+// SIMD group waits for its slowest lane, so scattered misses cost almost as much as tracing everything. With the switch:
+//  * SUN (task 56's keyed reuse, a pixel off its tile's turn): the records carry the FACE (task 232's SunRec form, the key is
+//    derived), and a key miss looks for (1) task 232's prior: >= SUN_PRIOR_MIN of the 2x2 probes on the same face plane
+//    (SunShareT), agreeing within SUN_AGREE; (2) only when the 2x2 decided nothing, the 4x4 BLOCK of last frame's records
+//    around the point: its own key anywhere there (exact), else >= SUN_PRIOR_MIN records of the same normal within the
+//    block's footprint (R3NearBad), agreeing. A prior shades THIS frame; its record is flagged (SUN_REC_PRIOR = queued) and
+//    the small passes below trace its own exact ray into it (SunTraceFace, the same ray the inline path traces), so from
+//    the next frame on it is exactly what the inline path would have stored. Priors that DISAGREE (a shadow edge or its
+//    penumbra) and pixels with no prior trace inline, as before. Shell hits (task 80's march) are unchanged.
+//  * SKY FILL (task 227's low path): an orphan (no record with samples, no compatible 2x2 prior) takes the first record of
+//    the 4x4 block with samples and the same normal within the block's footprint (SkyShareT(v, 4)), counts capped at
+//    SKY_PRIOR_N, for this frame's shade; its record keeps its own (empty) values, flagged (R3_SKY_Q in b's spare top bit),
+//    and the small passes fold its own sample (the inline path's: same seed, half, direction) into it BEFORE CSSkyFillTrace
+//    runs -- so the history is the inline path's exactly. No block value: inline, as before.
+//  * CSReuseSubClear (1 thread) -> CSReuseSubCompact (per pixel: the flagged records into two compact lists, R3Buf) ->
+//    CSReuseSubTrace (one lane per listed face; every lane traces): after both primary passes, before CSSkyFillTrace.
+//    The primary kernel gains NO buffer, no UAV (Metal's 8-UAV / 31-buffer limits, tasks 206 / 244) and no atomics.
+//    R3Buf = 2 counts + 2 x R3_CAP indices = 512 KB, allocated only while the switch is on. A list overflow drops the flag
+//    (sun: no record -> next frame decides anew; sky: the record stays empty -> next frame it is an orphan again).
+// The look risk (owner): a newly seen sub-pixel face shows a neighbour's value for one frame; FSR's accumulation hides
+// most of it. CPU twin ReuseSubReference (ReuseSubTests). Not with -sunfar > 0, the sun cache, -sunres 2|4, the roof
+// kernel or the sun-defer kernel (RaymarchFeature turns the bits off there).
+int _ReuseSub;              // bit 0 sun, bit 1 sky fill (RaymarchFeature.ReuseSub); 0 = today's paths exactly
+#define R3_CAP 65536u
+#define R3_SKY_Q 0x80000000u   // SkyRec.b's top bit: queued (a face's normal index is 0-5, so bit 31 is otherwise 0)
+#if defined(VE_FAR_SHADE) && !defined(VE_SUNDEFER) && !defined(VE_SUNCACHE_BUILD)
+#define R3_SUN_ON ((_ReuseSub & 1) != 0)
+#define R3_SKY_ON ((_ReuseSub & 2) != 0)
+#else
+#define R3_SUN_ON false
+#define R3_SKY_ON false
+#endif
+
+// Same normal, every axis within t voxels (Chebyshev, the plane offset included): the block-value rule. 0 = compatible.
+// Integer arithmetic only (task 227's Metal rule). CPU twin ReuseSubReference.NearBad.
+int R3NearBad(int3 v, int3 n, int3 rv, int3 rn, float t)
+{
+    int3 dn = abs(rn - n);
+    int3 d = abs(rv - v);
+    int over = max(0, max(max(d.x, d.y), d.z) - (int)floor(t));
+    return dn.x + dn.y + dn.z + over;
+}
+
+// The point's continuous previous-frame pixel, R1's jitter subtracted (as the three history probes). False = behind.
+bool R3Reproject(float4x4 vp, float3 hpVox, uint width, uint height, out float2 ppf)
+{
+    float4 pc = mul(vp, float4(hpVox * 0.1, 1.0));
+    ppf = float2(0.0, 0.0);
+    if (pc.w <= 1e-4) return false;
+    ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height) - _HistPrevJitter;
+    return true;
+}
+
+// R3's sun lookup. 1 = own key in the 2x2, 2 = 2x2 prior (agreeing), 3 = an EDGE (compatible records disagree: inline),
+// 0 = nothing (inline), 4 = own key in the 4x4 block, 5 = block prior (agreeing). vis = the value for 1, 2, 4, 5.
+// Plain ifs, no return inside a loop, no bool select (tasks 206 / 227). CPU twin ReuseSubReference.SunFetch.
+uint R3SunFetch(uint key, int3 fv, int3 fn, float3 hpVox, uint width, uint height, out float vis)
+{
+    vis = 1.0;
+    float2 ppf;
+    if (_ShadowHistValid == 0 || !R3Reproject(_PrevViewProj, hpVox, width, height, ppf)) return 0u;
+    int2 p0 = int2(floor(ppf));
+    int2 dn = int2(ppf.x - p0.x >= 0.5 ? 1 : -1, ppf.y - p0.y >= 0.5 ? 1 : -1);
+    int2 probes[4] = { p0, int2(p0.x + dn.x, p0.y), int2(p0.x, p0.y + dn.y), p0 + dn };
+    float shareT = SunShareT(fv);
+    uint kind = 0u, nComp = 0u;
+    float keyVis = 1.0, pFirst = 1.0, pMin = 2.0, pMax = -1.0;
+    [unroll]
+    for (int q = 3; q >= 0; q--)
+    {
+        int2 pp = probes[q];
+        if (pp.x >= 0 && pp.y >= 0 && pp.x < (int)width && pp.y < (int)height)
+        {
+            SunRec hv = ShadowHistR[(uint)pp.y * width + (uint)pp.x];
+            if (hv.b != SKY_REQ_NONE)
+            {
+                int3 hvV, hvN;
+                SkyReqUnpack(hv.a, hv.b, hvV, hvN);
+                float hvis = asfloat(hv.v & SUN_REC_VIS);
+                if (ShadowOriginKey(hvV + hvN) == key) { keyVis = hvis; kind = 1u; }
+                else if (SkyShareBad(fv, fn, hvV, hvN, shareT) == 0)
+                {
+                    pFirst = hvis; pMin = min(pMin, hvis); pMax = max(pMax, hvis); nComp += 1u;
+                }
+            }
+        }
+    }
+    if (kind == 1u) { vis = keyVis; return 1u; }
+    if (nComp >= SUN_PRIOR_MIN)
+    {
+        if (pMax - pMin <= SUN_AGREE) { vis = pFirst; return 2u; }
+        return 3u;
+    }
+    // The 4x4 block around the point (it holds the 2x2), scanned in row order; the first key / compatible record wins.
+    int2 b0 = int2(floor(ppf - 1.5));
+    float shareB = 1.0 + 4.0 * length((float3)fv + 0.5 - _CameraPos * 10.0) * _SunLowParams.z;   // 2 px of footprint
+    uint bKey = 0u, bComp = 0u;
+    float bKeyVis = 1.0, bFirst = 1.0, bMin = 2.0, bMax = -1.0;
+    [loop]
+    for (int k = 0; k < 16; k++)
+    {
+        int2 pp = b0 + int2(k & 3, k >> 2);
+        if (bKey == 0u && pp.x >= 0 && pp.y >= 0 && pp.x < (int)width && pp.y < (int)height)
+        {
+            SunRec hv = ShadowHistR[(uint)pp.y * width + (uint)pp.x];
+            if (hv.b != SKY_REQ_NONE)
+            {
+                int3 hvV, hvN;
+                SkyReqUnpack(hv.a, hv.b, hvV, hvN);
+                float hvis = asfloat(hv.v & SUN_REC_VIS);
+                if (ShadowOriginKey(hvV + hvN) == key) { bKeyVis = hvis; bKey = 1u; }
+                else if (R3NearBad(fv, fn, hvV, hvN, shareB) == 0)
+                {
+                    if (bComp == 0u) bFirst = hvis;
+                    bMin = min(bMin, hvis); bMax = max(bMax, hvis); bComp += 1u;
+                }
+            }
+        }
+    }
+    if (bKey != 0u) { vis = bKeyVis; return 4u; }
+    if (bComp >= SUN_PRIOR_MIN)
+    {
+        if (bMax - bMin <= SUN_AGREE) { vis = bFirst; return 5u; }
+        return 3u;
+    }
+    return 0u;
+}
+
+// R3's sky block value for an orphan: the first record of the 4x4 block (row order) with samples, the same normal and
+// within the block's footprint (R3NearBad, SkyShareT(v, 4)). 1 = found. CPU twin ReuseSubReference.SkyBlock.
+uint R3SkyBlock(int3 fv, int3 fn, float3 hpVox, uint width, uint height, out SkyRec found)
+{
+    found = SkyRecNone();
+    float2 ppf;
+    if (_SkyHistValid == 0 || !R3Reproject(_SkyPrevViewProj, hpVox, width, height, ppf)) return 0u;
+    int2 b0 = int2(floor(ppf - 1.5));
+    float shareB = SkyShareT(fv, 4.0);
+    uint got = 0u;
+    [loop]
+    for (int k = 0; k < 16; k++)
+    {
+        int2 pp = b0 + int2(k & 3, k >> 2);
+        if (got == 0u && pp.x >= 0 && pp.y >= 0 && pp.x < (int)width && pp.y < (int)height)
+        {
+            SkyRec hv = SkyHistR[(uint)pp.y * width + (uint)pp.x];
+            if (hv.b != SKY_REQ_NONE && (hv.v >> 24) != 0u)
+            {
+                int3 hvV, hvN;
+                SkyReqUnpack(hv.a, hv.b, hvV, hvN);
+                if (R3NearBad(fv, fn, hvV, hvN, shareB) == 0) { found = hv; got = 1u; }
+            }
+        }
+    }
+    return got;
+}
+
+// ===========================================================================
+// TASK 256: THE CACHED SUN SHADOW'S LOOKUP (AMENDMENT_8_18 sec. 3.2; CPU twin SunCacheGpuTwin, oracle SunCacheReference)
+// ===========================================================================
+uint ScTileKey(int tu, int tv) { return (((uint)tu & 0x7FFFu) << 16) | ((uint)tv & 0xFFFFu); }
+
+int ScPickMap(float distVox) { return distVox < 128.0 ? 0 : (distVox < 256.0 ? 1 : (distVox < 512.0 ? 2 : 3)); }
+
+#if defined(VE_FAR_SHADE) && !defined(VE_SUNDEFER) && !defined(VE_SUNCACHE_BUILD)
+struct ScLook
+{
+    float vis;          // the taps' bilinear lit weight (N maps; before F)
+    float span;         // max over the shadowing taps of depth(Q) - entry (voxels): the near leg's length
+    bool contactOnly;   // no built map at Q (8.18 sec. 2.5): the contact ray alone
+};
+
+// One slot at Q (SunCacheReference.SampleSlot). False = a tap's tile is not this slot's (the caller falls back). Taps in
+// the twin's order; a tap past the first unbuilt one does not update the span (the twin returns there).
+bool ScSampleSlot(int g, float3 Q, bool isF, out float vis, inout float span)
+{
+    float3 S = _SunCacheSlotS[g].xyz, U = _SunCacheSlotU[g].xyz, V = _SunCacheSlotV[g].xyz, A = _SunCacheSlotA[g].xyz;
+    float tx = _SunCacheSlotS[g].w;
+    float3 r = Q - A;
+    float2 uv = (float2(dot(r, U), dot(r, V)) - SC_LINE_OFFSET) / tx - 0.5;
+    int2 i0 = int2(floor(uv));
+    float2 w = uv - (float2)i0;
+    float dq = dot(A - Q, S) + SC_DEPTH_BASE;
+    float acc = 0.0;
+    bool ok = true;
+    [unroll]
+    for (int j = 0; j < 2; j++)
+    [unroll]
+    for (int i = 0; i < 2; i++)
+    {
+        int gu = i0.x + i, gv = i0.y + j;
+        int tu = gu >> 4, tv = gv >> 4;
+        if (_SunCacheKeys.Load(int4(tu & 31, tv & 31, g, 0)) != ScTileKey(tu, tv)) ok = false;
+        uint word = _SunCacheTex.Load(int4(gu & 511, gv & 511, g, 0));
+        float wt = (i == 0 ? 1.0 - w.x : w.x) * (j == 0 ? 1.0 - w.y : w.y);
+        if (isF) acc += wt * (float)(word & 1u);
+        else
+        {
+            bool lit = word == SC_CLEAR || dq <= (float)(word >> 16) * SC_DEPTH_INV + SC_EPS;
+            if (ok && !lit) span = max(span, dq - (float)(word & 0xFFFFu) * SC_DEPTH_INV);
+            acc += lit ? wt : 0.0;
+        }
+    }
+    vis = acc;
+    return ok;
+}
+
+// One map, crossfaded prev -> cur (SunCacheReference.SampleMap).
+bool ScSampleMap(int k, float3 Q, out float vis, inout float span)
+{
+    vis = 0.0;
+    float4 sel = _SunCacheMapSel[k];
+    if (sel.w == 0.0) return false;
+    float vc;
+    if (!ScSampleSlot((int)sel.x, Q, k == 4, vc, span)) return false;
+    vis = vc;
+    if (sel.y >= 0.0 && sel.z < 1.0)
+    {
+        float vp;
+        if (ScSampleSlot((int)sel.y, Q, k == 4, vp, span)) vis = lerp(vp, vc, sel.z);
+    }
+    return true;
+}
+
+// The cascade (SunCacheReference.SampleCascade): map k, falling back to coarser maps, with the 10 % blend into k + 1.
+ScLook ScSampleCascade(float3 Q, int k, float distVox)
+{
+    ScLook L;
+    L.vis = 1.0; L.span = 0.0; L.contactOnly = true;
+    int m = k;
+    float v = 0.0;
+    bool found = false;
+    [loop]
+    for (; m < 4; m++)
+    {
+        if (ScSampleMap(m, Q, v, L.span)) { found = true; break; }
+    }
+    if (!found) return L;
+    L.contactOnly = false;
+    if (m == k && m + 1 < 4)
+    {
+        float outer = 128.0 * (float)(1 << m), start = outer * (1.0 - SC_BLEND_BAND);
+        float v2;
+        if (distVox > start && ScSampleMap(m + 1, Q, v2, L.span)) v = lerp(v, v2, saturate((distVox - start) / (outer * SC_BLEND_BAND)));
+    }
+    L.vis = v;
+    return L;
+}
+
+// The far map F at Q: the weight of "blocked by the shells up-sun of the window" (0 if not built yet).
+float ScSampleF(float3 Q)
+{
+    float f, sp = 0.0;
+    return ScSampleMap(4, Q, f, sp) ? f : 0.0;
+}
+
+// The cache path's sun visibility of a tier-0 face (8.18 sec. 3.2 + 1.3a), ONE ray: the contact ray (<= 8 cells) and, for a
+// near face the cache does not call lit, the exact leg after it (span + 2 cells, <= 128), as one TraceShadowRay from §6.5's
+// origin with a distance cap (the leg is the contact ray continued: SunCacheReference.NearRefine from Q). Blocked inside the
+// contact length -> 0 (exact). histHit / histCode: this face's near-leg record from the keyed history (1 in 4, 8.18 1.3a):
+// 0 blocked, 1 clear, 2 capped (the cache's answer). histOut = the record to keep (-1 = none). ScStats: leg / contact counts.
+struct ScOut { ShadowHit sh; float histOut; uint legs, legSteps, legCapped, legHist, contactOnly; };
+ScOut SunCacheShadow(int3 voxel, int3 normal, float distVox, bool soft, bool histHit, float histCode)
+{
+    ScOut o;
+    o.histOut = -1.0; o.legs = 0u; o.legSteps = 0u; o.legCapped = 0u; o.legHist = 0u; o.contactOnly = 0u;
+    float3 Q = (float3)(voxel + normal) + 0.5 + normalize(_SunDir) * SC_CONTACT;
+    ScLook L = ScSampleCascade(Q, ScPickMap(distVox), distVox);
+    bool zone = _SunCacheNear != 0 && !L.contactOnly && distVox < SC_NEAR_ZONE;
+    bool wantLeg = zone && L.vis < 1.0;
+    bool fromHist = wantLeg && histHit && _SunCacheNearFresh == 0;
+    float need = L.span + SC_NEAR_SLACK;
+    bool capped = need > SC_NEAR_LEG_CAP;
+    bool runLeg = wantLeg && !fromHist;
+    gSunDistCap = SC_CONTACT + (runLeg ? min(need, SC_NEAR_LEG_CAP) : 0.0);
+    ShadowHit sh = TraceShadowRay(voxel, normal, _SunDir, _WindowDimsBricksPacked.xyz, soft, false, true, SUN_COARSE_NEVER, true);
+    gSunDistCap = 0.0;
+    bool blocked = sh.hitT >= 0.0;
+    o.contactOnly = L.contactOnly ? 1u : 0u;
+    if (blocked && sh.hitT < SC_CONTACT) { sh.sunVis = 0.0; o.sh = sh; return o; }   // the contact ray: exact, as today
+    float vn = L.vis;
+    if (wantLeg)
+    {
+        if (fromHist) { vn = histCode > 1.5 ? L.vis : histCode; o.histOut = histCode; o.legHist = 1u; }
+        else
+        {
+            vn = blocked ? 0.0 : (capped ? L.vis : 1.0);
+            o.histOut = blocked ? 0.0 : (capped ? 2.0 : 1.0);
+            o.legs = 1u; o.legCapped = capped ? 1u : 0u; o.legSteps = (uint)sh.steps;
+        }
+    }
+    float vis = zone ? lerp(vn, L.vis, saturate((distVox - SC_NEAR_BLEND_START) / (SC_NEAR_ZONE - SC_NEAR_BLEND_START))) : L.vis;
+    vis *= 1.0 - ScSampleF(Q);
+    sh.sunVis = vis * (blocked ? 1.0 : sh.sunVis);   // C.10's soft term over the cells the ray walked
+    o.sh = sh;
+    return o;
+}
+
+// The sky fill's bounce leg (8.18 sec. 3.1): the cache at the landing face's origin cell, no contact ray. -1 = no map there.
+float SunCacheBounce(int3 v, int3 n)
+{
+    float3 Q = (float3)(v + n) + 0.5;
+    float d = length((float3)v + 0.5 - _CameraPos * 10.0);
+    ScLook L = ScSampleCascade(Q, ScPickMap(d), d);
+    if (L.contactOnly) return -1.0;
+    return L.vis * (1.0 - ScSampleF(Q));
 }
 #endif
 
@@ -4767,7 +5204,7 @@ uint SkyHistFetch(uint key, int3 fv, int3 fn, float shareT, float3 hpVox, uint w
     if (_SkyHistValid == 0) return 0u;
     float4 pc = mul(_SkyPrevViewProj, float4(hpVox * 0.1, 1.0));
     if (pc.w <= 1e-4) return 0u;
-    float2 ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height);
+    float2 ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height) - _HistPrevJitter;   // task 260
     int2 p0 = int2(floor(ppf));
     int2 dn = int2(ppf.x - p0.x >= 0.5 ? 1 : -1, ppf.y - p0.y >= 0.5 ? 1 : -1);
     int2 probes[4] = { p0, int2(p0.x + dn.x, p0.y), int2(p0.x, p0.y + dn.y), p0 + dn };
@@ -4807,6 +5244,15 @@ float SkyFillTraceSample(int3 voxel, int3 normal, float3 probeDir, uint fillHalf
     [loop]
     for (int leg = 0; leg < legs; leg++)
     {
+#if defined(VE_FAR_SHADE) && !defined(VE_SUNDEFER) && !defined(VE_SUNCACHE_BUILD)
+        // Task 256 (8.18 sec. 3.1): the bounce leg reads the sun cache at the landing face (no contact ray); no map there ->
+        // today's ray below.
+        if (leg == 1 && SUN_CACHE_ON)
+        {
+            float bv = SunCacheBounce(tv, tn);
+            if (bv >= 0.0) { fillSample = bv; break; }
+        }
+#endif
         // Task 245: the foliage early-out on the visibility leg only (a ground leg's hit point is used below).
         ShadowHit sky = TraceShadowRay(tv, tn, td,
                                        wdb, false, false, true, SUN_COARSE_NEVER, leg == legs - 1);   // task 168: exitT unused, so the roof skip is exact here
@@ -4864,6 +5310,63 @@ float SkyFillOpen(int3 n, float s, uint cs, float b, uint cb)
     return w > 1e-6 ? (ws * s + wb * b) / w : (n.y > 0 ? s : b);
 }
 
+// ---- TASK 270b (look, owner 2026-11-28: 270's P1): SKY FILL SETTLES, `-skyfillsettle 1` (RaymarchFeature.SkyFillSettle) ----
+// 270 found the shade "breathing" on a still frame: after 16 samples the running mean keeps a 1/16 weight forever, so a
+// face's ambient wanders ~+-9 % even when nothing moves. The SKY half S depends on geometry only, so once it has 16
+// samples (count 15, the record's existing 4 bits) it SETTLES: it is traced on every other sample index only (a face-keyed
+// parity, so the traced indices are the R2 sequence at step 2) and folded with weight 1/SKY_SETTLE_W (1/32) -- the same
+// 64-frame time constant as a 1/64 window every frame, half the noise steps, half the settled sky rays. The ground half
+// B (depends on the sun) keeps 1/16 every time, as before. An EDIT resets S: the CPU (SkyFillSettle.cs) passes up to
+// SKY_SETTLE_BOXES voxel boxes (each edit box the mirror now holds, grown by its reset radius) for a few frames; a face
+// inside one caps its sky count -- 1 in the box's core (the edit's own surroundings: the light really changed, right again
+// in ~12 samples), SKY_SETTLE_RESET_N (4) in the outer part (a small change at most: no pop, still no slower than 1/16) --
+// and re-converges at 1/n. 0 = task 193/227's fold byte for byte. No memory.
+#define SKY_SETTLE_W 32.0
+#define SKY_SETTLE_BOXES 8
+#define SKY_SETTLE_RESET_N 4u
+int _SkyFillSettle;                               // 1 = on (uniform)
+int _SkySettleBoxN;                               // live reset boxes (0 almost always)
+float4 _SkySettleBoxLo[SKY_SETTLE_BOXES];         // xyz = min voxel (inclusive), w = core depth
+float4 _SkySettleBoxHi[SKY_SETTLE_BOXES];         // xyz = max voxel (exclusive)
+
+// The sky half's fold: settled (count 15 = 16+ samples) -> weight 1/SKY_SETTLE_W, else SkyFillFold.
+void SkyFillFoldS(inout float v, inout uint c, float sample)
+{
+    if (_SkyFillSettle != 0 && c >= 15u)
+    {
+        v += (sample - v) / SKY_SETTLE_W;
+        v = (float)(uint)round(saturate(v) * 4095.0) / 4095.0;
+    }
+    else SkyFillFold(v, c, sample);
+}
+
+// A settled sky half skips this frame's sample (no ray): every other sample index, parity from the face key.
+// idx = SkyFillDirection's R2 index (a mode-2 side face samples its sky half on even frames: idx = frame >> 1).
+// 1 = skip. Integer arithmetic only (no bool returns: see SkyShareBad's note on HLSLcc / Metal).
+uint SkySettleSkip(int3 n, uint key, uint frame, uint half, uint cs)
+{
+    uint on = (_SkyFillSettle != 0 && half == 0u && cs >= 15u) ? 1u : 0u;
+    uint idx = (_SkyFill == 2 && n.y == 0) ? (frame >> 1) : frame;
+    return on & ((idx + key) & 1u);
+}
+
+// The sky count cap of this face's voxel: 15 = outside every live edit-reset box, 1 = in a box's core, else SKY_SETTLE_RESET_N.
+// lo.w = how deep inside the grown box the core starts (voxels).
+uint SkySettleReset(int3 v)
+{
+    uint r = 15u;
+    int nb = min(_SkySettleBoxN, SKY_SETTLE_BOXES);
+    [loop]
+    for (int i = 0; i < nb; i++)
+    {
+        int3 lo = (int3)_SkySettleBoxLo[i].xyz, hi = (int3)_SkySettleBoxHi[i].xyz;
+        int3 inLo = v - lo, inHi = hi - 1 - v;   // both >= 0 inside
+        int m = min(min(min(inLo.x, inLo.y), inLo.z), min(min(inHi.x, inHi.y), inHi.z));
+        r = min(r, m < 0 ? 15u : (m >= (int)_SkySettleBoxLo[i].w ? 1u : SKY_SETTLE_RESET_N));
+    }
+    return r;
+}
+
 // What lies behind the fluid, lit with the light that got through it (lightT):
 // the far band's combine (no AO, no point lights), then haze at its own
 // distance, grade and the output transform -- the same space `color` is in.
@@ -4883,7 +5386,7 @@ float3 SeeBehindColour(uint m, int3 v, float3 nF, float sunVisB, float skyVisB, 
         float3 faceLight = (direct + _LookAmbient.rgb * skyOpen) * _LookGrade.x;
         if (_UniformFaceHue != 0)
             faceLight = UniformFaceHue(faceLight, (_LookSun.rgb * 0.6 + _LookMoon.rgb * 0.6 + _LookAmbient.rgb) * _LookGrade.x);
-        float3 lit = LookAlbedo(m, v) * faceLight * lightT;
+        float gk; float3 lit = LookAlbedoFp(m, v, 1.0, t, abs(dot(nF, rayDir)), gk) * faceLight * lightT;   // task 270c
         if (_ShadeFog != 0) lit = lerp(lit, LookAtmosphere(rayDir), HazeAmount(t, y0, y1));
         if (_LookGrade.w > 0.0) lit = LookGradeColour(lit, _LookGrade.y, _LookGrade.z);
         return LookToLinear(lit);
@@ -5774,6 +6277,9 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
     // ray, the far band's sun ray): traced at all, its steps, of them tier 0, blocked, blocked by a tier-0 leaf voxel.
     bool rsSun = false, rsSunBlk = false, rsSunLeaf = false, rsSunFol = false;
     uint rsSunSteps = 0u, rsSunT0 = 0u;
+    // Task 257: this pixel's history lookups (RS_HIST_* bits, header slots [2..7]): which temporal history it asked
+    // and whether its key matched. Counted once per pixel with RayStats[1].
+    uint rsHist = 0u;
 #endif
     float skyVis = 1.0;
     SkyRec skyRec = SkyRecNone();   // task 193: this pixel's sky-fill record (none); task 227: 12 B, carries the face
@@ -5784,6 +6290,8 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
     float4 spL2 = float4(-1.0, -1.0, -1.0, -1.0);       // lumas: point lights, lit; x = skyOpen
 #endif
     int shadowSteps = 0;
+    float scHistCode = -1.0;   // task 256: this face's near-leg record for the keyed history (-1 = none)
+    bool r3SunQ = false;       // task 262 (R3): this pixel shades with a prior; its own ray is queued for CSReuseSubTrace
 
     // §6.5's night rule and rung 3, evaluated once and shared by every branch
     // below so they cannot disagree. _SunColor is EXACTLY zero below the
@@ -5932,6 +6440,30 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
             uint turn = (tile.x & 1u) | ((tile.y & 1u) << 1u) | ((((tile.x ^ tile.y) >> 1u) & 1u) << 2u) | (((tile.y >> 1u) & 1u) << 3u);
             uint reuseMask = (uint)_ShadowReuseMask;
             bool myTurn = ((turn & reuseMask) == (sFrame & reuseMask));
+#if defined(VE_FAR_SHADE) && !defined(VE_SUNDEFER)
+            // TASK 262 (R3, -reusesub 1): the face-form lookup (key in the 2x2 or the 4x4 block, else an agreeing prior that
+            // queues this face's own ray for CSReuseSubTrace). _ReuseSub is uniform; with it 0 the block below is today's.
+            if (!myTurn && R3_SUN_ON)
+            {
+                float r3v = 1.0;
+                uint r3k = R3SunFetch(shadowKey, voxel, normal, rayStart + rayDir * currentDist, width, height, r3v);
+                if (r3k == 1u || r3k == 4u) { histHit = true; histVis = r3v; }
+                if ((r3k == 2u || r3k == 5u) && shellAtHit == 0 && !reuse) { histHit = true; histVis = r3v; r3SunQ = true; }
+#ifdef VE_SHELL_DIAG
+                if (RAY_STATS_ON)
+                {
+                    rsHist |= RS_HIST_SUN_LOOK;
+                    if (r3k == 1u || r3k == 4u) rsHist |= RS_HIST_SUN_KEY;
+                    if (r3k == 4u) rsHist |= RS_HIST_R3_SUNRING;
+                    if (r3k == 2u && r3SunQ) rsHist |= RS_HIST_R3_SUNP1;
+                    if (r3k == 5u && r3SunQ) rsHist |= RS_HIST_R3_SUNP2;
+                    if (r3k == 3u) rsHist |= RS_HIST_R3_SUNEDGE;
+                    if (r3k == 0u || ((r3k == 2u || r3k == 5u) && !r3SunQ)) rsHist |= RS_HIST_R3_SUNNONE;
+                }
+#endif
+            }
+            else
+#endif
             if (!myTurn)
             {
                 // This pixel's own surface point, where it was last frame. The
@@ -5945,7 +6477,7 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
                 float4 pc = mul(_PrevViewProj, float4(hp * 0.1, 1.0));
                 if (pc.w > 1e-4)
                 {
-                    float2 ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height);
+                    float2 ppf = (pc.xy / pc.w * 0.5 + 0.5) * float2(width, height) - _HistPrevJitter;   // task 260
                     int2 p0 = int2(floor(ppf));
                     int2 dn = int2(ppf.x - p0.x >= 0.5 ? 1 : -1, ppf.y - p0.y >= 0.5 ? 1 : -1);
                     int2 probes[4] = { p0, int2(p0.x + dn.x, p0.y), int2(p0.x, p0.y + dn.y), p0 + dn };
@@ -5960,12 +6492,19 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
                         }
                     }
                 }
+#ifdef VE_SHELL_DIAG
+                if (RAY_STATS_ON) { rsHist |= RS_HIST_SUN_LOOK; if (histHit) rsHist |= RS_HIST_SUN_KEY; }   // task 257: plain ifs (task 206)
+#endif
             }
         }
 
         // Every lane evaluates the trace condition the same way so the quad
         // read below is reached uniformly.
-        bool traceMine = needsShadowRay && !histHit && (!reuse || isQuadLead);
+        // Task 256: the cache path looks every face up every frame (no 2x2 / temporal reuse of the value; the history
+        // carries only the near leg's record), so it never takes today's trace.
+        if (SUN_CACHE_ON) reuse = false;
+        bool traceMine = !SUN_CACHE_ON && needsShadowRay && !histHit && (!reuse || isQuadLead);
+        bool scTraced = false;
 
         ShadowHit sh;
         sh.sunVis = 1.0;
@@ -5983,13 +6522,62 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
         // Task 228: a far receiver's ray goes coarse above its climb guard (SunCoarseY); near receivers stay exact.
         int sunCoarseY0 = SunCoarseY(currentDist, voxel.y + normal.y, 0);
         sh.fol = false;
+#ifdef VE_FAR_SHADE
+        // Task 252b (capture-only cost arms, see _SunContactArm): the contact ray (and on arm 2 the near leg) only.
+        if (_SunContactArm != 0)
+        {
+            gSunCellCap = (_SunContactArm == 2 && currentDist < SUN_CONTACT_NEAR_VOX) ? SUN_CONTACT_CELLS + SUN_CONTACT_LEG : SUN_CONTACT_CELLS;
+            sunRoof = false;
+            sunCoarseY0 = SUN_COARSE_NEVER;
+        }
+#endif
         if (traceMine) sh = TraceShadowRay(voxel, normal, _SunDir, _WindowDimsBricks, softShadows, isDebugPixel, sunRoof, sunCoarseY0, true);
 #ifdef VE_FAR_SHADE
+        gSunCellCap = 0;
+#endif
+#if defined(VE_FAR_SHADE) && !defined(VE_SUNDEFER) && !defined(VE_SUNCACHE_BUILD)
+        // TASK 256 (AMENDMENT_8_18 step 1, -suncache 1): the cached sun shadow (SunCacheShadow): contact ray + map taps x F,
+        // and in the near zone the exact leg (its record reused 1 in 4 through the keyed history). Shell-hit faces keep task
+        // 80's ray below (8.18 step 2 replaces it).
+        if (SUN_CACHE_ON && needsShadowRay && shellAtHit == 0)
+        {
+            ScOut sco = SunCacheShadow(voxel, normal, currentDist, softShadows, histHit, histVis);
+            sh = sco.sh;
+            scHistCode = sco.histOut;
+            scTraced = true;
+#ifdef VE_SHELL_DIAG
+            // Task 256: the cache path's counters (RayStats words SC_RS..: RayStatsReport.SunCacheLine).
+            if (RAY_STATS_ON)
+            {
+                InterlockedAdd(RayStats[RS_SC + 0u], 1u);
+                if (currentDist < SC_NEAR_ZONE) InterlockedAdd(RayStats[RS_SC + 1u], 1u);
+                if (sco.legs != 0u) { InterlockedAdd(RayStats[RS_SC + 2u], 1u); InterlockedAdd(RayStats[RS_SC + 3u], sco.legSteps); }
+                if (sco.legCapped != 0u) InterlockedAdd(RayStats[RS_SC + 4u], 1u);
+                if (sco.legHist != 0u) InterlockedAdd(RayStats[RS_SC + 5u], 1u);
+                if (sco.contactOnly != 0u) InterlockedAdd(RayStats[RS_SC + 6u], 1u);
+                InterlockedAdd(RayStats[RS_SC + 7u], (uint)sh.steps);
+            }
+#endif
+        }
+#endif
+#ifdef VE_FAR_SHADE
+        if (traceMine && _SunContactArm != 0)
+        {
+            // 8.18 step 4's taps (4 texels x 2 slots) at Q = the contact ray's end; the texture is white, so the
+            // product is 1 and the picture keeps the capped ray's answer. Distinct uvs: the compiler cannot merge them.
+            float2 scUv = ((float3)(voxel + normal) + 0.5 + normalize(_SunDir) * (float)SUN_CONTACT_CELLS).xz * (1.0 / 4096.0);
+            float scTap = 0.0;
+            [unroll]
+            for (int sct = 0; sct < 8; sct++)
+                scTap += _SunContactTex.SampleLevel(sunct_point_clamp_sampler, scUv + float2((float)(sct & 3), (float)(sct >> 2)) * (1.0 / 64.0), 0).x;
+            sh.sunVis *= saturate(scTap * 0.125);
+        }
         // TASK 133 (see _NearShadowShells): a tier-0 sun ray that left the window or the band ceiling
         // unblocked goes on through the shells from where it left, as a shell hit's sun ray does
         // (the same march, start one cell off the hit face, the shell by camera distance). Here,
         // before the 2x2 / temporal reuse, so the lanes that reuse this value get the same answer.
-        if (traceMine && _NearShadowShells != 0 && _ShellCount > 1 && shellAtHit == 0 && sh.exitT >= 0.0 && sh.sunVis > 0.0)
+        // Task 252b: the cost arms skip it (8.18 sec. 3.1: the cache replaces the continuation).
+        if (traceMine && _SunContactArm == 0 && _NearShadowShells != 0 && _ShellCount > 1 && shellAtHit == 0 && sh.exitT >= 0.0 && sh.sunVis > 0.0)
         {
             float3 nso = (float3)(voxel + normal) + 0.5;
 #ifdef VE_SUNDEFER
@@ -6019,7 +6607,7 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
         // The 2x2 block's lead lane, by EXACT INDEX rather than by assuming a
         // quad-lane mapping. Every lane publishes and every lane reads, so the
         // barrier is reached uniformly inside this already-uniform branch.
-        float mineVis = histHit ? histVis : sh.sunVis;
+        float mineVis = (histHit && !SUN_CACHE_ON) ? histVis : sh.sunVis;   // task 256: the cache path's history holds leg records
         gsSunVis[lane] = mineVis;
         GroupMemoryBarrierWithGroupSync();
         float leadVis = gsSunVis[leadLane];
@@ -6041,7 +6629,7 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
         }
 #ifdef VE_SHELL_DIAG
         // Task 244: the tier-0 sun ray (its continuation's iterations were added above).
-        if (RAY_STATS_ON && traceMine)
+        if (RAY_STATS_ON && (traceMine || scTraced))   // task 256: the cache path's ray too
         {
             rsSun = true;
             rsSunSteps += (uint)sh.steps; rsSunT0 += (uint)sh.steps;
@@ -6095,13 +6683,24 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
     // Task 232: the record is a SunRec; this (task 56) path keeps {asuint(sunVis), key, 0} as the uint2 was.
 #if defined(VE_FAR_SHADE) && !defined(VE_SUNDEFER)
     if (SUN_LOW_ON && inBounds) ShadowHistW[id.y * width + id.x] = sunLowRec;
+    else if (R3_SUN_ON && _TemporalShadows != 0 && inBounds)
+    {
+        // Task 262 (R3): the face form (key derived); a prior's record is flagged (queued): CSReuseSubTrace writes its own ray.
+        SunRec tr = SunRecNone();
+        uint r3f = 0u;
+        if (r3SunQ) r3f = SUN_REC_PRIOR;
+        if (needsShadowRay) tr = SunRecMake(sunVis, voxel, normal, r3f);
+        ShadowHistW[id.y * width + id.x] = tr;
+    }
     else
 #endif
     if (_TemporalShadows != 0 && inBounds)
     {
         SunRec tr;
         tr.v = 0u; tr.a = 0xFFFFFFFFu; tr.b = 0u;
-        if (needsShadowRay) { tr.v = asuint(sunVis); tr.a = ShadowOriginKey(voxel + normal); }
+        if (needsShadowRay && !SUN_CACHE_ON) { tr.v = asuint(sunVis); tr.a = ShadowOriginKey(voxel + normal); }
+        // Task 256: the cache path keeps only a near face's leg record (0 blocked, 1 clear, 2 capped), keyed the same way.
+        if (needsShadowRay && SUN_CACHE_ON && scHistCode >= 0.0) { tr.v = asuint(scHistCode); tr.a = ShadowOriginKey(voxel + normal); }
         ShadowHistW[id.y * width + id.x] = tr;
     }
 
@@ -6154,9 +6753,10 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
         SkyRec hv = SkyRecNone();
         float hs = 0.0, hb = 0.0;
         uint cs = 0u, cb = 0u;
+        uint hk = 0u;
         if (_SkyFill != 0)
         {
-            uint hk = SkyHistFetch(fillKey, voxel, normal, _SkyFillLow != 0 ? SkyShareT(voxel, 2.0) : 0.0,
+            hk = SkyHistFetch(fillKey, voxel, normal, _SkyFillLow != 0 ? SkyShareT(voxel, 2.0) : 0.0,
                                    rayStart + rayDir * currentDist, width, height, hv);
             if (hk != 0u)
             {
@@ -6165,9 +6765,32 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
                 cs = (hv.v >> 24) & 0xFu;
                 cb = (hv.v >> 28) & 0xFu;
                 if (hk == 2u) { cs = min(cs, SKY_PRIOR_N); cb = min(cb, SKY_PRIOR_N); }
+                if (_SkyFillSettle != 0) cs = min(cs, SkySettleReset(voxel));   // task 270b: an edit nearby
             }
         }
         bool traceHere = fillTrace && (_SkyFill == 0 || _SkyFillLow == 0 || (cs == 0u && cb == 0u));
+        // Task 270b: a settled sky half skips every other sample (inline path; the low-res path skips in CSSkyFillTrace).
+        if (traceHere && _SkyFill != 0 && SkySettleSkip(normal, fillKey, (uint)_SkyFrame, fillHalf, cs) != 0u) traceHere = false;
+        // Task 262 (R3, -reusesub 1): an orphan takes the 4x4 block's value for this frame's shade; its own sample is
+        // folded into its (still empty) record by CSReuseSubTrace instead of here. _ReuseSub is uniform.
+        uint r3SkyQ = 0u;
+        SkyRec r3Sky = SkyRecNone();
+        if (R3_SKY_ON && traceHere && _SkyFill != 0 && _SkyFillLow != 0)
+        {
+            if (R3SkyBlock(voxel, normal, rayStart + rayDir * currentDist, width, height, r3Sky) != 0u) { r3SkyQ = 1u; traceHere = false; }
+#ifdef VE_SHELL_DIAG
+            if (RAY_STATS_ON) { if (r3SkyQ != 0u) rsHist |= RS_HIST_R3_SKYQ; else rsHist |= RS_HIST_R3_SKYINL; }
+#endif
+        }
+#ifdef VE_SHELL_DIAG
+        if (RAY_STATS_ON && _SkyFill != 0 && _SkyHistValid != 0)   // task 257: sky fill's history (key / prior / inline orphan)
+        {
+            rsHist |= RS_HIST_SKY_LOOK;
+            if (hk == 1u) rsHist |= RS_HIST_SKY_KEY;
+            if (hk == 2u && (cs != 0u || cb != 0u)) rsHist |= RS_HIST_SKY_PRIOR;
+            if (traceHere) rsHist |= RS_HIST_SKY_INLINE;
+        }
+#endif
         float fillSample = 0.0;
         if (traceHere) fillSample = SkyFillTraceSample(voxel, normal, probeDir, fillHalf);
         skyVis = fillSample;
@@ -6175,7 +6798,7 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
         {
             if (traceHere)
             {
-                if (fillHalf == 0u) SkyFillFold(hs, cs, fillSample);
+                if (fillHalf == 0u) SkyFillFoldS(hs, cs, fillSample);   // task 270b
                 else                SkyFillFold(hb, cb, fillSample);
             }
             if (fillTrace)
@@ -6188,6 +6811,14 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
 #if defined(VE_FAR_SHADE) && !defined(VE_DIET2)
             spS = cs > 0u ? hs : -1.0; spB = cb > 0u ? hb : -1.0;   // task 225 probe
 #endif
+            if (r3SkyQ != 0u)
+            {
+                // Task 262: shade with the block's record (counts capped as a prior's); flag this record queued.
+                float qs = (float)(r3Sky.v & 0xFFFu) / 4095.0, qb = (float)((r3Sky.v >> 12) & 0xFFFu) / 4095.0;
+                uint qcs = min((r3Sky.v >> 24) & 0xFu, SKY_PRIOR_N), qcb = min((r3Sky.v >> 28) & 0xFu, SKY_PRIOR_N);
+                skyVis = SkyFillOpen(normal, qs, qcs, qb, qcb);
+                skyRec.b = skyRec.b | R3_SKY_Q;
+            }
         }
     }
     // Task 193: every pixel writes its record (none when it has no tier-0 sky fill), so a stale one
@@ -6203,6 +6834,19 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
         RayStatsAdd(0u, rsBand, (uint)steps + (uint)dbgShellIters + (uint)fh.steps, (uint)steps, hit, hit && RayStatsLeaf(mat), false, hit ? RayStatsMatClass(mat) : 0u);
         if (farShadowSteps > 0) { rsSun = true; rsSunSteps += (uint)farShadowSteps; if (farSunVis <= 0.0) rsSunBlk = true; }
         if (rsSun) RayStatsAdd(1u, rsBand, rsSunSteps, rsSunT0, rsSunBlk, rsSunLeaf, rsSunFol, 0u);
+        if ((rsHist & RS_HIST_SUN_LOOK) != 0u)    InterlockedAdd(RayStats[2], 1u);   // task 257
+        if ((rsHist & RS_HIST_SUN_KEY) != 0u)     InterlockedAdd(RayStats[3], 1u);
+        if ((rsHist & RS_HIST_SKY_LOOK) != 0u)    InterlockedAdd(RayStats[4], 1u);
+        if ((rsHist & RS_HIST_SKY_KEY) != 0u)     InterlockedAdd(RayStats[5], 1u);
+        if ((rsHist & RS_HIST_SKY_PRIOR) != 0u)   InterlockedAdd(RayStats[6], 1u);
+        if ((rsHist & RS_HIST_SKY_INLINE) != 0u)  InterlockedAdd(RayStats[7], 1u);
+        if ((rsHist & RS_HIST_R3_SUNRING) != 0u)  InterlockedAdd(RayStats[RS_R3 + 0u], 1u);   // task 262
+        if ((rsHist & RS_HIST_R3_SUNP1) != 0u)    InterlockedAdd(RayStats[RS_R3 + 1u], 1u);
+        if ((rsHist & RS_HIST_R3_SUNP2) != 0u)    InterlockedAdd(RayStats[RS_R3 + 2u], 1u);
+        if ((rsHist & RS_HIST_R3_SUNEDGE) != 0u)  InterlockedAdd(RayStats[RS_R3 + 3u], 1u);
+        if ((rsHist & RS_HIST_R3_SUNNONE) != 0u)  InterlockedAdd(RayStats[RS_R3 + 4u], 1u);
+        if ((rsHist & RS_HIST_R3_SKYQ) != 0u)     InterlockedAdd(RayStats[RS_R3 + 5u], 1u);
+        if ((rsHist & RS_HIST_R3_SKYINL) != 0u)   InterlockedAdd(RayStats[RS_R3 + 6u], 1u);
     }
 #endif
 
@@ -6429,18 +7073,23 @@ void CSMainBody(uint3 tid, uint3 gtid, bool checker)
 #ifdef VE_FAR_SHADE
             // Task 120 (part 3): one colour per DRAWN cell.
             int cellShift = shellHit ? shellAtHit : (tierAtHit <= 2 ? tierAtHit : 0);   // cascade tier 1 / 2: 2 / 4 voxels
-            float3 baseColor = LookAlbedo(lm, _CellHash != 0 ? (voxel >> cellShift) << cellShift : voxel);
+            // task 270c: grain footprint fade; gk = the 1-voxel term's keep, gv = the same for task 226's vary (fade mode only)
+            float gk, gcos = abs(dot(float3(normal), rayDir));
+            float3 baseColor = LookAlbedoFp(lm, _CellHash != 0 ? (voxel >> cellShift) << cellShift : voxel,
+                                            _CellHash != 0 ? (float)(1 << cellShift) : 1.0, currentDist, gcos, gk);
 #else
-            float3 baseColor = LookAlbedo(lm, voxel);
+            float gk, gcos = abs(dot(float3(normal), rayDir));
+            float3 baseColor = LookAlbedoFp(lm, voxel, 1.0, currentDist, gcos, gk);   // task 270c
 #endif
+            float gv = (_GrainFade.x > 0.5 && _GrainFade.x < 1.5) ? gk : 1.0;   // task 270c: mode 1 only; 0 / 2 leave the vary alone
             if ((_LotlLook & 1) != 0 && !selfLit && MaterialEmissive(lm) <= 0.0 && !MaterialIsClearFluid(RiverLipAsWater(lm)))
             {   // task 226 bit 0: per-voxel colour (the drawn cell's hash, as LookAlbedo's)
 #ifdef VE_FAR_SHADE
                 float vpa = max(_ShellPixelAngle, 1e-6);
                 baseColor *= LotlVoxelVary(lm, _CellHash != 0 ? (voxel >> cellShift) << cellShift : voxel,
-                                           1.0 - smoothstep(0.25 / vpa, 0.5 / vpa, currentDist));   // 4 px -> 2 px
+                                           min(gv, 1.0 - smoothstep(0.25 / vpa, 0.5 / vpa, currentDist)));   // 4 px -> 2 px
 #else
-                baseColor *= LotlVoxelVary(lm, voxel, 1.0);
+                baseColor *= LotlVoxelVary(lm, voxel, gv);
 #endif
             }
             if (_RiverLook != 0 && lm == 6u && passMat == 0u && normal.y > 0)   // task 76: flow and foam
@@ -7143,6 +7792,7 @@ void SkyFillTraceBody(uint3 tid)
     SkyReqUnpack(rep.a, rep.b, v, n);
     uint key = ShadowOriginKey(v + n);
     uint hf = SkyFillHalf(n, frame);
+    if (SkySettleSkip(n, key, frame, hf, (rep.v >> 24) & 0xFu) != 0u) return;   // task 270b: settled sky half, no ray this frame
     float smp = SkyFillTraceSample(v, n, SkyFillDirection(n, SkyFillHash(key), frame, hf), hf);
     float shareT = SkyShareT(v, (float)bw);
     [loop]
@@ -7161,7 +7811,7 @@ void SkyFillTraceBody(uint3 tid)
                 {
                     float hs = (float)(r.v & 0xFFFu) / 4095.0, hb = (float)((r.v >> 12) & 0xFFFu) / 4095.0;
                     uint cs = (r.v >> 24) & 0xFu, cb = (r.v >> 28) & 0xFu;
-                    if (hf == 0u) SkyFillFold(hs, cs, smp);
+                    if (hf == 0u) SkyFillFoldS(hs, cs, smp);   // task 270b
                     else          SkyFillFold(hb, cb, smp);
                     SkyHistW[idx].v = (uint)round(hs * 4095.0) | ((uint)round(hb * 4095.0) << 12) | (cs << 24) | (cb << 28);
                 }
@@ -7241,6 +7891,97 @@ void CSSunTrace(uint3 tid : SV_DispatchThreadID)
                 }
             }
         }
+    }
+#endif
+}
+
+// TASK 262 (R3, see SUB-PIXEL MISSES OUT OF THE BIG KERNEL): the queued faces' passes. R3Buf: [0] sun count, [1] sky count,
+// [2, 2 + R3_CAP) sun pixel indices, [2 + R3_CAP, 2 + 2 R3_CAP) sky pixel indices. Only these kernels name it.
+#ifdef VE_REUSESUB_TRACE
+RWStructuredBuffer<uint> R3Buf;
+#endif
+[numthreads(1, 1, 1)]
+void CSReuseSubClear(uint3 tid : SV_DispatchThreadID)
+{
+#ifdef VE_REUSESUB_TRACE
+    R3Buf[0] = 0u; R3Buf[1] = 0u;
+#endif
+}
+
+// One thread per pixel: a flagged (queued) record goes into its list; on overflow the flag is dropped (sun: no record,
+// next frame decides anew; sky: the record stays empty, next frame it is an orphan again). _SunLowParams.xy = the size.
+[numthreads(8, 8, 1)]
+void CSReuseSubCompact(uint3 tid : SV_DispatchThreadID)
+{
+#ifdef VE_REUSESUB_TRACE
+    uint width = (uint)_SunLowParams.x, height = (uint)_SunLowParams.y;
+    if (tid.x >= width || tid.y >= height) return;   // no barrier in this kernel
+    uint idx = tid.y * width + tid.x;
+    if ((_ReuseSub & 1) != 0)
+    {
+        SunRec r = ShadowHistW[idx];
+        if (r.b != SKY_REQ_NONE && (r.v & SUN_REC_PRIOR) != 0u)
+        {
+            uint s = 0u;
+            InterlockedAdd(R3Buf[0], 1u, s);
+            if (s < R3_CAP) R3Buf[2u + s] = idx;
+            else ShadowHistW[idx] = SunRecNone();
+        }
+    }
+    if ((_ReuseSub & 2) != 0)
+    {
+        SkyRec r = SkyHistW[idx];
+        if (r.b != SKY_REQ_NONE && (r.b & R3_SKY_Q) != 0u)
+        {
+            uint s = 0u;
+            InterlockedAdd(R3Buf[1], 1u, s);
+            if (s < R3_CAP) R3Buf[2u + R3_CAP + s] = idx;
+            else SkyHistW[idx].b = r.b & ~R3_SKY_Q;
+        }
+    }
+#endif
+}
+
+// One lane per listed face; every lane traces (the compaction is the point). Sun: SunTraceFace's tier-0 ray (TraceShadowRay
+// + task 133's continuation: the inline path's ray for a tier-0 face, -sunfar 0), written as the face's record, flag cleared.
+// Sky: the inline orphan's sample (same seed, half, direction: SkyFillTraceSample) folded into its record, flag cleared --
+// the record the inline path would have written. Dispatched as 2 R3_CAP / 64 groups: lanes past the count leave at once.
+[numthreads(64, 1, 1)]
+void CSReuseSubTrace(uint3 tid : SV_DispatchThreadID)
+{
+#if defined(VE_REUSESUB_TRACE) && defined(VE_FAR_SHADE)
+    uint i = tid.x;
+    if (i < R3_CAP)
+    {
+        if (i >= min(R3Buf[0], R3_CAP)) return;   // no barrier in this kernel
+        uint idx = R3Buf[2u + i];
+        SunRec r = ShadowHistW[idx];
+        int3 v, n;
+        SkyReqUnpack(r.a, r.b, v, n);
+        float vis = SunTraceFace(v, n, 0u);
+        ShadowHistW[idx] = SunRecMake(vis, v, n, 0u);
+    }
+    else
+    {
+        uint j = i - R3_CAP;
+        if (j >= min(R3Buf[1], R3_CAP)) return;
+        uint idx = R3Buf[2u + R3_CAP + j];
+        SkyRec r = SkyHistW[idx];
+        uint b = r.b & ~R3_SKY_Q;
+        int3 v, n;
+        SkyReqUnpack(r.a, b, v, n);
+        uint key = ShadowOriginKey(v + n);
+        uint frame = (uint)_SkyFrame;
+        uint hf = SkyFillHalf(n, frame);
+        float smp = SkyFillTraceSample(v, n, SkyFillDirection(n, SkyFillHash(key), frame, hf), hf);
+        float hs = (float)(r.v & 0xFFFu) / 4095.0, hb = (float)((r.v >> 12) & 0xFFFu) / 4095.0;
+        uint cs = (r.v >> 24) & 0xFu, cb = (r.v >> 28) & 0xFu;
+        if (hf == 0u) SkyFillFoldS(hs, cs, smp);   // task 270b (an orphan's record: never settled, kept for one fold)
+        else          SkyFillFold(hb, cb, smp);
+        SkyRec o;
+        o.v = (uint)round(hs * 4095.0) | ((uint)round(hb * 4095.0) << 12) | (cs << 24) | (cb << 28);
+        o.a = r.a; o.b = b;
+        SkyHistW[idx] = o;
     }
 #endif
 }
@@ -7890,3 +8631,214 @@ void FarMipBuild(uint3 id : SV_DispatchThreadID)
     }
     FarMipsRW[_FarMipLevel * FAR_MIPS_PER_LEVEL + FarMipOffset(k) + (int)id.y * n + (int)id.x] = m;
 }
+
+// ===========================================================================
+// TASK 256: THE CACHED SUN SHADOW'S BUILD (AMENDMENT_8_18 sec. 2.1; CPU twin SunCacheGpuTwin.BuildLine / BuildF)
+//
+// CSSunCacheBuild: one threadgroup per JOB = up to 16 x 16 lines of one storage tile of one slot (SunCache.cs writes the
+// jobs: a full tile claims it and writes its key; a dirty rectangle rewrites lines of a tile already held). One thread per
+// line: neighbouring lines are parallel and close, so a SIMD group's lanes take nearly the same path. It reads the tier-0
+// mirror (clipmap, bodies, air mips) and, for F, the shells; it writes ONLY the cache texture and its keys: derived GPU
+// state, like the mirror (CLAUDE.md: the CPU stays the sole terrain writer; nothing is read back to the CPU but counters).
+// CSSunCacheClear: one slice's 1,024 tile keys -> none (a new slot holds no tile).
+// ===========================================================================
+#ifdef VE_SUNCACHE_BUILD
+RWTexture2DArray<uint> _SunCacheTexW;
+RWTexture2DArray<uint> _SunCacheKeysW;
+StructuredBuffer<uint4> _SunCacheJobs;     // x = slice | full << 8, y = gu0 (int bits), z = gv0 (int bits), w = width | height << 8
+RWStructuredBuffer<uint> _SunCacheStatsW;  // per map k (N0-N3, F) at k * 4: [0] lines, [1] steps, [2] lines with a run (F: blocked), [3] buried
+int _SunCacheClearSlice;
+
+#ifdef VE_FAR_SHADE
+groupshared uint gsScLines, gsScSteps, gsScRun, gsScBuried;
+
+uint ScPack(float tEntry, float tExit)
+{
+    // depth = BASE + t (the line origin lies in the anchor plane). Entry rounds DOWN, exit UP: the stored run never shrinks.
+    int qe = (int)floor((SC_DEPTH_BASE + tEntry) * 16.0);
+    int qx = (int)ceil((SC_DEPTH_BASE + tExit) * 16.0);
+    qe = clamp(qe, 1, 0xFFFD);
+    qx = clamp(qx, qe, 0xFFFD);
+    return (uint)qe | ((uint)qx << 16);
+}
+
+float3 ScLineOrigin(int g, int gu, int gv)
+{
+    float tx = _SunCacheSlotS[g].w;
+    return _SunCacheSlotA[g].xyz + _SunCacheSlotU[g].xyz * (((float)gu + 0.5) * tx + SC_LINE_OFFSET)
+                                 + _SunCacheSlotV[g].xyz * (((float)gv + 0.5) * tx + SC_LINE_OFFSET);
+}
+
+// The window box clipped to the content floor / ceiling (nothing is loaded outside it); false = the line misses it.
+bool ScBoxSpan(float3 O, float3 d, out float t0, out float t1)
+{
+    float3 lo = (float3)(_WindowOriginBricksPacked.xyz * 8);
+    float3 hi = lo + (float3)(_WindowDimsBricksPacked.xyz * 8);
+    hi.y = min(hi.y, (float)_ContentCeilingVoxelY);
+    lo.y = max(lo.y, (float)_ContentFloorVoxelY);
+    float3 inv = 1.0 / d;
+    float3 ta = (lo - O) * inv, tb = (hi - O) * inv;
+    t0 = max(max(min(ta.x, tb.x), min(ta.y, tb.y)), min(ta.z, tb.z));
+    t1 = min(min(max(ta.x, tb.x), max(ta.y, tb.y)), max(ta.z, tb.z));
+    return t0 < t1;
+}
+
+float3 ScSafeDir(float3 d)
+{
+    d.x = abs(d.x) < 1e-6 ? (d.x >= 0 ? 1e-6 : -1e-6) : d.x;
+    d.y = abs(d.y) < 1e-6 ? (d.y >= 0 ? 1e-6 : -1e-6) : d.y;
+    d.z = abs(d.z) < 1e-6 ? (d.z >= 0 ? 1e-6 : -1e-6) : d.z;
+    return d;
+}
+
+// One N line (SunCacheReference.BuildLine): from the box entry along -s, the FIRST solid run: entry = its first solid cell,
+// exit = the next air cell (cell entry t), at most RUN_CAP = 16 texels past entry ("buried"). Air mips / air bricks are
+// leapt before the run (a leap crosses only verified air: exact), uniform-solid bricks inside it.
+uint ScBuildLine(int g, int gu, int gv, out uint steps, out bool buried)
+{
+    steps = 0u; buried = false;
+    float3 O = ScLineOrigin(g, gu, gv);
+    float3 d = ScSafeDir(-_SunCacheSlotS[g].xyz);
+    float t0, t1;
+    if (!ScBoxSpan(O, d, t0, t1)) return SC_CLEAR;
+    float3 inv = 1.0 / d;
+    int3 step = int3(sign(d.x), sign(d.y), sign(d.z));
+    float3 tDelta = abs(inv);
+    // The entry cell is clamped to the CLIPPED box ScBoxSpan used (y in [floor, ceiling)), as SunCacheReference clamps to
+    // its box. At world coordinates ~1e4 voxels the 1e-4 nudge is below float resolution: a line entering through the
+    // ceiling plane floored onto the ceiling row itself, the band test below ended it at once and the line was stored
+    // CLEAR (task 256's first launch: every steep line lit, no tree shadows at noon). Side faces were already clamped.
+    int3 lo = _WindowOriginBricksPacked.xyz * 8;
+    int3 hi = lo + (int3)(_WindowDimsBricksPacked.xyz * 8);
+    int3 cLo = int3(lo.x, max(lo.y, _ContentFloorVoxelY), lo.z);
+    int3 cHi = int3(hi.x, min(hi.y, _ContentCeilingVoxelY), hi.z);
+    int3 voxel = clamp(int3(floor(O + d * (t0 + 1e-4))), cLo, cHi - 1);
+    float3 tMax = float3(
+        (step.x > 0 ? (float)voxel.x + 1.0 - O.x : (float)voxel.x - O.x) * inv.x,
+        (step.y > 0 ? (float)voxel.y + 1.0 - O.y : (float)voxel.y - O.y) * inv.y,
+        (step.z > 0 ? (float)voxel.z + 1.0 - O.z : (float)voxel.z - O.z) * inv.z);
+    float currentDist = t0;
+    float cap = 16.0 * _SunCacheSlotS[g].w;
+    bool inRun = false;
+    float tEntry = 0.0;
+    int3 nrm = int3(0, 0, 0);
+    int exitIters = 0, nonExitIters = 0;
+    uint3 wdb = _WindowDimsBricksPacked.xyz;
+    [loop]
+    for (uint it = 0u; it < 4096u; it++)
+    {
+        if (currentDist >= t1) break;
+        if (voxel.y >= _ContentCeilingVoxelY || voxel.y < _ContentFloorVoxelY) break;
+        int3 rel = VoxelToBrick(voxel) - _WindowOriginBricksPacked.xyz;
+        if (rel.x < 0 || rel.y < 0 || rel.z < 0 || rel.x >= (int)wdb.x || rel.y >= (int)wdb.y || rel.z >= (int)wdb.z) break;
+        steps++;
+        if (!inRun)
+        {
+            bool leapt = false;
+            [loop]
+            for (int k = (int)_AirMipLevelCount; k >= 1; k--)
+            {
+                int shift = 3 + k;
+                int3 cell = voxel >> shift;
+                if (ReadAirMip(k, cell) == 0u)
+                {
+                    LeapSpanReseedClosedForm(voxel, tMax, currentDist, tDelta, step, O, cell << shift, 8 << k, nrm, exitIters, nonExitIters);
+                    leapt = true;
+                    break;
+                }
+            }
+            if (leapt) continue;
+        }
+        int3 brick = VoxelToBrick(voxel);
+        uint handle = ReadClipmap(brick, wdb);
+        bool dense = (handle & 0x80000000u) != 0u;
+        bool solid;
+        if (dense)
+        {
+            uint poolIdx = handle & 0x3FFFFFFFu;
+            uint vIdx = (uint)LocalVoxelIndex(LocalVoxelIndex3D(voxel));
+            uint packed = BrickDataBuffer[(poolIdx * 128) + (vIdx >> 2)];
+            solid = ((packed >> ((vIdx & 3u) * 8u)) & 0xFFu) != 0u;
+        }
+        else solid = (handle & 0xFFu) != 0u;
+        if (!inRun && solid) { inRun = true; tEntry = currentDist; }
+        else if (inRun && !solid) return ScPack(tEntry, currentDist);
+        if (inRun && currentDist - tEntry >= cap) { buried = true; return ScPack(tEntry, tEntry + cap); }
+        if (!dense)
+        {
+            // a uniform brick: air before the run, solid inside it -- crossed whole
+            LeapSpanReseedClosedForm(voxel, tMax, currentDist, tDelta, step, O, brick * 8, 8, nrm, exitIters, nonExitIters);
+            continue;
+        }
+        if (tMax.x < tMax.y)
+        {
+            if (tMax.x < tMax.z) { voxel.x += step.x; currentDist = tMax.x; tMax.x += tDelta.x; }
+            else                 { voxel.z += step.z; currentDist = tMax.z; tMax.z += tDelta.z; }
+        }
+        else
+        {
+            if (tMax.y < tMax.z) { voxel.y += step.y; currentDist = tMax.y; tMax.y += tDelta.y; }
+            else                 { voxel.z += step.z; currentDist = tMax.z; tMax.z += tDelta.z; }
+        }
+    }
+    if (inRun) { buried = true; return ScPack(tEntry, tEntry + cap); }   // left the box while solid
+    return SC_CLEAR;
+}
+
+// One F line (8.18 sec. 1.3 "far map"): from where the line leaves the window box toward the sun, task 133's continuation
+// (ShellMarch, shadow, the camera's shell LOD: 8.2). 1 = blocked up-sun of the window, 0 = open (or no shells drawn).
+uint ScBuildF(int g, int gu, int gv, out uint steps)
+{
+    steps = 0u;
+    if (_NearShadowShells == 0 || _ShellCount <= 1) return 0u;
+    float3 O = ScLineOrigin(g, gu, gv);
+    float3 s = normalize(_SunCacheSlotS[g].xyz);
+    float t0, t1;
+    if (!ScBoxSpan(O, ScSafeDir(s), t0, t1)) return 0u;
+    ShellHit h = ShellMarch(O + s * t1, s, 0.0, true, _CameraPos * 10.0, max(32, _ShellIterCap >> 1), 0.0, ShellSkyY(false), SUN_COARSE_NEVER);
+    steps = (uint)h.iters;
+    return h.end == SHELL_END_HIT ? 1u : 0u;
+}
+
+[numthreads(16, 16, 1)]
+void CSSunCacheBuild(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID)
+{
+    uint lane = gtid.y * 16u + gtid.x;
+    if (lane == 0u) { gsScLines = 0u; gsScSteps = 0u; gsScRun = 0u; gsScBuried = 0u; }
+    GroupMemoryBarrierWithGroupSync();
+    uint4 job = _SunCacheJobs[gid.x];
+    int g = (int)(job.x & 0xFFu);
+    bool full = ((job.x >> 8) & 1u) != 0u;
+    int gu = asint(job.y) + (int)gtid.x, gv = asint(job.z) + (int)gtid.y;
+    int k = g / 3;
+    if (gtid.x < (job.w & 0xFFu) && gtid.y < ((job.w >> 8) & 0xFFu))
+    {
+        uint steps = 0u;
+        bool buried = false;
+        uint word = (k == 4) ? ScBuildF(g, gu, gv, steps) : ScBuildLine(g, gu, gv, steps, buried);
+        _SunCacheTexW[uint3((uint)gu & 511u, (uint)gv & 511u, (uint)g)] = word;
+        InterlockedAdd(gsScLines, 1u);
+        InterlockedAdd(gsScSteps, steps);
+        if ((k == 4) ? (word != 0u) : (word != SC_CLEAR)) InterlockedAdd(gsScRun, 1u);
+        if (buried) InterlockedAdd(gsScBuried, 1u);
+    }
+    if (full && lane == 0u) _SunCacheKeysW[uint3((uint)(gu >> 4) & 31u, (uint)(gv >> 4) & 31u, (uint)g)] = ScTileKey(gu >> 4, gv >> 4);
+    GroupMemoryBarrierWithGroupSync();
+    if (lane == 0u)
+    {
+        uint b = (uint)k * 4u;
+        InterlockedAdd(_SunCacheStatsW[b + 0u], gsScLines);
+        InterlockedAdd(_SunCacheStatsW[b + 1u], gsScSteps);
+        InterlockedAdd(_SunCacheStatsW[b + 2u], gsScRun);
+        InterlockedAdd(_SunCacheStatsW[b + 3u], gsScBuried);
+    }
+}
+#endif   // VE_FAR_SHADE
+
+[numthreads(64, 1, 1)]
+void CSSunCacheClear(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= 1024u) return;
+    _SunCacheKeysW[uint3(id.x & 31u, id.x >> 5, (uint)_SunCacheClearSlice)] = SC_KEY_NONE;
+}
+#endif   // VE_SUNCACHE_BUILD

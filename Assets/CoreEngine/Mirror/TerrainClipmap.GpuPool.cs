@@ -146,15 +146,27 @@ public partial class TerrainClipmap
             if (kept) _gpuRefs[c]++; else need++;
             _acqKept.Add(kept);
         }
-        // 2. Release the previous set (its slots are free for step 3).
-        ReleaseHolder(h);
-        // 3. Map the rest, or refuse and undo step 1.
-        if (need > _gpuFreeTop)
+        // 2. Fit check BEFORE touching the previous set (task 270b4, from agy/improvements): slots
+        // only the previous set holds (refs == 1 after step 1) are what releasing it frees.
+        int willFree = 0;
+        List<int> prev = _held[h];
+        if (prev != null)
+            for (int i = 0; i < prev.Count; i++) if (_gpuRefs[prev[i]] == 1) willFree++;
+        // 3. Refused: undo step 1 and release the previous set (the holder must be written as air,
+        // header FULL POOL). Same end state as the old release-then-check order. NOT taken from
+        // agy/improvements: keeping a refused holder's old set mapped ("preserveOnRefusal"). An edit
+        // can free one of those CPU slots and another chunk then reuses it, keeps the SAME GPU slot
+        // (refs > 0) and writes its own body there, so the kept handles draw a different chunk's
+        // bricks, not merely the pre-edit ones (GpuRetryFitTests.Refused_EditBurstAtFullPool_*).
+        if (need > _gpuFreeTop + willFree)
         {
             for (int i = 0; i < _acqNew.Count; i++) if (_acqKept[i]) Unref(_acqNew[i]);
+            ReleaseHolder(h);
             _lastRefusedNeed = _acqNew.Count;   // task 207: the holder holds nothing now, so a retry needs all of them
             return false;
         }
+        // 4. Commit: release the previous set (its slots are free for the loop below), map the rest.
+        ReleaseHolder(h);
         for (int i = 0; i < _acqNew.Count; i++)
         {
             if (_acqKept[i]) continue;
@@ -221,10 +233,17 @@ public partial class TerrainClipmap
 
         // Task 216: with view eviction the retry also runs when the view moved (new victims, new
         // requesters), and requesters (in view / 5x5) are ranked before the rest. Off = 207's retry.
+        // Task 270b4 (PendingDirtyDemand, from agy/improvements, made distance-aware): bodies the
+        // queued, non-refused dirty chunks will take, by their distance. A refused chunk is re-queued
+        // only if its need fits after the queued chunks AT ITS DISTANCE OR NEARER (the upload pass
+        // serves those first, so they would take the slots and refuse it again: the churn 207 counts
+        // as re-refusals). Farther queued chunks never hold it back, so a refused chunk is not starved
+        // by a long queue behind it (Gemini's version subtracted the whole queue).
         bool view = ViewEvictActive;
         int avail = _gpuFreeTop - promised;
-        if (avail == _retryAvailSeen && cameraChunk.Equals(_retryCamSeen) && (!view || _viewVersion == _retryViewSeen)) return;
-        _retryAvailSeen = avail; _retryCamSeen = cameraChunk; _retryViewSeen = view ? _viewVersion : -1;
+        int demand = PendingDirtyDemand(store, cameraChunk);
+        if (avail == _retryAvailSeen && demand == _retryDemandSeen && cameraChunk.Equals(_retryCamSeen) && (!view || _viewVersion == _retryViewSeen)) return;
+        _retryAvailSeen = avail; _retryDemandSeen = demand; _retryCamSeen = cameraChunk; _retryViewSeen = view ? _viewVersion : -1;
         if (avail <= 0 && !view) return;
 
         _gpuRefusedScratch.Clear();
@@ -257,15 +276,16 @@ public partial class TerrainClipmap
             if (!InMirrorBox(c) && FluidDirEntryOf(c) < 0) { ForgetRefused(c); _dirtyChunks.Add(c); continue; }
             int need = _gpuRefusedNeed.TryGetValue(c, out int n) ? n : 0;
             if (_dirtyChunks.Contains(c)) { avail -= need; continue; }   // queued by an edit: its upload decides
-            if (need > avail)
+            int ahead = demand == 0 ? 0 : _demandAtOrNearer[math.min(ChebyshevXZ(c, cameraChunk), DemandBuckets - 1)];
+            if (need > avail - ahead)
             {
                 // Task 216: a requester may make room from out-of-view, farther box chunks.
                 if (i >= nRequesters || !InMirrorBox(c)) continue;       // stays refused, still handed over
                 int f0 = _gpuFreeTop;
-                if (!TryEvictForView(c, cameraChunk, need - avail, ref stats)) continue;
+                if (!TryEvictForView(c, cameraChunk, need - (avail - ahead), ref stats)) continue;
                 freedNow += _gpuFreeTop - f0;
                 avail += _gpuFreeTop - f0;
-                if (need > avail) continue;                               // freed less than counted (shared bodies)
+                if (need > avail - ahead) continue;                       // freed less than counted (shared bodies)
                 GpuViewEvictSavedTotal++;
             }
             avail -= need;
@@ -279,6 +299,75 @@ public partial class TerrainClipmap
         _retryAvailSeen += freedNow - promisedNow;
     }
     private readonly List<int3> _retryOthers = new List<int3>();   // task 216: non-requesters, after the requesters
+
+    // Task 270b4: PendingDirtyDemand's output and cache.
+    private const int DemandBuckets = 64;                     // Chebyshev XZ distances; farther ones count at 63
+    private readonly int[] _demandAtOrNearer = new int[DemandBuckets];   // prefix sums: bodies queued at distance <= d
+    private int _retryDemandSeen = -1;
+    // Dense bricks of each chunk as of its last MarkDirty (content only changes through MarkDirty's callers:
+    // SetVoxel's dirty sink, streaming inserts/evictions), so a queued chunk's 4,096-entry scan runs once per
+    // mark, not once per pass. Entries die with MarkDirty or when PendingDirtyDemand finds them stale.
+    private readonly Dictionary<int3, int> _denseOfDirty = new Dictionary<int3, int>();
+
+    private void ForgetDenseCount(int3 c) { if (_denseOfDirty.Count > 0) _denseOfDirty.Remove(c); }
+
+    /// Fills _demandAtOrNearer: per Chebyshev XZ distance from the camera, the GPU bodies the queued
+    /// dirty chunks that will map a holder (resident, in the box or the fluid directory, not refused,
+    /// not a retry with its own promise) need beyond what their holder already has. Sealed bricks are
+    /// unknown until the upload stages them, so this over-counts them: a refused chunk waits a pass
+    /// longer, it is never re-refused for it. Returns the total (0 = nothing queued needs bodies).
+    private int PendingDirtyDemand(ChunkStore store, int3 cam)
+    {
+        System.Array.Clear(_demandAtOrNearer, 0, DemandBuckets);
+        if (_dirtyChunks.Count <= _gpuRetryPending.Count) { if (_denseOfDirty.Count > 0) _denseOfDirty.Clear(); return 0; }
+        if (_denseOfDirty.Count > 2 * _dirtyChunks.Count + 64)   // drop entries of chunks no longer queued
+        {
+            _gpuPendingScratch.Clear();
+            foreach (var kv in _denseOfDirty) if (!_dirtyChunks.Contains(kv.Key)) _gpuPendingScratch.Add(kv.Key);
+            for (int i = 0; i < _gpuPendingScratch.Count; i++) _denseOfDirty.Remove(_gpuPendingScratch[i]);
+        }
+        int total = 0;
+        foreach (int3 c in _dirtyChunks)
+        {
+            if (_gpuRetryPending.ContainsKey(c) || _gpuRefused.Contains(c)) continue;
+            Chunk ch = store.GetChunk(c);
+            if (ch == null || ch.isUniform || ch.bricks == null) continue;
+            int holder;
+            if (InMirrorBox(c))
+            {
+                int s = ChunkSlot(c);
+                holder = _slotHeld[s] && _slotOwner[s].Equals(c) ? s : -1;
+            }
+            else
+            {
+                int e = FluidDirEntryOf(c);
+                if (e < 0) continue;   // parks, takes nothing
+                holder = _chunkSlotCount + e;
+            }
+            if (!_denseOfDirty.TryGetValue(c, out int dense)) { dense = CountDenseBricks(ch); _denseOfDirty[c] = dense; }
+            int already = 0;
+            if (holder >= 0)
+            {
+                if (_held[holder] != null) already = _held[holder].Count;
+                if (holder < _chunkSlotCount && SealActive && _sealedCountOfSlot != null) already += _sealedCountOfSlot[holder];
+            }
+            int net = dense - already;
+            if (net <= 0) continue;
+            _demandAtOrNearer[math.min(ChebyshevXZ(c, cam), DemandBuckets - 1)] += net;
+            total += net;
+        }
+        for (int d = 1; d < DemandBuckets; d++) _demandAtOrNearer[d] += _demandAtOrNearer[d - 1];
+        return total;
+    }
+
+    private static int CountDenseBricks(Chunk chunk)
+    {
+        int dense = 0;
+        BrickHandle[] bricks = chunk.bricks;
+        for (int i = 0; i < EngineConfig.BRICKS_PER_CHUNK; i++)
+            if ((bricks[i].data & 0x80000000u) != 0) dense++;
+        return dense;
+    }
 
     /// Ends the promises of re-queued chunks whose upload already ran (landed, refused again,
     /// parked, evicted: no longer dirty); returns the GPU bodies still promised.

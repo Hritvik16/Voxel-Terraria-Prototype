@@ -1,0 +1,5 @@
+forest_eye level 3: 149 props, point path 95942 points equal (41942 prop voxels)
+  shell 1: 9788 prop sample voxels compared, 9788 prop voxels in the shell chunk, 0 differ, PropCount 74
+  shell 2: 1612 prop sample voxels compared, 1612 prop voxels in the shell chunk, 0 differ, PropCount 276
+  shell 3: 202 prop sample voxels compared, 202 prop voxels in the shell chunk, 0 differ, PropCount 1045
+  shell 4: 38 prop sample voxels compared, 0 prop voxels in the shell chunk, 38 differ, PropCount 0

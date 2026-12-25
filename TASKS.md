@@ -2278,3 +2278,398 @@ near rule (default `NotLit`, shown as "N0+near" in C1-C6); new `C4b_NearZoneDapp
 cost); C4 is now `[Explicit]` report-only (far-zone softening); C8 prints the near rule under moving slots. Reports go to
 `Logs/overnight/251/` (was 249), picture `Screenshots/251/near_dapples_gap1_sun60.png`. Timed test rewritten as
 `tools/overnight/later/252b-suncache-kill-timing.md` (arms `suncontact`, `suncontactnear`; idle gate). Result: HANDOFF 251, amendment sec. 1.3a / 4a.
+
+**Task 252 (merge engine-phase -> main, owner Q-AS (a), 2026-11-21).** Whole suite first (`SUITE=all`): PASS 1224 FAIL 0 SKIP 38, wall 43 min
+(`Logs/overnight/252/suite_all.out`, copy `Logs/overnight/252/TestResults_all.xml`); the river-ford route test PASSES (green since 179, not a known red);
+249's C4 skipped (`[Explicit]`). Merged without checking out `main`: `git commit-tree engine-phase^{tree} -p main -p engine-phase` + `git update-ref`
+(277 commits, merge `3a4ca0a`, `git diff main engine-phase` empty, rollback `412e04e`). Secrets/size check: no .env / credentials / settings.local.json
+in the range, largest blob 413 KB (`Raymarch.compute`). Pushed `main` (412e04e..3a4ca0a) and `engine-phase` (475ac85..eec7e3d) to origin.
+
+**Task 252b (performance, 8.18's 247b kill test, owner Q-247 (a) / Q-249 (b); capture-only arms, nothing in play changes).** Cost-split arms
+`suncontact` / `suncontactnear` (`RaymarchFeature.SunContactArm` 1 / 2, no flag; Raymarch.compute `_SunContactArm`, far-shading primaries only):
+the tier-0 sun ray capped at 8 DDA cells (`SUN_CONTACT_CELLS`, 8.18's contact ray; a per-thread `gSunCellCap` read by `TraceShadowRay`,
+set around the primary's sun ray only), no roof skip / coarse steps / task 133 continuation, + 8 dummy taps of a 1x1 white `_SunContactTex`
+(4 B, imported into the render graph, bound on every far-shading primary dispatch); `suncontactnear` caps faces < 12.8 m at 8 + 128 cells.
+Both force temporal sun reuse 1 in 1 and `-sunres 1` (the lookup runs on every face every frame); task 80's shell-hit ray unchanged.
+`-raystats 1` prints a counter window on each arm's first pass. Tests `SunContactArmTests` (4 pins). Driver `Screenshots/252b/drive.sh`
+(`TAG`, `ARMS`, `TIMED`, `RS`, `SKIP_BUILD`, `SKIP_WARM`). Result (warm, 432 rows, sun 16 deg; `Screenshots/252b/costsplit_{A,B}.txt`):
+forest_eye FULL ~138-170, sun_off 71-99, suncontact 86-111, suncontactnear 98-99 ms p50 (big drift inside launch A, likely shells still filling);
+suncontact - sun_off 13.4 (A) / 19.5 (B) ms = 16.4 mean (kill line 15), suncontactnear - sun_off ~27 (go line 8); sun steps/frame
+9.30 M -> 3.75 M (contact; 57 % of it is the shell-hit ray at 82 m+) / 8.14 M (near). walk_near: suncontact - sun_off ~6, near ~9-11,
+near faster than FULL by 2.7-5.4 ms. Owner call: Q-252b in HANDOFF 252b.
+
+**Task 253 (WORLD_FILL_BUDGET sec. 5 E4: solid voxel props, COUNTS + MEMORY only; `-solidprops 0|1|2|3`, DEFAULT 0).** `TerrainGen/Props.cs`
+(`TerrainSpec.solidProps` / `SolidProps`, map v4): boulders (1-2 BLOB primitives with edge noise, the biome's rock `Props.Rock`) and fallen logs
+(a horizontal CAPSULE resting on the ground at both ends + an optional branch stub, `Trees.Wood`), one per 3.2 m prop cell picked by hash at
+1 / 4 / 16 in 16 cells (levels nest: a level's props are all in the next). Rules, local only: the tree density plane != 0 (no sea, route corridors,
+signature features, sheer ground), dry column above sea with no stamp / opening, footprint slope <= 45 deg (boulder) / ends within 0.4 x length and
+no dip under the middle (log), none inside a town site; logs in 8/16 (forest, jungle), 6/16 snow, 4/16 savanna, 0 desert / badlands. THE STAMP PATH:
+props are `Tree` entries (`shape` bit `Props.SHAPE_PROP` 0x40) appended LAST to the tree gather (`GatherTrees`, `PointTree`; `TreeScratch.counts[2]`
+= props, `ShellChunk.TreeCount` stays trees only, `PropCount`), their primitives in the LAST pass (leaf = 1): they fill only air the trees left,
+so LOD 0, shells 1-3 (`Props.MAX_SHELL`) and the point query agree voxel for voxel; shells 4+ and the far band have none. Nothing stored per
+prop, no new pass. Launch line `[props] -solidprops N: column passes, boulders, logs, primitives`. `TerrainGenChunkSource.PropsAround(...)`
+(Burst, same planes as ColumnJob) for tests / reports. Tests `SolidPropsTests`: `World_PropsOff_ByteIdentical` (fast; FNV `0xE514954A82BAAD25`
+pinned from the code before 253, 3x3 surface chunks at forest_eye + savanna_eye), Slow `World_PropsOn_BodiesPerProp` (writes the bodies-per-prop
+table `Logs/TerrainGen/props253/bodies.txt`; only air -> prop material; nesting) and `World_PropsOn_PointAndShellsAgree` (FarQuery = chunk on
+41,942 prop voxels; shells 1-3 = the 0.1 m voxel at the sample, shell 4 gathers none). Runner `Screenshots/253/run.sh` (walk_near, forest_eye,
+props_close x levels 0/1/2/3 at 16 deg, `-raystats 1`), `python3 -I Screenshots/253/props.py` -> `Screenshots/253/props.txt`. Result: HANDOFF 253,
+WORLD_FILL_BUDGET sec. 1b.7 / 4 / 5.
+
+**Task 254 (performance, capture-only arm; nothing in play changes).** Cost-split arm `fsr3_j0` (`PlaygroundCapture.CostSplit.cs` `CostApply`):
+FSR 3 with ZERO sub-pixel jitter (`RaymarchFeature.Fsr3ZeroJitter`, task 166's switch; FSR told 0 too); every other arm, FULL included, sets
+it back to false. Use `-costarms fsr3_j0[,...]`. Driver `Screenshots/254/drive.sh` (play player DEV_KERNELS=0, warm-up, one launch with 238's
+forest_eye 16 deg flags). Result (warm, `Screenshots/254/report.md`): FULL 155.6, `fsr3_j0` 97.6 (saved 58.5), `ups_none` 91.1 (63.5),
+`reuse16` 147.9 (5.9) ms p50: FSR 3's jitter costs ~58 ms at forest_eye 16 deg -> decision row 1 (make the temporal reuse jitter-proof).
+
+**Task 40 (bug, B5's `ledge_view` black crescent; 2026-11-21): NOT A RENDER BUG, NO CODE.** Reproduced on today's build
+(`MODE=poses EXTRA="-poses ledge_view"`; the ledge finder now lands at eye 4791.6, 601.2, 3467.8 m, not B5's 4780.9, 620.5, 3305.2,
+because the terrain changed). With the capture default `-skyfill 0` (the vertical sky probe), the shadowed faces under the cap-rock overhang and
+a crease above it render PURE BLACK; the same launch with `-skyfill 2` (play's default since task 194a) shows every one of those pixels as
+shaded rock (noon and golden). So the black is the legacy ambient term (no vertical sky view + no sun = 0), not a primary-hit miss, NaN or
+far-band seam (band view: voxels draw the whole frame). Same bytes as a 2026-11-19 attempt. Stills `Screenshots/40/skyfill{0,2}_{noon,golden}.png`.
+
+Task 184c / 259 (test suite, last minutes; supervisor 2026-11-07 options (a) + (c) of 184b; 184c was terminated near its end, task 259 resumed
+its saved patch): (a) the per-seed generator tests FluidAtRest.RiverSeaLava / LakeShore / LakeLevel / OreRule.FourSeeds keep seed 31337 ONLY in
+`SUITE=all`; 42 (with 7 and 2026) is Nightly. Data: 31337 has the volcano (FluidAtRest checks 5.5 M lava columns; 42 none), LakeShore's ON GRID
+10.24 % is the closest to its 12.5 % gate, OreRule's mutant "start cells skip the depth guard" fails on 42 AND on 31337; TRADEOFF: LakeLevel(42)
+has 28x 31337's exact lake checks (Nightly keeps it). (c) `TestPar` (one copy per test assembly: `TerrainGen/Tests/TestPar.cs`,
+`CoreEngine/Tests/TestPar.cs`): a loop's rows on worker threads, each row writes only its own result object (2D tables like the serial ones, so an
+out-of-range index still throws), asserts recorded with `ck.That(ok, () => Assert...)` and REPLAYED on the main thread in row order, results
+merged in row order (integer sums; dictionaries in order = serial insertion order); chunk / shell generation stays on the main thread (Burst jobs).
+Used by MaterialRule.FourSeeds (grid rows + lake outlets), Cover.FourSeeds (point blocks + speckle windows in batches of 16, the RNG drawn in the
+serial order), OreRule.FourSeeds (exposure scans per stack row, deposit table rows), FluidPocket.Sites (deep-pocket search rows, per-chunk diff
+counts; + per-section `time:` lines in `pockets183/sites.txt`), MaterialRuleChunk.Shells (compare slabs). Nightly `*_SerialEqualsParallel` (both
+`ParallelEquivalenceTests.cs`) run each test with `TestPar.Serial` true then false and require the same report bytes (timings masked). Tests
+> 2 s left in fast got `Category("Slow")`. Logs: `Logs/overnight/184c/`, `Logs/overnight/259/`. Result: HANDOFF 259.
+
+**Task 257 (design, supervisor 2026-11-21 from 254's decision row 1; STOP_FOR_OWNER): which temporal history FSR 3's jitter breaks,
+and the plan `PLAN_JITTER_PROOF_REUSE.md` (NOT built).** Capture-only counters: `-raystats 1` now prints a `[hist]` line per window
+(RayStats header [2..7], *Diag kernels only, 0 new bytes; `RayStatsReport.HistLine`; RS_HIST_* bits in Raymarch.compute): sun reuse
+(task 56's keyed `-tshadow`) lookups + key hits, sky fill lookups + key / prior / traced-inline. The window also runs on the first pass of
+`fsr3_j0` and the new STACKED capture arms `j0_sunoff` (j0 + sun_off) and `j0_skyfill0` (j0 + skyfill0). Result (forest_eye 16 deg, 432
+rows, warm, `Logs/overnight/257/costsplit_A.txt`): sun key hits 66.6 % with jitter / 100 % j0; sky fill key 75.1 % + prior 15.2 % +
+inline 9.7 % / 100 % j0. Jitter adds ~33.3 ms to the sun and ~23.7 ms to sky fill (FULL 164.6, j0 101.4, sun_off 96.7, j0_sunoff
+68.5, skyfill0 141.1, j0_skyfill0 106.9). Cause: the probe window ignores last frame's jitter (and sub-pixel faces). Test
+`RayStatsReportTests.HistoryCounters_TwinTheShader_AndReportRates`. Driver `Screenshots/257/drive.sh`.
+
+**Task 260 (bug fix, supervisor G-257; R1 of `PLAN_JITTER_PROOF_REUSE.md`): the history probes subtract last frame's jitter.**
+`Raymarch.compute` `float2 _HistPrevJitter` (render px; the jitter of the frame that WROTE ShadowHistR / SkyHistR) is subtracted from
+`ppf` in all three history probes (SunHistFetch, SkyHistFetch, task 56's reuse block), so under FSR 3 / TAA they search the 2x2 of
+previous SAMPLES around the reprojected point. `RaymarchFeature.ReuseJit` (`-reusejit 0|1`, default 1; 0 = the old lookup);
+`_histJitLast` = this frame's `LastTaaJitter`, zero on a frame without TAA/upscaler. Exact-key only as before: no look change, 0 bytes,
+no pass. Capture arm `reusejit_off` (gets a `-raystats` window). CPU twin `SunLowReference.HistPpf` / `HistPrevJitter`; tests
+`HistJitterReuseTests` (zero jitter = identical probes; the plan's worked case; a sweep: the nearest previous sample on X's face is always
+found and never fewer hits than the old window; wiring pins). Result (forest_eye 16 deg, warm, `Logs/overnight/260/costsplit_A.txt`):
+sun key hits 66.9 -> 68.6 %, sky key 75.5 -> 77.4 %, inline 9.5 -> 8.3 % (j0 100 %); walk_near 99.8 -> 100 %. ms unchanged (FULL
+148.6 vs reusejit_off 150.6, noise 15.9; j0 97.5). The remaining misses are sub-pixel / foliage faces (10 m+): R1 fixed 63 % of the
+0-10 m jitter misses, 13 % at 10-40 m, ~0 beyond. Driver `Screenshots/260/drive.sh`.
+
+**Task 256 (engine, owner Q-252b (b) 2026-11-21; AMENDMENT_8_18 step 1 = 247c): CACHED SUN SHADOW on the GPU, `-suncache 1` (default 0 =
+OFF, play unchanged).** `Raymarch.compute`: `CSSunCacheBuild` (one thread per sun line, 16 x 16-line jobs; the first solid RUN per line
+through the tier-0 mirror, air-mip / brick leaps; F lines = task 133's ShellMarch from the window's sun-side face) + `CSSunCacheClear`
+(a new slot's tile keys); lookup `SunCacheShadow` in the far-shading primaries (uniform `SUN_CACHE_ON`; ONE TraceShadowRay from §6.5's
+origin with a distance cap `gSunDistCap` = contact 8 cells, + the near leg span + 2 <= 128 for a face < 12.8 m the taps do not call lit;
+blocked inside 8 cells = exact 0; taps x (1 - F)); `SunCacheBounce` in the sky fill's bounce leg (no contact ray). Storage: ONE 512 x 512
+x 15 R32_UInt array (N0-N3 + F x prev / cur / next) + 15 x 32 x 32 tile keys = 15.06 MiB, allocated only when it first draws.
+`SunCache.cs` (VoxelEngine.Rendering): slots (SunCacheReference's basis, integer chunk anchor), rotation every 16 / 32 / 64 / 64 / 64
+frames with the next slot built TWO PERIODS AHEAD (task 249), sun-jump / teleport reset, demand tiles (frustum per band; N3 / F = the
+window box), the line budget (`-suncachebudget`, 32,768): edit boxes (exact rects, every live slot, cap 8 k) -> cur's missing tiles (N3,
+F, N2, N1, N0, nearest first) -> stale tiles (non-edit chunk re-uploads) -> next's slice. Hooks: `EditService` -> `NotifyEditedVoxel`,
+`TerrainClipmap.UploadDirty` -> `NotifyChunkUploaded` (no-ops while off). Near zone `-suncachenear 0|1` (default 1);
+`-suncachenearreuse 1|4` (default 4 = leg records 0 / 1 / 2 on the keyed `-tshadow` history, an edit within 25.6 m runs every leg that
+frame; the history buffers exist only with 4). Under the cache: `-sunres 1`, no sun defer, no 2x2 reuse; shell-hit faces keep task 80's
+ray (step 2 = 247d). Counters: `-raystats` `[suncache]` line (lookups, near legs run / steps / capped / from history, contact-only),
+`SunCache.Summary` + the build kernel's lines / steps per map. Capture: arm `suncache_off`, any arm + `_sc0` (= that arm with the cache
+off), `-suncachedemo 1` (near-dapple close-up ON / OFF at `-scdappledeg` 50; 3-leaf edit demo at forest_eye, raw stills +0 / +1 / +8).
+CPU twin `SunCacheGpuTwin` (the shader's storage, jobs and lookup line for line); tests `SunCacheGpuTests` (twin = oracle on 153,600
+canopy lookups, near-zone dapples 100 %, leg records, edit dirty lines, toroidal keys, rotation, night, pins). Driver `Screenshots/256/drive.sh`.
+Bug found by the first launch and fixed in the task: steep lines enter the window box through its ceiling-clipped top, the entry
+nudge (1e-4) is below float32 resolution at y ~9,000 voxels, so the entry cell floored ONTO the ceiling row and the build loop ended
+at once (0 steps, CLEAR = lit: no tree shadows at noon, cliff1 lit). `ScBuildLine` now clamps the entry cell to the clipped box, as
+the oracle does (pin + float32 repro `Shader_LineEntryClampedToTheClippedBox`); the CPU twin could not see it (it builds with the
+oracle's `BuildLine`). Capture-only `-suncachediag 1` (`PlaygroundCapture.SunCacheDiag.cs`): after each cache-ON still, the
+cache read back and N0 / N1 lines re-marched on the CPU (`[scdiag] WORDS`), the twin's lookup over the read-back words vs an exact
+CPU sun ray at faces in view (`LOOKUP ... LEAKS / FALSE SHADOWS`), F's blocked share, a forced cold rebuild window (`COLD
+REBUILD`, `SunCache.forceReset`) and a sun-clock window at play's 20-minute day (`CLOCK RUNNING`): lines / frame, steps / line. Second fix: F
+(shell occluders) refreshed only through rotation, which needs the sun clock running; with it stopped, F built while an arrival's
+shells streamed in stayed open (cliff1: 4 % blocked vs 39 % rebuilt, ON 18.5 % of pixels brighter). `SunCache.BeginFrame` now marks
+F's held tiles stale every 64 frames while the clock is stopped (8.18 sec. 2.4's "F refreshes on its 64-frame period"); test
+`Manager_StoppedClock_FRefreshesOnItsPeriod_NMapsDoNot`; cliff1 ON brighter 18.5 % -> 0.10 %. Open (owner): ON loses C.10's soft
+penumbra past the 0.8 m contact ray (8.18 table: soft C.10 on the contact cells only), so near shadow edges are harder.
+
+**Task 261 (performance, supervisor 2026-11-21, G-258 (C)): budget baseline = MEDIAN of 3 warm checks.** One launch per pose was too
+noisy (255 / 258: jungle_eye noon 61.2 / 75.5 / 79.9 ms). `tools/overnight/budget_median.py --run DIR x3 [--rebaseline WHO --count-file F]`
+reads each `run-budget-check.sh` folder's `check.txt` (the logs it judged, reruns included), builds budget_compare's per-pose numbers,
+takes the median and spread (max - min) per pose x number, and prints a PROPOSAL table. A worst-case number whose spread exceeds its global
+tolerance gets a per-pose floor = the spread in PERF_BUDGET.json `tolerance_by_pose`; `budget_compare.compare()` uses max(global, floor).
+Memory/refusal tolerances stay global. Runs 2..N use `SKIP_BUILD=1 SKIPWARM=1` straight after run 1 (its warm-up); the script ignores
+only the SKIPWARM "not clean" note. Report `Logs/overnight/261/median_proposal.txt`; previous baseline kept in `previous_baselines[0]`.
+
+Task 263 (test suite: Nightly tier, owner Q-259 (A), 2026-11-22). The 23 checks >= 25 s in 259's `SUITE=all` (list: 259's HANDOFF + `Logs/overnight/259/TestResults_all.xml`;
+the 4 per-seed tests lose their last seed 31337 too) carry `[Category("Nightly")]` (comment "task 263"); nothing deleted or weakened. `run-editmode-tests.sh`: `SUITE=all` =
+!Nightly (owner-waiting tier, every generator change), `SUITE=nightly` = ONLY Nightly (queue, once a night after the timing tasks: `tools/overnight/later/NIGHTLY-suite-nightly.md`),
+`SUITE=everything` = both (merge-to-main gate; leaves `TestResults_everything.xml`). Each tier prints how many cases it left out vs the newest everything XML (else all + nightly).
+Run: all PASS 1220 FAIL 0 SKIP 38 14m33s (was 37m55s), nightly PASS 110 FAIL 2 SKIP 10 90m24s; 1380 cases in all. The 2 nightly reds fail ALONE too (pre-existing,
+nightly last green 184b 2026-11-07): ShellChunk ShellVoxels shells 1-7 and ShellFill GOLDEN -> task 265. Logs `Logs/overnight/263/`.
+
+**Task 262 (engine, owner Q-260 (a) 2026-11-22; R3 of `PLAN_JITTER_PROOF_REUSE.md`): sub-pixel history misses out of the big kernel, `-reusesub 0|1`
+(DEFAULT 0, kept OFF: hits up, ms not down).** `Raymarch.compute` block SUB-PIXEL MISSES OUT OF THE BIG KERNEL: `_ReuseSub` bit 0 (sun, task 56's
+keyed reuse; records in task 232's face form) / bit 1 (sky fill, task 227's low path). Sun miss: 2x2 agreeing same-plane prior (232's rule), else the
+4x4 block (own key anywhere = exact; else >= 2 same-normal records within 2 px of footprint, agreeing) -> shaded with it this frame, record flagged;
+priors that disagree (shadow edge) and no prior trace inline as before. Sky orphan: the first 4x4 block record with samples and the same normal within
+SkyShareT(v, 4) -> shaded with it (counts capped 8), record flagged. New kernels `CSReuseSubClear` / `CSReuseSubCompact` (flagged records -> two lists
+in `R3Buf`, 2 + 2 x 65,536 uints = 512 KB, allocated only while on) / `CSReuseSubTrace` (one lane per face: SunTraceFace's ray / the inline orphan's
+sky sample folded in), after both primary passes and BEFORE CSSkyFillTrace, so the history ends exactly as the inline path's. The primary kernel gains
+no buffer, UAV or atomic (Metal 8-UAV / 31-buffer limits). Off with -sunfar > 0, the sun cache, -sunres 2|4, the roof or sun-defer kernel. RayStats
++8 words (RS_R3 = 2416, `[r3]` line). Capture arms `reusesub_on|reusesub_off` (counter window on `reusesub_on`), run line `reusesub <bits> (<KB>)`.
+CPU twin `ReuseSubReference`; tests `ReuseSubTests` (switch 0 = today's key-else-inline; a sub-pixel face takes the agreeing neighbours and queues
+exactly its own ray, history then = inline's; shadow edge inline; block rule; overflow drops the flag; sky block value; pins). Result (forest_eye 16 deg,
+warm, `Logs/overnight/262/costsplit_A.txt`): sun served (key + prior) 68.8 -> 83.6 % (still inline: edge 3.6 %, none 12.9 %), sky inline 8.3 -> 1.5 %;
+in-kernel sun rays 150 k -> 116 k (j0 104 k); p50 FULL 124.7/134.9/137.6, reusesub_on 130.9/135.4, fsr3_j0 90.3/93.9 ms: no saving. Stills R3 on vs off
+differ less than FSR's own off-vs-off noise (`Screenshots/262/sheets/`). Driver `Screenshots/262/drive.sh`, sheets `Screenshots/262/sheets.py`.
+
+**Task 265 -- the two Nightly reds since 186 (test-only fix, no product code).** Both turned red with task 186 (`063fe27`, 2026-11-07 16:52:
+material rules ON), 3 h after the last green Nightly (184b, 14:01); Nightly tests were outside the fast/all suites, so nobody saw it. Proven by
+OFF flags: all of 186-214's default-ON switches off -> both green (`Logs/overnight/265/alloff.out`); rules alone on -> both red (`rules_on.out`).
+(1) `ShellChunkTests.ShellVoxels_AreTheGeneratorsVoxelAtTheirCentre_Shells1to7`: the test's reference `ShellRefJob` had not followed the shell's
+definition. It now carries task 182's SHELL EXPOSURE (`mrExpose` = max(2^k, h - lowest coarse neighbour), sampled as `ShellColumnJob.Expose`: the
+8 rules-only diffs, D Gravel = snow subsoil vs shell PackedIce = bared skin), the map planes `ShellColumnJob` reads (shore, pockets + streams,
+landsig, town; ore cell plane: 195's rule ores were the next 13, D SilverSchist vs shell Copper), and runs with trees + buildings OFF (overlays
+drawn over D, tasks 180/190, owned by their own tests; `SetTowns(false)` keeps the town plane, so the pads' flatten is still checked in D).
+0 differ at all 9 cases, default world. (2) `ShellFillTests.Fill_BytesAsGolden_FastAndReference`: GOLDEN re-pinned after replaying every
+default-ON change by its OFF flag (`Logs/overnight/265/steps.sh`, `golden_steps.txt`): all off == 179's GOLDEN (0 of 85); 186 71 lines,
+187a 19, 190a 45, 190b 40 (chunk set moved), 195 37, 195a 23, 201 9, 203 6, 209 2, 209b 6, 214 15; fast == reference (0 differ x 2 paths).
+
+**Task 264 (performance, owner Q-256 (a) 2026-11-22; AMENDMENT_8_18 sec. 6's one timed check): cached sun shadow ON vs OFF, timed.**
+Driver `Logs/overnight/264/drive.sh` (build with dev kernels, one warm-up, then the budget check's 4 poses with `-suncache 1`;
+the OFF arms `suncache_off` / `<arm>_sc0` sit in the SAME launch between FULL runs; `ONLY=`, `SKIP_BUILD`, `SKIPWARM`; it does not
+touch BUDGET_COUNT). New capture-only arms `clock` / `clock_sc0` (`PlaygroundCapture.CostSplit.cs` `CostTime`): FULL with the sun
+clock running at play's 20-minute day (0.02 h/s) through the run, centred on the pose's sun, so the cache's slots rotate as in play.
+Result (`Logs/overnight/264/abba_report.txt`): forest_eye 16 deg p50 95.3 ON vs 128.2-143.1 OFF; sun step 54.5 -> 11.0 ms (12.2 with
+the clock running), sky fill 19.8 -> 5.0; noon 102.3 -> 87.6; jungle noon 72.4 -> 66.0 (sun 15.7 -> 9.4); walk_near 1-3 ms faster
+(4.5 with the clock); torch_camp night equal. Verdict: the default-ON proposal (8.18's go line). Also `budget_median.py --widen-memory WHO`
+(the 3 warm checks' process-peak / refusal spreads into PERF_BUDGET.json's global memory tolerances): 50 -> 141 MB, refusals
+max(20, 10 %) -> max(668, 10 %).
+
+**Task 269 (owner Q-264 (a), 2026-11-26): the cached sun shadow (task 256) is ON by default in play.** New saved field
+`PlaySettings.sunCache` (default true; `-suncache 0|1` overrides one run; a file without the field gets on), F6 row "Sun shadow cache"
+(live), `-suncache 1` in `tools/play-flags.sh` (so `MODE=playwalk` and the budget check see play's setting; an OFF arm must append
+`-suncache 0`, last match wins). The engine's bare default `RaymarchFeature.SunCacheOn` stays OFF for rigs and identity gates. Toggle live
+ONLY through `RaymarchFeature.SetSunCacheLive(on)`: edits made while off never reach the cache, so turning it on rebuilds every map.
+Test: `PlaySettingsTests.PlayFlagsFileMatchesPlaySettingsDefaults`; fast suite 1139 / 0 / 24 before and after. Shot: `Logs/overnight/269/drive.sh`
+(play flags only, no extra `-suncache`; log `[suncache] allocated ... 15.12 MiB`), `Screenshots/269/forest_16deg_off_vs_playflags.png`.
+The timed budget re-baseline is `later/269b`.
+
+**Task 267 (owner 2026-11-26: "make playground easy for dev playtesting ... test all features in an easy seamless way"): the Playtest
+menu.** F7 in any play-settings run (and a button on the F6 menu) opens one panel (`Assets/Game/PlaytestMenu.cs`; actions in
+`Playground.Playtest.cs`): GO TO 14 stations (town, village, forest, river ford, waterfall/drop, lake shore, sea shore, summit, cliff,
+cave mouth, ore seam, lava pond, oil/honey/acid pond, quicksand), each the NEAREST real one from the world's own data
+(`Assets/CoreEngine/Gameplay/PlaytestStations.cs`: 8 m map, record sites/bands, tree plane, stamp grid, fluid pockets, ore cells; no
+coordinates; a kind with none says why), landed on a dry column (task 32d's rule + within 2 m of the map ground; towns/villages from
+just outside the edge), facing it with the sun behind, noon if the sun is down, an 8 s hint card; TEST YARD (`PlaytestYard.cs`): a
+16 x 12 m pad beside the start (nearest flat dry ground, from map data) with a water pool, a lava | water tray (sand, snow), a 6 m
+climbing wall with two torches, a 12 m grapple pillar, a sand pile and 8 dig cubes loam -> bedrock (one per pick tier), built through
+EditService (rebuild = writes only what differs; the slab under the 0.2 m floor only fills air/fluid); views front / above / torches at
+midnight; PLAYER Survival/Creative, give all (emberstone pick + every block), god mode (`Playground.GodMode`: no vitals, full climb
+stamina), fly, start; CLOCK pause/noon/golden/midnight; FEATURES far band, torch flood, sun cache (`SetSunCacheLive`), LOD shells (shown).
+`PLAYTEST=1 ./run-play.sh` (`-playtest`) starts at the yard with the menu open once; rigs and capture runs never build or show it.
+Tests: `PlaytestStationTests` (Slow: seeds 42 and 7, every kind found or reported, stand = column top, dry, lands with body room; town
+stands outside the site; ore seam has ore) + landing cases, `PlaytestYardTests` (exact voxels through the edit path, idempotent rebuild).
+Shots: `./run-play.sh EXTRA="-playtestdemo"` (menu, yard x3, arrival card, every station; `persistentDataPath/PlaytestDemo/`),
+memory OFF arm `EXTRA="-playtestdemo -playtestmemoff"`; sheet + viewer `python3 tools/playtest267-sheet.py Screenshots/267`.
+
+**Task 268 (owner 2026-11-26: "the UI is way too cluttered and not well presented"): decluttered play UI, first pass.** One style
+(`Assets/Game/UiTheme.cs`: Avenir Next / Helvetica at 13/16/22, one translucent panel, one amber accent, 8 px corners) used by the HUD,
+hotbar, bars, E, F2, F6, F7, minimap and dev map; one toast area (`UiToast.cs`). Default screen: crosshair, hotbar + held item, minimap
+(184 px, top right), bars only while not full / in use. F1 cycles off -> one line (fps, ms, position, biome) -> full (saved:
+`devOverlay` in PlaySettings.json; F6 "Dev overlay"). F2 is drawn from `Assets/CoreEngine/Gameplay/KeyTable.cs`; `KeyTableTests`
+fails when a play script reads a key with no row or a row's key is read nowhere (add the row with any new binding). Old UI:
+`-hudlegacy 1` (kept one release; rigs and capture runs always use it). Shots: `./run-play.sh EXTRA="-uidemo"` and
+`EXTRA="-uidemo -hudlegacy 1"` (16 states), then `python3 -I tools/ui268-sheet.py Screenshots/268` and `tools/ui268-questions.py`.
+
+**Task 269b (performance, owner Q-264 a, 2026-11-27): budget rebaseline with play's sun cache ON -- NOT rebaselined, PERF_BUDGET.json unchanged.**
+Three warm checks: two valid (`Logs/budget/2026-11-27_051547`, `_065617`), the third unusable (input in forest / jungle windows; the Mac went to
+battery during it). Two-run median vs baseline: forest_eye_16 p50 124.0 -> 83.9 ms, walk_near_16 32.1 -> 33.7 (within), jungle_eye_noon 60.1 -> 68.3
+(over its 5.3 ms tolerance; runs 61.4 / 75.2), torch 45.6 -> 47.5; refusals at walk_near 0 -> 0. Tables: `Screenshots/269b/median_*.txt`.
+Also fixed: `budget_compare.py` could not read the FULL line's flood state since task 262 appended `reusesub` (every day pose = PROBLEM,
+and `budget_median.py` would abort). `run-budget-check.sh` does not detect battery power: read the `power before/after` lines.
+
+**Task 270 (look, diagnosis only; owner playtest 2026-11-26 "shimmer when staying still and pausing time"): `-shimmerdemo` (capture-only).**
+`Playground.ShimmerDemo.cs`: in the PLAY path (`source tools/play-flags.sh; EXTRA="$PLAY_SETTINGS_FLAGS -shimmerdemo" ./run-play.sh` -- EXTRA is an
+env var) at walk_near / town (seed 42, F7's town #1) / forest_eye, 16 deg and noon, 60 consecutive frames per case read back async: frame-to-frame
+mean |dL| and % px > 24 (960x540 grid, task 05's), d2 = |L(t) - 2L(t-1) + L(t-2)| (A-B-A flicker), heat PNGs, dyn rows per frame. Conditions
+`-shimmerconds still,clock,walk,flip` (flip = one dyn row step 432 -> 468 mid-burst); arms `-shimmerarms` play, native, none_540, fsr3_fixed, j0
+(`RaymarchFeature.Fsr3ZeroJitter`), taa, hard, suncache0, skyfill0, tshadow0, far0 (+ shells0, farband0, none_rows, fsr3_432); `-shimmerposes`,
+`-shimmersuns noon`, `-shimmerframes N`, `-shimmerkeepsoft 0`. Tables/sheets/viewer: `python3 -I tools/shimmer270.py <run dirs..> Screenshots/270`;
+proposal pictures `tools/shimmer270_proposals.py`. Result (`Screenshots/270/shimmer270.txt`, HANDOFF 270): still play 0.17-0.52 mean |dL|
+(below the TAA floor 0.73-3.18 of task 06), shares removed: zero jitter 65 %, sky fill off 33 %, shells/far 8 %, everything else ~0; dyn rows never
+changed while still (pinned 432). Walk: no switch helps (native +48 %). Clock: moving whole-voxel shadow edges. No product change.
+
+**Task 271 -- towns + roads PLAN and a map-render PROTOTYPE (owner Q-T1..Q-T4 (a), 2026-11-26; STOP_FOR_OWNER on look questions).**
+Test-side only: NO generator file changed, nothing in the world, no flag yet. `Assets/TerrainGen/Tests/RoadPlanTests.cs` holds `RoadPlan`
+(what step 1 moves to `Assets/TerrainGen/Roads.cs` behind `-roads 1`): the path network from the records -- every route centre line as nodes, a
+later route's node within SNAP 30 m of an earlier route's node IS that node (hysteresis 60 m, no chords), route ends in one easy area linked by a
+search, a SPUR per settlement (Dijkstra on the 8 m map, the routes' cell cost, Climb / Sheer x5, no diagonal past a harder cell's corner, smoothing
+never onto a harder cell), dangling ends pruned (a path runs only between settlements); in a town / frontier / village disc the path becomes a
+square (24 / 20 / 12 m) + axis-aligned streets (main through street toward the entry nearest the route join, towns + 1 side street, 5 / 4 m; an
+arm no path enters ends 4 m past its last building or lane join) + 3 m lanes to the other entries; buildings = the same programs in the free
+frontage slot nearest the centre (door to the street, 3 m gaps, the hall on the square opposite the side street), else 190's ring rule; route
+corridor cells no longer refuse a slot inside a disc; cairns at junctions (route x route / spur turn-off kept apart), signposts 3 m outside each
+entry. Tests: `Spur_Adversarial_RidgeGap_RiverFord` (fast: coast-to-coast Climb ridge with a 5-cell gap + a river: the spur goes through the gap
+with one ford; negative control without the gap climbs), `Prototype_Seeds42And7_Maps_TownViews` (Slow: table + building rules + pictures).
+Table `Screenshots/271/table271.txt` (copy of `Logs/TerrainGen/roads271/table.txt`), marks `marks_<seed>.txt`; pictures
+`Screenshots/271/island_<seed>_off|on.png`, `town_<seed>_off|on.png`, `village_42_off|on.png`, side-by-side `pair_*.png`. Result: HANDOFF 271.
+
+**Task 270b (look, owner 2026-11-28, 270's P1): SKY FILL SETTLES, `-skyfillsettle 0|1` (engine bare default 0 = task 193/227's fold byte for byte; play default ON, `PlaySettings.skyFillSettle`, `tools/play-flags.sh`).**
+Raymarch.compute block SKY FILL SETTLES + `SkyFillSettle.cs` (CPU edit boxes; hooks beside SunCache's in EditService / TerrainClipmap). A face's sky half S with 16 samples (count 15, the
+record's own 4 bits) is traced on every other sample index (no ray in between, inline and low-res paths) and folded at 1/32; the ground half B keeps 1/16. An edit, once the mirror holds
+its chunk, resets S for 2 frames inside its box grown by 4 x its size (0.4-3.2 m): core (size + 3 voxels) count 1, rest 4, at most 8 boxes (then merged). Not reset: fluid CA and stream writes
+(they bypass EditService, same as SunCache; S follows them in ~64 frames, B in ~16). 0 bytes of GPU memory, no new pass. Tests: `SkyFillSettleTests` (contract, still face under a lattice, dig reset, boxes).
+`-shimmerdemo` arms `settle1` / `settle0`, cond `edit` (dig 1 voxel over a shaded up face, frames until right), and `rel5` / `rel10` / `dark` on every SHIMMER line (% of dark pixels changing > 5 / 10 % over 4 frames).
+Sheets + viewer: `python3 -I tools/shimmer270b.py <run dir> Screenshots/270b`. Numbers: `Screenshots/270b/shimmer270b.txt`, `mem_and_repeat.txt`. Result: HANDOFF 270b.
+
+**Task 270b1 (bug fixes taken from `agy/improvements`, owner 2026-12-03): shutdown order, batch edits light, FluidCA bounds.** (1) `StreamManager.Dispose` cancels, joins every worker (no timeout; a column batch
+stops before its next layer), frees every scratch pool (queued / in flight / free), then the TerrainGen source and sampler tables; idempotent. `LODCascadeManager.Dispose` joins without a timeout. `Phase4Bootstrapper.OnDestroy`
+disposes Shells BEFORE Streamer. (2) `EditService.WriteOne` (SetBox, SetSphere, PlacePrefab, SetCubes, MineSphere*, WriteVoxelDeferred) tells the lights + `TorchFloodPool` what TrySetVoxel tells them. (3) `FluidCA.compute`: `DebugSlots` 18 -> 19 (DBG(18) wrote past the buffer), and `WithinActiveRadius` / `BeyondSleepRadius` reject per axis first (integer, exact; the int32 squares wrapped past ~2.68 km).
+Tests: `ShutdownOrderTests` (3), `EditServiceTests` BatchEdits_* / MiningATorch_* (8), `FluidActiveRegionTests` (2: radius parity, every DBG index fits). Demo: `EXTRA="-editlightdemo" ./run-play.sh` (falling water, a survival torch
+lit / mined / TrySetVoxel reference, then a normal quit with loads in flight; `persistentDataPath/EditLightDemo/`).
+
+**Task 270b2 (gameplay fixes taken from `agy/improvements`, owner 2026-12-03).** (1) `PickTables` rebuilds when the world stage changes (Playground builds them before the world loads its stage). (2) `RayHook` uses `VoxelCollision.IsSolidMaterial`: the hook passes grass fringe.
+(3) `StepClimb`: Space on the frame the keys left the face / stamina ran out still jumps. (4) `IsGroundedAt` reads only the probe's rows: equal for a free body; a block in the side or head in mid-air is no longer ground. (5) `MoveAxis` reads only the slab it enters
+(`OverlapsSolidLeadingFace`) when the body starts free, full tests otherwise (`DebugFullMoveTests` = the reference). (6) Crosshair on `VoxelRayWalker` (`AimRay.FirstNonAir`): fluid is still a target, the cell in front always shares a face. (7) fringe (9, 18) is hardness 0 and named; 8 = "river lip".
+(8) `PlayerConfig` / `LightingConfig.PollForChange` (`ConfigPoll`, every 0.5 s) for the per-frame callers; `ReloadIfChanged` unchanged for writers. (9) `DetachFluidSimulation` / a null attach never clears AttachWorld's world.
+(10) `PC_RPAsset` / `PC_Renderer`: SSAO, light shadow maps, opaque texture, lens flares OFF (bit-identical stills). Tests: `GameplayFixes270b2Tests` (7), `PlayerMotorTests` GroundProbe_* / FastMove_*, `GrappleTests` Hook_Passes*, `ClimbSlopeTests` ClimbExit_*,
+`ToolTierTests` PickTables_* / RiverLipAndFringe_*, `EditServiceTests` DetachFluidSimulation_*. Numbers: `Screenshots/270b2/urp_diff.txt`. Dropped pieces and why: HANDOFF 270b2.
+
+**Task 270b3 (fluid compaction taken from `agy/improvements` wave 2, owner 2026-12-03).** `FluidCA.compute`: `ReactedBuffer` 1 bit and `WakeMark` 2 bits a cell
+(set with `InterlockedOr`; a cell can read 3 = narrow + broad, only where a swap meets a mover that left `d` in the same dispatch: treated as broad, which the old store also gave);
+the tile directory is `FluidTileMap`'s open-addressed hash (int4 coord + slot, >= 4 x the pool, at least 4,096 = 64 KB; backward-shift release, no tombstones), uploaded only when
+`TileDirectoryVersion` moved (was a 128^3 ring: 8 MB GPU + 32 MB CPU + 8 MB scratch, uploaded every tick); `CSInitCells` / `CSInitSlots` clear the buffers on the GPU (no 180 MB of
+managed fill arrays); `RegionIndex` once instead of `InRegion` + `RegionIndex`; dense `RegionIndex` returns -1 outside the box. CPU: `FluidOpListReadback` dedups the 3x3x3 wakes inside
+one `ApplyRange`, `RequestWakeNeighbourhood` one lookup when all 27 share a tile, `NoteOpApplied` skips a repeat of the same tile in a tick, slot-ordered scans (`FillResidentTileCoords`).
+`FluidTileMap.CellBytes` = 8.375 B a cell; `GpuBytes()` takes no argument. Fluid GPU at play's 480 tiles 276.8 -> 154.5 MiB, fluid managed 41.4 -> 1.5 MiB.
+Proof tool: `Assets/Editor/FluidReplay.cs` (`-executeMethod FluidReplay.Run -fluidreplayout <file>`, Metal, NOT -nographics / -quit): 12 scripted scenes (breach + waterfall + lava,
+oil / honey / sand / steam, a walking centre, a starved pool, dense), one blocking tick at a time, hash every 50 ticks, counts, layers, WakeMark census. Only
+`isolated_awake_cap64` is repeatable run to run (the claim race is GPU thread order). Probe: `MODE=fluidprobe EXTRA="-fluidsettle 90 -memledger"` (water + lava, lava dropped into the pour
+at 6 s, SETTLED census). `run-fluid-tiled.sh` active-set bound 544 -> 288 MB (268 measured). Tests: `FluidTileMapTests` SpatialHash_* / CellBytes_*. Not taken: debug-counter gate, SetInt4.
+
+**Task 270b4 (mirror memory / upload cuts taken from `agy/improvements` wave 3, owner 2026-12-03).** `TerrainClipmap`: the legacy four-buffer air-mip pyramid
+(CPU `_mips.Levels` + 4 GPU buffers) is built only when `UseLegacyAirMipUpload` asks for it (off: `_mips` carries only `LevelDims`, `AirMipBuffer()` hands out one 4 B
+dummy); the packed pyramid starts empty (`AirMip.CreateEmptyPacked`) and is rebuilt straight from L0 (`AirMip.RebuildPackedRegion`, same AND-reduction) recording the
+words whose value changed; the upload sends only those slices per level (merged under 64 words; a recentre or a suppressed pass sends it all once). View eviction tells
+`SunCache` / `SkyFillSettle` the chunk changed. `AcquireHolder` checks fit before releasing (same end state; agy's `preserveOnRefusal` NOT taken: the edit-burst test shows a
+refused held chunk keeping its dropped brick mapped). `PendingDirtyDemand`: a refused chunk is re-queued only if its bodies fit after the queued chunks at its distance or
+nearer (agy subtracted the whole queue, which starved a near refused chunk behind a far queue); dense counts cached per `MarkDirty`. Shells: `ShellStore.PreClassify` runs the
+brick classification on the generating worker (`ShellStreamer._preClass`, refreshed after op catch-up), one 2 MiB body staging + classify scratch shared by all shells
+(`StoreResult.Busy` while another shell's job holds it). `FoliageDensity` / `UploadRing` flush before release, `UploadRing.Dispose` / `ReleaseShared`, `UploadShadow.Forget`
+on every released buffer. Not taken: ViewEvict 3x3 rule, shell gated tails, `AirMip.FromStore` origin, epoch-dict cleanup, `LockBufferForWrite` flags. Tests: `GpuRetryFitTests`
+Refused_EditBurstAtFullPool_* / PendingDirtyDemand_* / PendingDirtyChunk_*, `AirMipPackedTests` PackRegion_DirtyRange*, `ShellStorageTests` SharedBuffers_*, `UploadRingTests`,
+`FoliageDensityTests` Flush_*. Old/new pair: `Logs/overnight/270b4/pair.sh`.
+
+**Task 270b5 (streaming / world-gen pieces taken from `agy/improvements` wave 4 + wave 1's resident list, owner 2026-12-03).** `StreamManager`: the pending queue holds
+`PendingEntry {coord, score}` sorted DESCENDING (best at the tail, O(1) pop; scored once per chunk), `_pendingSet` is the truth (a column mate leaves the set at once, its list
+entry is skipped), `_pendingByCol` gives `GatherColumnMates` its column's layers in priority order (pooled `MateBuffer`, no ToArray); `PendingLoads` = the set's count.
+Every chunk takes its scratch ON THE WORKER (`TakeScratchOnWorker`, `SemaphoreSlim _scratchAvail` paired with the bag; no 1 ms poll; honours `_cancel`); dispatch no longer
+needs a free scratch (the "PUT IT BACK" history kept as a comment). FAILED SAVE: `EvictChunk` writes the delta BEFORE Resident -> Saving and enters Saving only once the
+rename landed, so a failed write leaves the chunk Resident + deltaDirty (no §4.4 throw, no record stuck in Saving); out-of-range eviction, the slice queue and both valve
+orders retry it on a later frame (`RelievePoolFromQueue` stops when nothing moved). Stale / failed completions return their cascade arrays and handle array and no longer
+trip the SCRATCH POOL LEAK report. Update / WaitForIdle / PrimeWindow call ORDER unchanged (agy moved dispatch last: no gain once scratch is taken on the worker).
+`ChunkStore.ResidentChunks()` = a read-only `ResidentView` over a compact list (swap-remove; zero-alloc foreach; an evict inside the foreach throws); the legacy LRU valve
+breaks full ties by lowest (x, z, y). Burst: `Coalescer.TryCoalesce` (64-bit word compare), `ChunkFluidMask.Rebuild/RebuildTile` (IsMobile LUT), `PackBricksJob` in
+`TerrainGenChunkSource`; halo columns sample with `surfaceBiome: false` (height only, bit-identical); `ColumnPass.VoxelScratchBytes` counts all VOXSTATS_LEN ints; shell
+`TreeScratch` trims > 512 KiB buffers (`ShellChunk.TrimTreeScratch` when the streamer frees a scratch, `Ensure` when the next column needs <= half);
+`Trees2Library.ReleaseManagedBuilt` after the streamer starts (tg2); `GenerateChunk` phase counters Interlocked; `WorldMeta` CRC table in the static constructor.
+NOT taken: valve hysteresis / `IsValveSuppressed` (8.15 NEAR 128 m); `PruneRecordIfClean` (no ABA -- §4.4 keeps one job per Loading record -- but it changes §3.2's
+"every chunk ever generated" table); agy's Saving -> Resident state write (§4.4 forbids it); the Trees2 pre-filter (today's world: blend reach 2.26 > every column's border,
+max 1.53, so it never rejects and only adds a BiomeAndBorder per cell; `Logs/overnight/270b5/prefilter_band.txt`). Sustained report: new `VALVE (task 270b5)` line
+(evictions, LRU valve, in view, discarded, save failures, scratch leak reports). Tests: `StreamWorldgen270b5Tests` (resident list, failed save, Burst Coalescer / FluidMask,
+tree-scratch trim, ReleaseManagedBuilt).
+
+**Task 270b6 (sun cache / torch / far-band pieces taken from `agy/improvements` wave 5, b806dcd, owner 2026-12-03).** `SunCache`: `LiveSlots` is zero-alloc
+(out s0..s2) and skips `prev` once its crossfade weight is 0 (Alpha >= 1: never sampled again, the next rotation recycles it; also with the clock running backwards);
+`next` stays live while the clock is PAUSED (FIX to agy, which skipped it: an edit during a pause never reached next, and the first rotation after the resume showed the
+pre-edit shadow; test `SunCacheGpuTests.Manager_PausedClock_EditStillReachesNext_RotatedInCurIsNotStale` fails on agy's rule, N0 37/144 stale texels); stale tiles
+of next and prev rebuild only while they can be shown (next while the clock runs). Fluid writes reach the cache as one box per chunk per apply
+(`SunCache.NotifyEditedBox`, from `FluidOpListReadback` through the new `FluidWriteCoalescer`): exact dirty lines instead of the whole chunk going stale; NOT fresh
+(flowing water does not switch the near history off: not in agy); a box whose N0 rect exceeds `DIRTY_LINE_CAP` marks its tiles stale instead (not in agy). `Summary`
+adds `fluid boxes N (too big, stale M)`. `RaymarchFeature.SunCache`: cached kernels, uniform arrays and the sun delegate (no per-frame allocation). `TorchFloodPool`:
+`HasActiveTorches`; `NotifyVoxelChanged` / `NotifyBox` / new `NotifyBrickBox` return at once when no torch box covers the chunk (exact: Step dropped those edits
+anyway); fluid air <-> solid writes arrive as one box per brick. `TorchFloodBuild`: compact flat scratch (db.x*db.y*db.z, was the next power of two cubed: 12 m reach
+db 34, 2,560 -> 383 KiB per flood slot). `FarField`: with `sharedTg2Source` (Phase4Bootstrapper's tg2 world) it borrows the chunk source's map planes instead of a
+second copy (21.46 MiB; the source must outlive it: OnDestroy disposes `_far` first); the spec still comes from the map; `UpdateResidency` uploads only a changed
+bitmap (`ResidencyUploads`); `GpuBytes` counts RiverFlow + Resident. `EditService.TrySetVoxel` reads the old voxel once. NOT taken: TorchFlood `GpuGrowCap` /
+geometric growth (task 170, Q106 1 (a)). Tests: `SunCacheGpuTests` (paused edit, prev/backwards, fluid box, zero-alloc), `Wave5SunTorchFar270b6Tests`
+(coalescer, notify early-outs, flat-scratch parity, residency upload; borrowed planes = Nightly, 25 s), `EditServiceTests` torch case now registers a torch.
+
+**Task 270c (look, owner 2026-11-28, 270's P2): GRAIN FOOTPRINT FADE, `-grainfade 0|1|2` (engine bare default 0 = the old LookAlbedo byte for byte; play default ON, `PlaySettings.grainFade`, F6 file field, `tools/play-flags.sh`).**
+`Raymarch.compute` `LookAlbedoFp`: LookAlbedo's position-hash texture (the per-voxel +-0.04 detail, the 2-voxel and 8-voxel grass tone mix) and task 226's per-voxel vary fade to their
+MEAN (detail 0, medium 0.4, large 0.5: exact, the hashes are independent and the mix is bilinear) as the cell's SHORT screen axis, cell x |n.d| / (t x 2 tan(fov/2) / rows), drops from
+1.5 to 0.75 render pixels (`RaymarchFeature.GrainFadeFullPx/ZeroPx`). At or above 1.5 px the branch is skipped, so near voxels keep their colour exactly. The far band (plain `LookAlbedo`, t = 0) never fades.
+The first try faded by t alone (cell / (t vpa)) and removed nothing (town -3 %, floor -2 %): the shimmer band is grass 13-25 m away at a grazing angle, ~2 px wide but < 0.3 px tall.
+Mode 2 = every hash term at its mean (capture arms only). ShimmerDemo arms `grain0` (mode 2 + vary off), `alb0` (mode 2), `vary0` (vary off), `fade`, `fadewide`, `fade0`, `play2` (floor);
+`-shimmersuns 16deg`; table / crops / flip viewer: `python3 -I tools/grain270c.py <ShimmerDemo dir> Screenshots/270c/run2`. Result (still camera, 16 deg, FSR 3 dyn 432 rows): town mean |dL|
+0.147 -> 0.090 (-39 %; grain0 -52 %, alb0 -44 %, vary0 -4 %, play2 -3 %); forest_eye -3 % (floor 0 %); near-ground crop |dRGB| vs play 0.63 / 2.11 (floor 0.62 / 2.19). Visible: mid-distance
+grass (~10-25 m) shows its average green instead of the shimmering checker. Tests: `GrainFadeTests` (shader contract, means, face-on keep to 21 m+, ground near kept / grazing band faded),
+`PlaySettingsTests`. No memory, no new pass: one float4 uniform, ~20 ALU per primary hit.
+
+**Task 271b -- ROADS STEP 1: PATHS IN THE WORLD, `-roads 0|1` (DEFAULT OFF; owner 2026-11-28 Q-R1..Q-R4 (a); the owner decides ON after step 4).**
+`RoadPlan` (task 271's prototype) moved from `RoadPlanTests` into `Assets/TerrainGen/Roads.cs` unchanged; `WorldMap.EnsureTowns` runs it once per world
+(`layout: false`: the route + spur network only, squares / streets are step 2; seed 42 0.1-0.7 s) when `TerrainSpec.Roads` (= towns + `roadsOn`) and
+`Roads.Append` inserts a ROAD SECTION into the town plane after its header ([2] / [3] shift, so the towns read through them as before; a plane with
+[2] == HDR has no roads): pieces of <= 25.6 m (ax, az, bx, bz, kind, integer voxels) + a CSR grid of 51.2 m cells (2^9: the plan's "64 m" rounded to a
+power of two), each piece listed in every cell its box + 2.5 m touches, so a column reads ONE cell. Seed 42: 1,456 pieces, 13.4 km, 388 cells, 140 KB.
+`Roads.Apply` (ShapeField.Sample right after Towns.Apply, so LOD 0 / shells / point query / far band agree): a plain land column (Trees2.SiteOk's set: above
+the sea, not under water, no stamp / ledge / lip / opening) within 1.5 m +- 0.3 m (integer value noise on a 1.6 m lattice) of a centre line is ON THE PATH
+(`GroundRules.PATH_BIT`); within 1 m it is 1 voxel lower (not where that would sink it under a water surface). `GroundRules.Column` keeps the bit unless
+the slot is steep / bare, the 6 m slope is over 30 deg or the column is under water (`PathWins`); a path column's skin + soil band are the biome's SOIL
+(Q-R1 (a)). A > 0.3 m voxel step still shows rock (`DetailField.SHEER_STEP`). Band limit: no path at cover texel > 1.5 m (shells 4+, far band).
+Trees: `Roads.NoTree` drops a tree (task 192's `Trees.Build` and the library's `Trees2.Site`) whose trunk is within 2.5 m of a centre line (per tree).
+Flags: `-roads 1` (`TerrainGenChunkSource.RoadsArg`, FarField's own map too); tests `SetRoads(bool)`; log `[Roads] -roads 1: plan .. ms: ..`.
+Tests: `RoadTests.Off_ByteIdentical_SectionInert(42|7)` (TownTests' FNV pins with the road plane; towns-on + roads-off reads the section as the plain plane;
+roads ON changes no off-path column), `RoadTests.CentreLine_SteepRiverSoil` (every 1 m of every centre line, seeds 42 + 7: soil + dip, none over 30 deg,
+river crossings = OFF), `RoadChunkTests.Paths_ChunksPointShellsAgree` (LOD 0 path voxels = soil, FarQuery = chunk, shell 0 = Generate, shells 1-3 show the soil),
+`RoadChunkTests.Paths_TrunksClear_TreesDropped` (no trunk within 2.5 m; seed 42: 111 trunks dropped, net 97 fewer trees in the road cells), report
+`RoadTests.Poses_Seed42_Report` (REPORTS=1: the picture poses). Helper `TerrainGenChunkSource.AllTreesIn`. Shots: `Logs/overnight/271b/shots.sh`, `Screenshots/271b/`.
+
+**Task 271c -- ROADS STEP 2: SQUARE + STREETS, same `-roads 0|1` (DEFAULT OFF; owner 2026-11-28 Q-R1 (a) gravel streets + square, Q-R2 (a) 24 / 20 / 12 m, Q-T2 (a)).**
+`WorldMap.WithRoads` runs `RoadPlan.Build(.., layout: true)` (task 271's prototype layout: square, main street toward the entry nearest the route join,
+towns + frontiers a side street, 3 m lanes from the other entries) and builds the town plane from the layout's BUILDINGS (`Towns.Build(.., given)`: the
+same programs 17 / 9 / 6 / 2, street frontage nearest the centre, hall on the square, else the ring rule) instead of the ring rule's, then `Roads.Append`
+adds the streets + lanes (piece [4] = kind | half width << 8; 0 = 1.5 m, so 271b's pieces are unchanged) and one SQUARE piece per square (a box; it
+wears inward only, 0-0.3 m, so the buildings on its edge line stand off the gravel). `Roads.Hit` -> HIT_GRAVEL (street / lane / square win over a path:
+the lane's round end covers the path's end), a piece drops out where the footprint is over its half width (street 2.5 / 2 m, square its half side).
+`GroundRules.STREET_BIT` (with PATH_BIT): skin = Gravel, soil band = the biome's soil, no dip; only water beats it (the pad is flat by construction and
+the 6 m slope probe reads the natural map, so the steep slot is ignored under a street; a > 0.3 m voxel step still shows rock). JOINS (271's known risk):
+a lane meets its street at 45 deg, inward of the nearest point (the prototype's square-on lane made an L); an entry within 2 m of a street line has no lane
+(`SiteLayout.direct`: the street's round end takes the path) and only such arms run on to the disc edge, a lane-only arm ends just past its join or last
+building; a path ending within 10 m of another's entry gets a connector lane (`ends`, `connectors`; 0 on seeds 42 / 7); an outpost's huts keep clear of its path.
+OFF: never builds a road plane (byte-identical); `TerrainGenChunkSource.SetRoads(false)` switches back to `WorldMap.PlainPlane()` (the ring-rule plane).
+Log `[Roads] settlements (..)`: buildings placed / program per site. Tests: `RoadTests.Streets_Gravel_Joins_Buildings(42|7)` (counts OFF vs ON, halls on
+the square, no building column on a road surface, street columns gravel at the pad height, every path end on a disc edge reaches the gravel with no gap +
+the turn angles), `RoadChunkTests.Streets_SquareHall_ChunksPointShellsAgree` (LOD 0 gravel, hall = kit and moved vs OFF, FarQuery, shell 0, shells 1-3),
+report `RoadTests.Poses271c_Seed42_Report`. Logs `Logs/TerrainGen/roads271c/`; shots `Logs/overnight/271c/shots.sh`, `Screenshots/271c/` (viewer.html).
+
+**Task 274 (tool: cleanup-disk reference check, 2026-12-05).** `tools/cleanup-disk.sh`'s "is this name mentioned in a doc" check was
+`grep -oFh -f names.txt corpus.txt` (BSD grep, ~4,200 names x 6.7 MB: minutes, > 10 min seen 2026-12-03). Now `python3 -I tools/cleanup-refnames.py`:
+one trie regex pass, same semantics (fixed strings, case-sensitive, per line, leftmost-longest, non-overlapping), ~1 s; if it fails every name counts
+as referenced (keeps all). Deletion rules, ages and safety checks unchanged; the default run is still the dry run (`APPLY=1` deletes). Proven identical to
+BSD grep on a hand fixture (substrings, spaces, regex chars, UTF-8, backslash), 300 random fixtures and two 400 KB slices of the real corpus with the real names.
+
+**Task 275 -- ROADS STEP 3: RIVER CROSSINGS, same `-roads 0|1` (DEFAULT OFF; owner 2026-11-28, 271's plan step 3).** `Assets/TerrainGen/Crossings.cs`. Once per world,
+AFTER the pocket plane (`WorldMap.EnsureCrossings`, called by the chunk source's constructor and `SetRoads(true)`; ponds + pocket streams count), every line piece's centre
+column is sampled (`ShapeField.Sample`, texel 1, the road plane in view; an exact prefilter `WorldColumns.MaybeWet` skips columns no water can reach: no lake / river cell
+within 2 map cells, no pond in the pocket cell, no stream record box). WET = water over the ground or a river lip. Runs of wet columns (dry gaps <= 2 m join) whose spans
+come within 2 m are ONE crossing (union-find: the dedup). Deepest column <= 0.6 m -> STEPPING STONES of `BuildingKit.Stone(biome)` (<= 1 m apart, jittered, on wet
+columns only, each 0.1-0.2 m over ITS OWN water, buried under the bed), else a PLANK BRIDGE of `BuildingKit.Wood(biome)`: deck at the highest level + 0.4 m (0.2 m air),
+2.5 m wide, rails (posts every 1.5 m, 0.9 m top rail), piers every 3 m to under the deepest bed; one straight deck when every wet column is within 0.8 m of the chord, else
+one per run (round ends at joints); each outer end runs on until the bank reaches the deck - 0.2 m (<= 6 m), else RAMPS down 1:2 to a low bank over dry columns.
+Rivers' shaped channel is >= 0.75 m deep at its centre by construction, so a path through a river's middle always gets a bridge; stones come from paths grazing a shallow
+edge (and pond streams). Section (a few KB) appended to the road plane: header slots [5] crossings, [6] / [7] offsets (0 = none, every older plane). Per voxel
+`Crossings.Claim` / `Coarse` (integer; LOD 0 + shells via `OverlayBuildings(.., spec.Roads)` -> `OverlayCrossings`, point query + FarQuery in `PointVoxel`, column
+top `TownTop(.., spec.Roads)`); band limit: stones drop from shell 2, decks from shell 4; the far band has none (like buildings). Water, bed and routes unchanged (generated
+voxels laid over the terrain). Seed 42: 26 crossings (4 fords, 22 bridges; 271's 2 m samples counted 36), seed 7: 20 (4, 16; was 31). Plan 72 ms in the player
+(IL2CPP), ~1.1 s in the Editor. Tests: `CrossingTests` (fast, synthetic adversarial rivers: perpendicular shallow, 0.6 m threshold 6 / 7 voxels, oblique deep over a
+bend, path along a river grazing its edge, deep + wide, slope + lip step, two paths 1.5 m apart, low banks -> ramps, shells), `CrossingChunkTests` (Slow, seeds 42 + 7:
+counts, prefilter exact, every wet centre column under planks / within 1.2 m of a stone, LOD 0 = Claim, only claimed voxels change, inert with roads OFF, FarQuery =
+chunk, shell 0 = Generate, shells 1-3 deck / shell 1 stone; report `Poses275_Seed42_Report`), `RoadTests` W planes carry crossings. `OverrideTownPlane` = tests only.
+Logs `Logs/TerrainGen/roads275/`; shots `Logs/overnight/275/shots.sh`, `Screenshots/275/` (viewer.html).

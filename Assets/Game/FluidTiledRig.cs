@@ -215,7 +215,7 @@ public class FluidTiledRig : MonoBehaviour
         // The dense equivalent, for scale. 2048^3 is the smallest power-of-two
         // region whose half-diagonal reaches 1280 voxels.
         const long denseCells = 2048L * 2048L * 2048L;
-        double denseGB = denseCells * 16.0 / (1024.0 * 1024.0 * 1024.0);
+        double denseGB = FluidTileMap.CellBytes(denseCells) / (1024.0 * 1024.0 * 1024.0);   // 8.375 B a cell (task 270b3)
         L($"  the DENSE equivalent would be 2048^3 = {denseCells:N0} cells = {denseGB:F0} GB");
 
         // ---------------------------------------------------------------
@@ -253,13 +253,16 @@ public class FluidTiledRig : MonoBehaviour
         // footprint does not move WITH THE RADIUS -- is asserted separately
         // above and is untouched by any of this.
         // ---------------------------------------------------------------
-        const long activeSetBudgetMB = 544;    // 520 MB measured at cap 1024, + headroom
+        // TIGHTENED 2026-12-03 (task 270b3): the cells were packed from 16 B to 8.375 B and the 8 MB ring became a
+        // 64 KB table, so the same 1024 tiles measure 268 MB; 544 would no longer notice the old layout coming back.
+        // The dense equivalent above is now priced at the same 8.375 B, so the ratio still compares like with like.
+        const long activeSetBudgetMB = 288;    // 268 MB at cap 1024 + headroom (was 544: 520 MB + headroom)
         Check(finalBytes < activeSetBudgetMB * 1024 * 1024,
             $"the active set at the shipped radius is under {activeSetBudgetMB} MB " +
             $"({finalBytes / (1024 * 1024)} MB at a {EngineConfig.FLUID_TILE_POOL_CAPACITY}-tile cap; " +
             "rebased 2026-09-11 from 512 MB when the cap went 512 -> 1024)");
 
-        long ratio = denseCells * 16 / math.max(1, finalBytes);
+        long ratio = FluidTileMap.CellBytes(denseCells) / math.max(1, finalBytes);   // the same cells on both sides
         Check(ratio >= 100,
             $"and still at least two orders of magnitude smaller than the dense region it " +
             $"replaces ({ratio}x; was 496x at the 512-tile cap, bound rebased from >400x to " +

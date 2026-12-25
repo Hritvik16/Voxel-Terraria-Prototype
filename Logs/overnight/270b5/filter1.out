@@ -1,0 +1,3 @@
+01:42:26 lock is free; waiting for the Mac to be clear of Unity for 45 s
+PASS 6  FAIL 1  SKIP 0  suite=fast  wall=0m52s
+  FAILED: Trees2PreFilter_ChangesNoCell_WholeIslandAndBorderPatch_EveryGrid_BurstAndMono: the island scan must reach outside the blend band

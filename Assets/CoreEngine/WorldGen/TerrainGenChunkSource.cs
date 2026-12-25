@@ -93,6 +93,21 @@ namespace VoxelEngine.WorldGen
         private NativeArray<byte> _ore;   // per map cell ore multiplier (gameplay step 3; zeros on v3)
         private NativeArray<byte> _toEngine;
 
+        /// Task 270b6 (from agy/improvements wave 5): the Persistent map planes this source owns, for FarField to borrow
+        /// instead of copying them a second time (~19.5 MiB). Read-only to every job of both. This source must outlive the
+        /// borrowing FarField (FarField's constructor, sharedTg2Source).
+        public NativeArray<float> MapHeightPlane => _h;
+        public NativeArray<float> MapRoughPlane => _r;
+        public NativeArray<float> MapWaterPlane => _w;
+        public NativeArray<byte> MapWaterClassPlane => _cls;
+        public NativeArray<ushort> MapFlowDirPlane => _flow;
+        public NativeArray<byte> MapRouteMaskPlane => _route;
+        public NativeArray<ushort> MapShoreFieldPlane => _shore;
+        public NativeArray<byte> MapLandSigPlane => _landSig;
+        public NativeArray<int> MapTownPlane => _town;
+        public NativeArray<int> MapPocketPlane => _pocket;
+        public NativeArray<byte> GenToEngineTable => _toEngine;
+
         public TerrainGenChunkSource(uint seed) : this(seed, MapVersionArg()) { }
 
         /// -mapversion N (surface rebuild B1): which TerrainGen map recipe a
@@ -280,7 +295,9 @@ namespace VoxelEngine.WorldGen
             if (SitesArg()) spec.sitesOn = 1;   // task 187
             if (!LandSigArg()) spec.landSigOff = 1;   // task 189 / 190b: ON unless -landsig 0
             if (TownsArg()) { spec.townsOn = 1; spec.sitesOn = 1; }   // task 190 (towns need the sites)
+            if (RoadsArg()) spec.roadsOn = 1;   // task 271b: paths, OFF unless -roads 1 (in force only with the towns)
             if (FringeArg()) spec.fringeOn = 1;   // task 250: voxel grass fringe, OFF unless -fringe 1 (LOD-0 chunks only)
+            spec.solidProps = SolidPropsArg();   // task 253: solid voxel props, 0 (off) unless -solidprops 1|2|3
             Spec = spec;
             O = TerrainGen.Offsets.For(in spec);   // v4: carries the biome scale
             Map = TerrainGen.WorldMap.Build(Spec);
@@ -295,9 +312,16 @@ namespace VoxelEngine.WorldGen
             if (Spec.LandSig) Map.EnsureLandSigPlane();   // task 189
             _landSig = new NativeArray<byte>(Spec.LandSig && Map.LandSigPlane != null ? Map.LandSigPlane : new byte[1], Allocator.Persistent);
             var townSw = System.Diagnostics.Stopwatch.StartNew();
+            long th0 = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong();
             _town = TownArray(Map);   // task 190 (length 1 = none while -towns is off); before the pockets and trees
             if (Spec.Towns && Map.TownPlane != null)
-                UnityEngine.Debug.Log($"[Towns] plan + layout {townSw.ElapsedMilliseconds} ms: {Map.TownStats.Line()}; plane {Map.TownPlane.Length * 4} B");
+                UnityEngine.Debug.Log($"[Towns] plan + layout {townSw.ElapsedMilliseconds} ms: {Map.TownStats.Line()}; plane {Map.TownPlane.Length * 4} B; " +
+                                      $"managed heap {th0 / 1048576.0:F1} -> {UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong() / 1048576.0:F1} MB (task 275)");
+            if (Spec.Roads && Map.RoadNet != null)   // task 271b (part of the town time above)
+            {
+                UnityEngine.Debug.Log($"[Roads] -roads 1: plan {Map.RoadMs} ms: {Map.RoadStats.Line()}");
+                UnityEngine.Debug.Log($"[Roads] settlements (task 271c, buildings placed / program): {TerrainGen.Roads.SiteLine(Map.RoadNet)}");
+            }
             _ore = new NativeArray<byte>(TerrainGen.OreTable.DensityPlane(Map.Record, Spec.mapCells), Allocator.Persistent);
             var treeCells = TerrainGen.TreeTable.DensityPlane(Map.Record, Spec.mapCells);
             if (Spec.Towns) TerrainGen.Towns.ClearCells(treeCells, Spec.mapCells, Spec.mapCellVoxels, Map.TownPlane);   // task 190: no tree in a town
@@ -307,6 +331,16 @@ namespace VoxelEngine.WorldGen
             InitTrees2();   // task 210 (returns at once with -trees2 0 / -trees 0)
             BuildOreCellPlane();   // task 181 (length 1 = none while -ores is off)
             BuildPocketPlane();   // task 183 (length 1 = none under -fluidpockets 0)
+            if (Spec.Roads && Map.RoadNet != null && CrossingsArg())   // task 275: the crossings read the ponds + streams too
+            {
+                long h0 = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong(), u0 = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+                Map.EnsureCrossings(Spec);
+                _town.Dispose();
+                _town = TownArray(Map);
+                long h1 = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong(), u1 = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+                UnityEngine.Debug.Log($"[Roads] crossings (task 275): {Map.CrossStats.Line()}; managed heap {h0 / 1048576.0:F1} -> {h1 / 1048576.0:F1} MB (used {u0 / 1048576.0:F1} -> {u1 / 1048576.0:F1})");
+            }
+            else if (Spec.Roads) UnityEngine.Debug.Log("[Roads] crossings (task 275): OFF (-crossings 0)");
             if (Spec.Sites && Map.Record != null)   // task 187: records only, no terrain change
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -466,7 +500,7 @@ namespace VoxelEngine.WorldGen
             /// Bytes of the voxel-pass scratch (held once the owner has built one non-air chunk).
             public static long VoxelScratchBytes
                 => (long)EngineConfig.CHUNK_EDGE_VOXELS * EngineConfig.CHUNK_EDGE_VOXELS * EngineConfig.CHUNK_EDGE_VOXELS
-                   + EngineConfig.BRICKS_PER_CHUNK * (1 + UnsafeUtility.SizeOf<bool>()) + 4 * sizeof(int);
+                   + EngineConfig.BRICKS_PER_CHUNK * (1 + UnsafeUtility.SizeOf<bool>()) + VOXSTATS_LEN * sizeof(int);
 
             public bool Holds(int3 coord) => valid && cx == coord.x && cz == coord.z;
 
@@ -543,7 +577,9 @@ namespace VoxelEngine.WorldGen
                 if (!shared)
                 {
                     cp.valid = false;
-                    if (Spec.Trees2) cp.trees.Ensure(ChunkMaxTrees, ChunkMaxLibTrees);   // task 210: room for the library trees
+                    if (Spec.Trees2 || Spec.SolidProps)   // task 210: room for the library trees; task 253: + the props
+                        cp.trees.Ensure(ChunkMaxTrees + (Spec.SolidProps ? PropUnits(ChunkMaxProps) : 0),
+                                        (Spec.Trees2 ? ChunkMaxLibTrees : 0) + (Spec.SolidProps ? ChunkMaxProps : 0));
                     new ColumnJob
                     {
                         h = _h, r = _r, w = _w, cls = _cls, flow = _flow, routeMask = _route, shoreField = _shore, pocketPlane = _pocket, landSigPlane = _landSig, townPlane = _town, ore = _ore, spec = Spec, o = O, origin = coord * E,
@@ -554,6 +590,7 @@ namespace VoxelEngine.WorldGen
                     System.Threading.Interlocked.Increment(ref _columnPasses);
                     if (_columnTop.Count > COLUMN_TOP_MEMO_MAX) _columnTop.Clear();
                     _columnTop[ColumnKey(coord)] = cp.top[0];
+                    if (Spec.SolidProps) AddPropStats(cp, coord);   // task 253 (once per column pass)
                 }
                 var colS = cp.colS; var colSt = cp.colSt; var colCd = cp.colCd;
 
@@ -587,21 +624,35 @@ namespace VoxelEngine.WorldGen
                 if (Spec.Fringe) AddFringeStats(stats);   // task 250
 
                 var raw = pool.RawData;
-                for (int by = 0; by < 16; by++)
-                for (int bz = 0; bz < 16; bz++)
-                for (int bx = 0; bx < 16; bx++)
+                int denseCount = 0;
+                unsafe
                 {
-                    int bi = (bz << 8) | (by << 4) | bx;
-                    if (isUniform[bi]) { chunk.bricks[bi].data = uniform[bi]; continue; }
-                    int poolIdx;
-                    if (allocLock != null) { lock (allocLock) { poolIdx = pool.Alloc(); } }
-                    else poolIdx = pool.Alloc();
-                    chunk.bricks[bi].data = 0x80000000u | (uint)poolIdx;
-                    int start = poolIdx * 512;
-                    for (int vy = 0; vy < 8; vy++)
-                    for (int vz = 0; vz < 8; vz++)
-                    for (int vx = 0; vx < 8; vx++)
-                        raw[start + ((vz << 6) | (vy << 3) | vx)] = mats[Index((bx << 3) + vx, (by << 3) + vy, (bz << 3) + vz)];
+                    bool* isUniPtr = (bool*)isUniform.GetUnsafeReadOnlyPtr();
+                    byte* uniPtr = (byte*)uniform.GetUnsafeReadOnlyPtr();
+                    for (int by = 0; by < 16; by++)
+                    for (int bz = 0; bz < 16; bz++)
+                    for (int bx = 0; bx < 16; bx++)
+                    {
+                        int bi = (bz << 8) | (by << 4) | bx;
+                        if (isUniPtr[bi]) { chunk.bricks[bi].data = uniPtr[bi]; continue; }
+                        int poolIdx;
+                        if (allocLock != null) { lock (allocLock) { poolIdx = pool.Alloc(); } }
+                        else poolIdx = pool.Alloc();
+                        chunk.bricks[bi].data = 0x80000000u | (uint)poolIdx;
+                        denseCount++;
+                    }
+                    if (denseCount > 0)
+                    {
+                        fixed (BrickHandle* bricksPtr = chunk.bricks)
+                        {
+                            new PackBricksJob
+                            {
+                                bricks = bricksPtr,
+                                mats = (byte*)mats.GetUnsafeReadOnlyPtr(),
+                                raw = (byte*)raw.GetUnsafePtr(),
+                            }.Run();
+                        }
+                    }
                 }
             }
             finally
@@ -667,9 +718,12 @@ namespace VoxelEngine.WorldGen
                 for (int i = -1; i <= E; i++)
                 {
                     int x = origin.x + i, z = origin.z + k;
-                    var c = TerrainGen.ShapeField.Sample(in spec, in map, in o, x + 0.5f, z + 0.5f, 1);
+                    bool inside = i >= 0 && i < E && k >= 0 && k < E;
+                    // Halo columns only contribute .height to MaxStep; surfaceBiome:false
+                    // skips border blend / RockBiomes / GroundRules while keeping .height bit-identical.
+                    var c = TerrainGen.ShapeField.Sample(in spec, in map, in o, x + 0.5f, z + 0.5f, 1, inside);
                     hg[(k + 1) * G + i + 1] = c.height;
-                    if (i >= 0 && i < E && k >= 0 && k < E) colS[k * E + i] = c;
+                    if (inside) colS[k * E + i] = c;
                 }
                 int maxTop = spec.seaLevelY;
                 var nodes = new TerrainGen.DetailField.NodeCache();   // task 86: each cave node once
@@ -690,8 +744,8 @@ namespace VoxelEngine.WorldGen
                 }
                 hg.Dispose();
                 // task 180: the trees round this column; their crowns raise the top (air fast path)
-                GatherTrees(in spec, in map, in o, origin.x, origin.z, origin.x + E - 1, origin.z + E - 1, trees, prims, treeCounts, ref maxTop);
-                if (spec.Towns) maxTop = math.max(maxTop, TownTop(townPlane, origin.x, origin.z, origin.x + E - 1, origin.z + E - 1, 0));   // task 190
+                GatherTrees(in spec, in map, in o, origin.x, origin.z, origin.x + E - 1, origin.z + E - 1, trees, prims, treeCounts, ref maxTop, spec.SolidProps);
+                if (spec.Towns) maxTop = math.max(maxTop, TownTop(townPlane, origin.x, origin.z, origin.x + E - 1, origin.z + E - 1, 0, spec.Roads));   // task 190
                 top[0] = maxTop;
             }
         }
@@ -769,8 +823,41 @@ namespace VoxelEngine.WorldGen
                 }
                 bTop.Dispose(); bMinH.Dispose(); bMaxH.Dispose();
                 OverlayTrees(trees, prims, treeCount, origin, 0, 0, toEngine, mats, brickMat, brickUniform);   // task 180
-                if (spec.Towns) OverlayBuildings(townPlane, origin, 0, 0, toEngine, mats, brickMat, brickUniform);   // task 190 (after the trees)
+                if (spec.Towns) OverlayBuildings(townPlane, origin, 0, 0, toEngine, mats, brickMat, brickUniform, spec.Roads);   // task 190 (after the trees)
                 if (spec.Fringe) OverlayFringe(spec.seed, origin, toEngine, mats, brickMat, brickUniform, stats);   // task 250 (last: reads the final ground)
+            }
+        }
+
+        [BurstCompile(CompileSynchronously = true)]
+        private unsafe struct PackBricksJob : IJob
+        {
+            [NativeDisableUnsafePtrRestriction] public BrickHandle* bricks;
+            [NativeDisableUnsafePtrRestriction] public byte* mats;
+            [NativeDisableUnsafePtrRestriction] public byte* raw;
+
+            public void Execute()
+            {
+                for (int by = 0; by < 16; by++)
+                for (int bz = 0; bz < 16; bz++)
+                for (int bx = 0; bx < 16; bx++)
+                {
+                    int bi = (bz << 8) | (by << 4) | bx;
+                    uint h = bricks[bi].data;
+                    if ((h & 0x80000000u) == 0u) continue;
+                    long start = (long)(h & 0x3FFFFFFFu) * 512;
+                    int x0 = bx << 3, y0 = by << 3, z0 = bz << 3;
+                    for (int vy = 0; vy < 8; vy++)
+                    {
+                        int yShift = (y0 + vy) << 14;
+                        int vyShift = vy << 3;
+                        for (int vz = 0; vz < 8; vz++)
+                        {
+                            int srcRow = yShift | ((z0 + vz) << 7) | x0;
+                            long dstRow = start + ((vz << 6) | vyShift);
+                            *(ulong*)(raw + dstRow) = *(ulong*)(mats + srcRow);
+                        }
+                    }
+                }
             }
         }
 

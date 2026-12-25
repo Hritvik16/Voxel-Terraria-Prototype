@@ -101,7 +101,7 @@ public class EditService : IEditService
     public void AttachFluidSimulation(FluidGpuSimulation fluid, IWorldQuery world)
     {
         if (fluid != null && !_fluids.Contains(fluid)) _fluids.Add(fluid);
-        _world = world;
+        if (world != null || _writer == null) _world = world;   // never unwire AttachWorld's world
     }
 
     /// Detaches one simulation, or ALL of them when passed null.
@@ -109,7 +109,9 @@ public class EditService : IEditService
     {
         if (fluid == null) _fluids.Clear();
         else _fluids.Remove(fluid);
-        if (_fluids.Count == 0) _world = null;
+        // The world belongs to AttachWorld once that has run: clearing it here
+        // left every later edit throwing (Detach is not "unwire").
+        if (_fluids.Count == 0 && _writer == null) _world = null;
     }
 
     public bool HasFluidSimulation => _fluids.Count > 0;
@@ -172,22 +174,24 @@ public class EditService : IEditService
                 "EditService.AttachWorld has not been called. The engine's terrain writer is " +
                 "ChunkStore.SetVoxel (§8.3); this class orchestrates it and cannot run alone.");
 
-        if (!_residency.IsResident(CoordMath.VoxelToChunk(worldVoxelCoord)))
+        int3 chunkCoord = CoordMath.VoxelToChunk(worldVoxelCoord);
+        if (!_residency.IsResident(chunkCoord))
         {
             EditsRejectedNotResident++;
             return false;
         }
 
-        if (_world.GetVoxel(worldVoxelCoord) == material)
+        byte previous = _world.GetVoxel(worldVoxelCoord);   // task 270b6 (from agy/improvements wave 5): read once
+        if (previous == material)
         {
             EditsNoOp++;
             return false;                      // §8.3's two no-op fast paths, observed here too
         }
 
-        byte previous = _world.GetVoxel(worldVoxelCoord);
-
         _writer.SetVoxel(worldVoxelCoord, material);
-        _dirty?.MarkDirty(CoordMath.VoxelToChunk(worldVoxelCoord));
+        _dirty?.MarkDirty(chunkCoord);
+        VoxelEngine.Rendering.SunCache.NotifyEditedVoxel(worldVoxelCoord);   // task 256: the sun cache's dirty box (no-op while off)
+        VoxelEngine.Rendering.SkyFillSettle.NotifyEditedVoxel(worldVoxelCoord);   // task 270b: sky fill's reset box (no-op while off)
         VoxelsWritten++;
 
         NotifyLightingEdited(worldVoxelCoord, previous, material);
@@ -473,11 +477,21 @@ public class EditService : IEditService
     private bool WriteOne(int3 v, byte material)
     {
         if (!_residency.IsResident(CoordMath.VoxelToChunk(v))) { EditsRejectedNotResident++; return false; }
-        if (_world.GetVoxel(v) == material) { EditsNoOp++; return false; }
+        byte previous = _world.GetVoxel(v);
+        if (previous == material) { EditsNoOp++; return false; }
 
         _writer.SetVoxel(v, material);
         _dirty?.MarkDirty(CoordMath.VoxelToChunk(v));
+        VoxelEngine.Rendering.SunCache.NotifyEditedVoxel(v);   // task 256
+        VoxelEngine.Rendering.SkyFillSettle.NotifyEditedVoxel(v);   // task 270b
         VoxelsWritten++;
+
+        // Task 270b1 (from agy/improvements): the same two lighting steps as
+        // TrySetVoxel. Without them a torch in a prefab (the survival place path)
+        // never lit and a mined torch left its light behind.
+        NotifyLightingEdited(v, previous, material);
+        if ((previous == 0) != (material == 0))   // task 165: only an air <-> solid change can move light
+            VoxelEngine.Rendering.TorchFloodPool.NotifyVoxelChanged(v);   // task 158 (no-op while OFF)
         return true;
     }
 

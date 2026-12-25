@@ -201,22 +201,23 @@ namespace VoxelEngine.WorldGen
 
         // ---------- CRC32 (reflected, poly 0xEDB88320 — same family as D.1) ----------
 
-        private static uint[] _crcTable;
+        private static readonly uint[] _crcTable;
+
+        static WorldMeta()
+        {
+            var t = new uint[256];
+            for (uint i = 0; i < 256; i++)
+            {
+                uint c = i;
+                for (int k = 0; k < 8; k++)
+                    c = ((c & 1) != 0) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+                t[i] = c;
+            }
+            _crcTable = t;
+        }
 
         public static uint Crc32(byte[] data, int offset, int count)
         {
-            if (_crcTable == null)
-            {
-                var t = new uint[256];
-                for (uint i = 0; i < 256; i++)
-                {
-                    uint c = i;
-                    for (int k = 0; k < 8; k++)
-                        c = ((c & 1) != 0) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-                    t[i] = c;
-                }
-                _crcTable = t;
-            }
             uint crc = 0xFFFFFFFFu;
             for (int i = offset; i < offset + count; i++)
                 crc = _crcTable[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);

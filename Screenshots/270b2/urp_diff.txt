@@ -1,0 +1,62 @@
+== A3 vs A4
+high_fsr3_540.png                      differ  34.64%  >2   2.37%  >10  0.020%  max  68 mean 0.518  signed -0.0004
+high_fsr3_540_tint.png                 differ  45.77%  >2  11.86%  >10  1.058%  max  64 mean 1.138  signed +0.0053
+high_native.png                        differ   0.00%  >2   0.00%  >10  0.000%  max   0 mean 0.000  signed +0.0000
+high_none_540.png                      differ   0.00%  >2   0.00%  >10  0.000%  max   0 mean 0.000  signed +0.0000
+walk_near_fsr3_540.png                 differ  38.11%  >2   2.64%  >10  0.153%  max  51 mean 0.539  signed -0.0045
+walk_near_fsr3_540_tint.png            differ  51.24%  >2  11.01%  >10  0.701%  max 115 mean 1.075  signed +0.0030
+walk_near_native.png                   differ   0.00%  >2   0.00%  >10  0.000%  max   0 mean 0.000  signed +0.0000
+walk_near_none_540.png                 differ   0.00%  >2   0.00%  >10  0.000%  max   0 mean 0.000  signed +0.0000
+walk_open_fsr3_540.png                 differ  35.18%  >2   2.26%  >10  0.008%  max  28 mean 0.509  signed -0.0042
+walk_open_fsr3_540_tint.png            differ  44.75%  >2   9.71%  >10  0.684%  max  62 mean 0.991  signed -0.0063
+walk_open_native.png                   differ   0.00%  >2   0.00%  >10  0.000%  max   0 mean 0.000  signed +0.0000
+walk_open_none_540.png                 differ   0.00%  >2   0.00%  >10  0.000%  max   0 mean 0.000  signed +0.0000
+== A3 vs B3
+high_fsr3_540.png                      differ  25.81%  >2   1.55%  >10  0.009%  max  44 mean 0.375  signed -0.0002
+high_fsr3_540_tint.png                 differ  42.30%  >2  10.97%  >10  0.926%  max  60 mean 1.042  signed +0.0013
+high_native.png                        differ   0.00%  >2   0.00%  >10  0.000%  max   0 mean 0.000  signed +0.0000
+high_none_540.png                      differ   0.00%  >2   0.00%  >10  0.000%  max   0 mean 0.000  signed +0.0000
+walk_near_fsr3_540.png                 differ  40.54%  >2   3.13%  >10  0.209%  max  70 mean 0.596  signed +0.0054
+walk_near_fsr3_540_tint.png            differ  51.45%  >2  10.44%  >10  0.678%  max  81 mean 1.054  signed +0.0039
+walk_near_native.png                   differ   0.00%  >2   0.00%  >10  0.000%  max   0 mean 0.000  signed +0.0000
+walk_near_none_540.png                 differ   0.00%  >2   0.00%  >10  0.000%  max   0 mean 0.000  signed +0.0000
+walk_open_fsr3_540.png                 differ  36.86%  >2   2.49%  >10  0.009%  max  30 mean 0.539  signed -0.0017
+walk_open_fsr3_540_tint.png            differ  46.11%  >2  10.45%  >10  0.794%  max  55 mean 1.047  signed -0.0011
+walk_open_native.png                   differ   0.00%  >2   0.00%  >10  0.000%  max   0 mean 0.000  signed +0.0000
+walk_open_none_540.png                 differ   0.00%  >2   0.00%  >10  0.000%  max   0 mean 0.000  signed +0.0000
+== A1 vs A2
+high_fsr3_720.png                      differ  26.89%  >2   1.67%  >10  0.011%  max  95 mean 0.399  signed -0.0025
+high_fsr3_720_tint.png                 differ  37.48%  >2   5.80%  >10  0.315%  max  72 mean 0.735  signed +0.0089
+high_native.png                        differ   0.14%  >2   0.11%  >10  0.033%  max  76 mean 0.013  signed +0.0046
+high_none_720.png                      differ   0.01%  >2   0.01%  >10  0.002%  max  54 mean 0.001  signed +0.0005
+walk_near_fsr3_720.png                 differ  34.18%  >2   2.12%  >10  0.109%  max  70 mean 0.467  signed -0.0080
+walk_near_fsr3_720_tint.png            differ  45.82%  >2   6.50%  >10  1.259%  max 119 mean 1.134  signed +0.0290
+walk_near_native.png                   differ   1.04%  >2   0.74%  >10  0.081%  max 114 mean 0.062  signed -0.0093
+walk_near_none_720.png                 differ   0.14%  >2   0.10%  >10  0.021%  max  98 mean 0.011  signed -0.0029
+walk_open_fsr3_720.png                 differ  28.99%  >2   1.89%  >10  0.087%  max 136 mean 0.438  signed -0.0020
+walk_open_fsr3_720_tint.png            differ  40.53%  >2   6.23%  >10  0.700%  max  80 mean 0.916  signed +0.0150
+walk_open_native.png                   differ   0.54%  >2   0.44%  >10  0.162%  max 117 mean 0.061  signed +0.0029
+walk_open_none_720.png                 differ   0.21%  >2   0.17%  >10  0.046%  max  81 mean 0.017  signed -0.0006
+== A1 vs B1
+high_fsr3_720.png                      differ  21.02%  >2   1.09%  >10  0.023%  max  74 mean 0.305  signed +0.0010
+high_fsr3_720_tint.png                 differ  37.15%  >2   5.95%  >10  0.211%  max  72 mean 0.709  signed +0.0037
+high_native.png                        differ   0.04%  >2   0.03%  >10  0.017%  max  86 mean 0.006  signed +0.0003
+high_none_720.png                      differ   0.04%  >2   0.03%  >10  0.013%  max  72 mean 0.004  signed -0.0000
+walk_near_fsr3_720.png                 differ  34.98%  >2   2.73%  >10  0.176%  max 126 mean 0.512  signed +0.0060
+walk_near_fsr3_720_tint.png            differ  45.55%  >2   5.06%  >10  0.288%  max  75 mean 0.800  signed +0.0007
+walk_near_native.png                   differ   0.68%  >2   0.52%  >10  0.056%  max 117 mean 0.038  signed +0.0001
+walk_near_none_720.png                 differ   1.13%  >2   0.75%  >10  0.032%  max 108 mean 0.050  signed +0.0016
+walk_open_fsr3_720.png                 differ  15.66%  >2   1.23%  >10  0.122%  max 110 mean 0.261  signed -0.0017
+walk_open_fsr3_720_tint.png            differ   0.38%  >2   0.33%  >10  0.307%  max  87 mean 0.109  signed -0.0475
+walk_open_native.png                   differ   0.30%  >2   0.26%  >10  0.121%  max 119 mean 0.042  signed -0.0029
+walk_open_none_720.png                 differ   0.32%  >2   0.26%  >10  0.096%  max  82 mean 0.031  signed -0.0001
+== group
+walk_near_none_720     OFF/OFF 0.144% (>2 0.096%)  ON/ON 1.889% (>2 1.248%)  every OFF/ON pair differs 0.038% (>2 0.003%)  of which outside both own-noise masks (dilated 0): 0.0000%  rows 229-269; noise rows 140-529
+walk_near_native       OFF/OFF 1.036% (>2 0.736%)  ON/ON 1.710% (>2 1.253%)  every OFF/ON pair differs 0.000% (>2 0.000%)  of which outside both own-noise masks (dilated 0): 0.0000%  rows ---; noise rows 140-529
+walk_near_fsr3_720     OFF/OFF 34.179% (>2 2.119%)  ON/ON 38.398% (>2 3.145%)  every OFF/ON pair differs 14.129% (>2 0.445%)  of which outside both own-noise masks (dilated 0): 0.0252%  rows 0-1079; noise rows 0-1079
+walk_open_none_720     OFF/OFF 0.213% (>2 0.168%)  ON/ON 0.292% (>2 0.236%)  every OFF/ON pair differs 0.037% (>2 0.027%)  of which outside both own-noise masks (dilated 0): 0.0214%  rows 1033-1079; noise rows 947-1079
+walk_open_native       OFF/OFF 0.543% (>2 0.437%)  ON/ON 0.266% (>2 0.230%)  every OFF/ON pair differs 0.031% (>2 0.026%)  of which outside both own-noise masks (dilated 0): 0.0251%  rows 1033-1079; noise rows 948-1079
+walk_open_fsr3_720     OFF/OFF 28.987% (>2 1.891%)  ON/ON 27.180% (>2 1.824%)  every OFF/ON pair differs 4.743% (>2 0.217%)  of which outside both own-noise masks (dilated 0): 0.0822%  rows 1-1079; noise rows 0-1079
+high_none_720          OFF/OFF 0.007% (>2 0.005%)  ON/ON 0.000% (>2 0.000%)  every OFF/ON pair differs 0.039% (>2 0.033%)  of which outside both own-noise masks (dilated 0): 0.0312%  rows 1059-1079; noise rows 1063-1079
+high_native            OFF/OFF 0.140% (>2 0.106%)  ON/ON 0.000% (>2 0.000%)  every OFF/ON pair differs 0.036% (>2 0.032%)  of which outside both own-noise masks (dilated 0): 0.0320%  rows 1059-1079; noise rows 1021-1079
+high_fsr3_720          OFF/OFF 26.890% (>2 1.668%)  ON/ON 30.492% (>2 1.995%)  every OFF/ON pair differs 6.441% (>2 0.195%)  of which outside both own-noise masks (dilated 0): 0.0779%  rows 0-1079; noise rows 1-1079

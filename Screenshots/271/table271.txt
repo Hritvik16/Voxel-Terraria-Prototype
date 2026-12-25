@@ -1,0 +1,38 @@
+Task 271 PROTOTYPE (test-side, nothing in the world): paths from the route records + spurs, square + streets, buildings along them, waymarks.
+
+| seed | routes | path km (route / spur) | sites with a path entry | components | spurs failed | pruned nodes | cairns at junctions | signposts | river fords | lake crossings | path > 22 deg / > 30 deg | path in tree cells | buildings old -> new (frontage / ring) | ms |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 42 | 4 | 13.4 (7.8 / 5.6) | 14 of 14 | 1 | 0 | 0 | 12 (4 route x route, 8 spur turn-offs) | 17 | 36 | 0 | 5 % / 2 % | 48 % | 102 -> 104 (96 / 8) | 254 |
+| 7 | 5 | 9.2 (4.5 / 4.7) | 14 of 14 | 1 | 0 | 0 | 14 (1 route x route, 13 spur turn-offs) | 13 | 31 | 0 | 1 % / 0 % | 73 % | 96 -> 96 (84 / 12) | 207 |
+
+seed 42: nodes 1517 (route 706), spur cells 829, in-area route links 2
+  #16 town     (27240, 32680) r 64 m: entries 2, main axis (0,1) side (1,0), square 24 m, buildings 17 of 17 (old 17; frontage 17, ring 0); dead-end arms trimmed 3; raw segs touching 19, crossing 2, nearest 0 m
+  #17 town     (36680, 20600) r 64 m: entries 1, main axis (0,1) side (-1,0), square 24 m, buildings 17 of 17 (old 17; frontage 17, ring 0); dead-end arms trimmed 2; raw segs touching 9, crossing 1, nearest 0 m
+  #18 town     (53240, 51080) r 64 m: entries 2, main axis (0,1) side (1,0), square 24 m, buildings 17 of 17 (old 17; frontage 17, ring 0); dead-end arms trimmed 2; raw segs touching 16, crossing 2, nearest 0 m
+  #19 frontier (43400, 57480) r 48 m: entries 1, main axis (0,-1) side (1,0), square 20 m, buildings 9 of 9 (old 9; frontage 9, ring 0); dead-end arms trimmed 3; raw segs touching 6, crossing 1, nearest 0 m
+  #20 village  (32520, 46840) r 32 m: entries 2, main axis (0,1) side (0,0), square 12 m, buildings 6 of 6 (old 6; frontage 6, ring 0); dead-end arms trimmed 1; raw segs touching 7, crossing 2, nearest 0 m
+  #21 village  (51000, 58040) r 32 m: entries 1, main axis (0,-1) side (0,0), square 12 m, buildings 6 of 6 (old 6; frontage 6, ring 0); dead-end arms trimmed 1; raw segs touching 5, crossing 1, nearest 0 m
+  #22 village  (19000, 50760) r 32 m: entries 1, main axis (0,-1) side (0,0), square 12 m, buildings 6 of 6 (old 6; frontage 6, ring 0); dead-end arms trimmed 1; raw segs touching 4, crossing 1, nearest 0 m
+  #23 village  (29880, 27240) r 32 m: entries 1, main axis (1,0) side (0,0), square 12 m, buildings 6 of 6 (old 6; frontage 6, ring 0); dead-end arms trimmed 1; raw segs touching 4, crossing 1, nearest 0 m
+  #24 village  (58600, 48040) r 32 m: entries 1, main axis (-1,0) side (0,0), square 12 m, buildings 6 of 6 (old 6; frontage 6, ring 0); dead-end arms trimmed 1; raw segs touching 4, crossing 1, nearest 0 m
+  #25 village  (46120, 29000) r 32 m: entries 1, main axis (-1,0) side (0,0), square 12 m, buildings 6 of 6 (old 6; frontage 6, ring 0); dead-end arms trimmed 1; raw segs touching 4, crossing 1, nearest 0 m
+  #26 outpost  (45800, 54120) r 16 m: entries 1, main axis (1,0) side (0,0), square 0 m, buildings 2 of 2 (old 0; frontage 0, ring 2); dead-end arms trimmed 0; raw segs touching 6, crossing 2, nearest 0 m
+  #27 outpost  (28680, 36600) r 16 m: entries 1, main axis (-1,0) side (0,0), square 0 m, buildings 2 of 2 (old 2; frontage 0, ring 2); dead-end arms trimmed 0; raw segs touching 2, crossing 1, nearest 0 m
+  #28 outpost  (26040, 28840) r 16 m: entries 1, main axis (0,1) side (0,0), square 0 m, buildings 2 of 2 (old 2; frontage 0, ring 2); dead-end arms trimmed 0; raw segs touching 2, crossing 1, nearest 0 m
+  #29 outpost  (37640, 24600) r 16 m: entries 1, main axis (0,-1) side (0,0), square 0 m, buildings 2 of 2 (old 2; frontage 0, ring 2); dead-end arms trimmed 0; raw segs touching 2, crossing 1, nearest 0 m
+seed 7: nodes 1063 (route 195), spur cells 894, in-area route links 6
+  #16 town     (33000, 26680) r 64 m: entries 1, main axis (1,0) side (0,-1), square 24 m, buildings 17 of 17 (old 17; frontage 17, ring 0); dead-end arms trimmed 3; raw segs touching 8, crossing 1, nearest 0 m
+  #17 town     (48520, 27480) r 64 m: entries 1, main axis (-1,0) side (0,1), square 24 m, buildings 17 of 17 (old 17; frontage 17, ring 0); dead-end arms trimmed 2; raw segs touching 9, crossing 1, nearest 0 m
+  #18 town     (19720, 29560) r 64 m: entries 1, main axis (1,0) side (0,1), square 24 m, buildings 17 of 17 (old 17; frontage 17, ring 0); dead-end arms trimmed 2; raw segs touching 9, crossing 1, nearest 0 m
+  #19 frontier (26600, 37800) r 48 m: entries 1, main axis (0,-1) side (-1,0), square 20 m, buildings 9 of 9 (old 9; frontage 9, ring 0); dead-end arms trimmed 2; raw segs touching 6, crossing 1, nearest 0 m
+  #20 village  (37880, 20920) r 32 m: entries 1, main axis (1,0) side (0,0), square 12 m, buildings 6 of 6 (old 6; frontage 6, ring 0); dead-end arms trimmed 1; raw segs touching 4, crossing 1, nearest 0 m
+  #21 village  (32920, 32760) r 32 m: entries 1, main axis (0,-1) side (0,0), square 12 m, buildings 6 of 6 (old 6; frontage 6, ring 0); dead-end arms trimmed 1; raw segs touching 4, crossing 1, nearest 0 m
+  #22 village  (41160, 29080) r 32 m: entries 1, main axis (0,-1) side (0,0), square 12 m, buildings 6 of 6 (old 6; frontage 6, ring 0); dead-end arms trimmed 1; raw segs touching 4, crossing 1, nearest 0 m
+  #23 village  (26760, 30680) r 32 m: entries 1, main axis (-1,0) side (0,0), square 12 m, buildings 6 of 6 (old 6; frontage 6, ring 0); dead-end arms trimmed 1; raw segs touching 5, crossing 1, nearest 0 m
+  #24 outpost  (33560, 22120) r 16 m: entries 2, main axis (-1,0) side (0,0), square 0 m, buildings 2 of 2 (old 2; frontage 0, ring 2); dead-end arms trimmed 0; raw segs touching 4, crossing 2, nearest 0 m
+  #25 outpost  (36200, 29080) r 16 m: entries 0, main axis (0,-1) side (0,0), square 0 m, buildings 2 of 2 (old 2; frontage 0, ring 2); dead-end arms trimmed 0; raw segs touching 3, crossing 1, nearest 0 m
+  #26 outpost  (24120, 27000) r 16 m: entries 0, main axis (1,0) side (0,0), square 0 m, buildings 2 of 2 (old 2; frontage 0, ring 2); dead-end arms trimmed 0; raw segs touching 3, crossing 1, nearest 0 m
+  #27 outpost  (43640, 24200) r 16 m: entries 1, main axis (0,1) side (0,0), square 0 m, buildings 2 of 2 (old 2; frontage 0, ring 2); dead-end arms trimmed 0; raw segs touching 3, crossing 1, nearest 0 m
+  #28 outpost  (33640, 18120) r 16 m: entries 1, main axis (0,1) side (0,0), square 0 m, buildings 2 of 2 (old 2; frontage 0, ring 2); dead-end arms trimmed 0; raw segs touching 2, crossing 1, nearest 0 m
+  #29 outpost  (29000, 26360) r 16 m: entries 1, main axis (1,0) side (0,0), square 0 m, buildings 2 of 2 (old 2; frontage 0, ring 2); dead-end arms trimmed 0; raw segs touching 2, crossing 1, nearest 0 m
+every rule holds

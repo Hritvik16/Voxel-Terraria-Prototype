@@ -1,0 +1,3 @@
+12:05:02 lock is free; waiting for the Mac to be clear of Unity for 45 s
+PASS 1211  FAIL 0  SKIP 24  suite=fast  wall=5m55s
+  fast suite left out 229 of 1451 cases (Category Slow; vs TestResults_all.xml of 2026-12-04 02:04 + TestResults_nightly.xml of 2026-11-23 00:24)

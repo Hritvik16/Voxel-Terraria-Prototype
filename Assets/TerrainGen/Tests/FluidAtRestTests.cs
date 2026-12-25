@@ -159,10 +159,10 @@ namespace TerrainGen.Tests
         }
 
         [Category("Slow")]   // one shared v4 map per case, then ~1-2 min of tiles
-        [TestCase(42u)]
-        [TestCase(7u, Category = "Nightly")]      // task 184b: 42 + 31337 (the adversarial river seed) in SUITE=all
+        [TestCase(42u, Category = "Nightly")]   // task 184c (option (a), supervisor 2026-11-07): SUITE=all keeps 31337 only
+        [TestCase(7u, Category = "Nightly")]      // task 184b; 184c: 31337 alone in SUITE=all -- the only one of 42 / 31337 with the volcano (5.5 M lava columns checked)
         [TestCase(2026u, Category = "Nightly")]    // task 179: the shaped rivers on all four route seeds
-        [TestCase(31337u)]
+        [TestCase(31337u, Category = "Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
         public void RiverSeaLava_AreAtRest(uint seed)
         {
             var spec = TerrainSpec.SizeClass2(seed, 4);

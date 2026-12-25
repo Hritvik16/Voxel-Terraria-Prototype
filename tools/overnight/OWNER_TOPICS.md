@@ -43,3 +43,8 @@ bushes/grass/flowers later. -> task 200 (examples only, behind a gallery flag; w
   sim). FOR ALL FLUID POCKETS, every fluid.
 - G1 (a): game-design doc now -> task 202 (plan). Checklist before characters (look -> perf -> placement -> characters)
   stood without objection.
+
+## Added 2026-11-21 (owner, Q-250 answer)
+- Foliage in general (grass stubs, ground cover, bushes, undergrowth): "Not yet. We need to plan and think about foliage like this in
+  general." Task 250's voxel grass stubs stay OFF; no fringe look pass is queued. Prepare a short brief with pictures (250's stills,
+  what each kind of foliage costs in memory / GPU bodies, how it ties to the trees talk) before the talk.

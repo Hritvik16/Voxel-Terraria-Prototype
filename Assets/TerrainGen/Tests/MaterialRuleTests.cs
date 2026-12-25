@@ -386,7 +386,7 @@ namespace TerrainGen.Tests
         private static readonly int[] DEPTHS = { 0, 5, 20, 60, 150, 220 };   // voxels: skin, 0.5, 2, 6, 15, 22 m
         private static readonly string[] DEPTH_NAMES = { "top 0-0.3 m", "0.5 m", "2 m", "6 m", "15 m", "22 m" };
 
-        [Test, Category("Slow")]
+        [Test, Category("Slow"), Category("Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
         public void FourSeeds_AdversarialCases_AndTheTable()
         {
             var slotN = new long[GenBiome.Count, GroundRules.SlotCount];
@@ -398,67 +398,99 @@ namespace TerrainGen.Tests
             var oasisMats = new Dictionary<int, long>();
             foreach (uint seed in SEEDS)
             {
-                var w = Get(seed);
+                var w = Get(seed);   // the map builds on the main thread (its jobs); the rows only read it
                 var view = w.map.View;
                 int G = 24 * 10;   // 24 m grid over the island's box
                 int half = (int)(w.off.islandRadius * 1.25f);
                 int cxW = w.off.worldSizeVoxels / 2;
                 long seedCols = 0;
-                for (int z = cxW - half; z < cxW + half; z += G)
-                for (int x = cxW - half; x < cxW + half; x += G)
+                // Task 184c: one grid row (z) per worker; each row fills its own MrRow, the main
+                // thread replays the first failed assert in row order and sums the rows in order.
+                int z0 = cxW - half, rows = (2 * half + G - 1) / G;
+                var rr = TestPar.Map(rows, (ri0, ck) =>
                 {
-                    var c = S(in w.on, in w, x, z);
-                    if (c.height <= w.off.seaLevelY) continue;
-                    int slot = GroundRules.Slot(c.mrSlot);
-                    byte b = c.surfBiome;
-                    seedCols++; colsN[b]++; slotN[b, slot]++;
-                    float st = Step(in w.on, in w, x, z, c.height);
-                    // the table: material at each depth (first solid at or under it)
-                    if (c.stampMat == 0 && !c.stamp3D)
+                    var r = new MrRow();
+                    int z = z0 + ri0 * G;
+                    for (int x = cxW - half; x < cxW + half; x += G)
                     {
-                        var cd = DetailField.PrepareColumn(in w.on, in w.o, x, z);
-                        for (int di = 0; di < DEPTHS.Length; di++)
+                        var c = S(in w.on, in w, x, z);
+                        if (c.height <= w.off.seaLevelY) continue;
+                        int slot = GroundRules.Slot(c.mrSlot);
+                        byte b = c.surfBiome;
+                        r.seedCols++; r.colsN[b]++; r.slotN[b, slot]++;
+                        float st = Step(in w.on, in w, x, z, c.height);
+                        // the table: material at each depth (first solid at or under it)
+                        if (c.stampMat == 0 && !c.stamp3D)
                         {
-                            byte m = DetailField.Material(in w.on, in w.o, in c, in cd, st, x, c.height - DEPTHS[di], z);
-                            matN[b, di][m] = matN[b, di].TryGetValue(m, out long k) ? k + 1 : 1;
+                            var cd = DetailField.PrepareColumn(in w.on, in w.o, x, z);
+                            for (int di = 0; di < DEPTHS.Length; di++)
+                            {
+                                byte m = DetailField.Material(in w.on, in w.o, in c, in cd, st, x, c.height - DEPTHS[di], z);
+                                r.Count(r.Mat(b, di), m);
+                            }
+                        }
+                        ShapeField.SampleMap(in view, x + 0.5f, z + 0.5f, out float macro, out float rough);
+                        var ri = GroundRules.Inputs(in w.on, in view, in w.o, new float2(x + 0.5f, z + 0.5f), macro, rough, false, 1, in c);
+                        // river / lake bank across a biome border: both sides' banks occur
+                        byte bA = DetailField.RockA(in c), bB = DetailField.RockB(in c);
+                        if (slot == GroundRules.Hollow && bA != bB)
+                        {
+                            r.borderWet++;
+                            if (b == bA) r.borderWetA++; else r.borderWetB++;
+                        }
+                        // oasis: a desert bank
+                        if (slot == GroundRules.Hollow && b == GenBiome.Desert && !(c.water > c.height) && c.stampMat == 0 && !(st > DetailField.SHEER_STEP))
+                        {
+                            r.oasis++;
+                            byte top = DetailField.TopMaterial(in w.on, in c, st, in w.o, x, z);
+                            r.Count(r.oasisMats, top);
+                            int xx = x, zz = z;
+                            ck.That(top == GenMat.Grass || top == GenMat.Mud || top == GenMat.RiverLip,
+                                    () => Assert.IsTrue(false, $"oasis top {top} at ({xx},{zz})"));
+                        }
+                        // tall cliff: a > 60 deg 6 m slope is steep or bare; a sheer face shows the biome's stone
+                        if (ri.slopeDeg > 60f && !ri.shoreLow && !ri.underWater)
+                        {
+                            r.cliffs++;
+                            int xx = x, zz = z;
+                            ck.That(slot == GroundRules.Steep || slot == GroundRules.Bare,
+                                    () => Assert.IsTrue(false, $"cliff slot {slot} at ({xx},{zz}) seed {seed}"));
+                            if (st > DetailField.SHEER_STEP && c.lipLo == 0 && c.stampMat == 0)
+                            {
+                                byte want = GroundRules.Stone(DetailField.RockA(in c)), got = DetailField.TopMaterial(in w.on, in c, st, in w.o, x, z);
+                                ck.That(want == got, () => Assert.AreEqual(want, got, "a sheer face is the biome's stone"));
+                            }
+                        }
+                        // canyon floor: gentle ground under > 46 deg within 20 m upslope is never plain flat / bare
+                        if (ri.slopeDeg < 20f && ri.upSlopeDeg > 47f && !ri.route)
+                        {
+                            r.canyon++;
+                            int xx = x, zz = z;
+                            ck.That(slot == GroundRules.Scree || slot == GroundRules.Hollow || slot == GroundRules.High || slot == GroundRules.Shore,
+                                    () => Assert.IsTrue(false, $"canyon floor slot {GroundRules.SlotName(slot)} at ({xx},{zz}) seed {seed}"));
                         }
                     }
-                    ShapeField.SampleMap(in view, x + 0.5f, z + 0.5f, out float macro, out float rough);
-                    var ri = GroundRules.Inputs(in w.on, in view, in w.o, new float2(x + 0.5f, z + 0.5f), macro, rough, false, 1, in c);
-                    // river / lake bank across a biome border: both sides' banks occur
-                    byte bA = DetailField.RockA(in c), bB = DetailField.RockB(in c);
-                    if (slot == GroundRules.Hollow && bA != bB)
+                    return r;
+                });
+                foreach (var r in rr)   // row order = the serial loop's order
+                {
+                    seedCols += r.seedCols;
+                    for (int b = 0; b < GenBiome.Count; b++)
                     {
-                        borderWet++;
-                        if (b == bA) borderWetA++; else borderWetB++;
+                        colsN[b] += r.colsN[b];
+                        for (int s = 0; s < GroundRules.SlotCount; s++) slotN[b, s] += r.slotN[b, s];
+                        for (int di = 0; di < DEPTHS.Length; di++)
+                            if (r.mat[b * DEPTHS.Length + di] != null)
+                                foreach (var kv in r.mat[b * DEPTHS.Length + di]) MrRow.Add(matN[b, di], kv.Key, kv.Value);
                     }
-                    // oasis: a desert bank
-                    if (slot == GroundRules.Hollow && b == GenBiome.Desert && !(c.water > c.height) && c.stampMat == 0 && !(st > DetailField.SHEER_STEP))
-                    {
-                        oasis++;
-                        byte top = DetailField.TopMaterial(in w.on, in c, st, in w.o, x, z);
-                        oasisMats[top] = oasisMats.TryGetValue(top, out long k) ? k + 1 : 1;
-                        Assert.IsTrue(top == GenMat.Grass || top == GenMat.Mud || top == GenMat.RiverLip, $"oasis top {top} at ({x},{z})");
-                    }
-                    // tall cliff: a > 60 deg 6 m slope is steep or bare; a sheer face shows the biome's stone
-                    if (ri.slopeDeg > 60f && !ri.shoreLow && !ri.underWater)
-                    {
-                        cliffs++;
-                        Assert.IsTrue(slot == GroundRules.Steep || slot == GroundRules.Bare, $"cliff slot {slot} at ({x},{z}) seed {seed}");
-                        if (st > DetailField.SHEER_STEP && c.lipLo == 0 && c.stampMat == 0)
-                            Assert.AreEqual(GroundRules.Stone(DetailField.RockA(in c)), DetailField.TopMaterial(in w.on, in c, st, in w.o, x, z), "a sheer face is the biome's stone");
-                    }
-                    // canyon floor: gentle ground under > 46 deg within 20 m upslope is never plain flat / bare
-                    if (ri.slopeDeg < 20f && ri.upSlopeDeg > 47f && !ri.route)
-                    {
-                        canyon++;
-                        Assert.IsTrue(slot == GroundRules.Scree || slot == GroundRules.Hollow || slot == GroundRules.High || slot == GroundRules.Shore,
-                                      $"canyon floor slot {GroundRules.SlotName(slot)} at ({x},{z}) seed {seed}");
-                    }
+                    borderWet += r.borderWet; borderWetA += r.borderWetA; borderWetB += r.borderWetB;
+                    oasis += r.oasis; cliffs += r.cliffs; canyon += r.canyon;
+                    foreach (var kv in r.oasisMats) MrRow.Add(oasisMats, kv.Key, kv.Value);
                 }
                 // lake outlets: dry gentle ground within 4 m of the junction's water, at most 0.5 m over it, is a bank
-                int n = w.off.mapCells, cv = w.off.mapCellVoxels, outlets = 0;
-                for (int i = 0; i < n * n && outlets < 40; i += 7)
+                int n = w.off.mapCells, cv = w.off.mapCellVoxels;
+                var outletCells = new List<int>();   // the serial scan's first 40 (cheap), then one outlet per worker
+                for (int i = 0; i < n * n && outletCells.Count < 40; i += 7)
                 {
                     if (w.map.WaterClass[i] != Hydrology.LAKE) continue;
                     int ix = i % n, iz = i / n; bool river = false;
@@ -467,8 +499,13 @@ namespace TerrainGen.Tests
                         int j = (iz + dz) * n + ix + dx;
                         if (j >= 0 && j < n * n && w.map.WaterClass[j] == Hydrology.RIVER) river = true;
                     }
-                    if (!river) continue;
-                    outlets++;
+                    if (river) outletCells.Add(i);
+                }
+                int outlets = outletCells.Count;
+                var oc = TestPar.Map(outlets, (k, ck) =>
+                {
+                    long cols = 0, wet = 0;
+                    int i = outletCells[k], ix = i % n, iz = i / n;
                     for (int z = iz * cv - 2 * cv; z < iz * cv + 3 * cv; z += 20)
                     for (int x = ix * cv - 2 * cv; x < ix * cv + 3 * cv; x += 20)
                     {
@@ -478,13 +515,16 @@ namespace TerrainGen.Tests
                         if (ri.shoreLow || ri.underWater) continue;
                         if (!GroundRules.NearestWater(in view, new float2(x + 0.5f, z + 0.5f), out float wd, out float wl)) continue;
                         if (wd > 40f || c.height - (w.off.seaLevelY + (int)math.floor(wl)) > 5) continue;
-                        outletCols++;
+                        cols++;
                         int slot = GroundRules.Slot(c.mrSlot);
-                        Assert.IsTrue(slot == GroundRules.Hollow || slot == GroundRules.Steep || slot == GroundRules.Bare,
-                                      $"outlet bank slot {GroundRules.SlotName(slot)} at ({x},{z}) seed {seed}");
-                        if (slot == GroundRules.Hollow) outletWet++;
+                        int xx = x, zz = z;
+                        ck.That(slot == GroundRules.Hollow || slot == GroundRules.Steep || slot == GroundRules.Bare,
+                                () => Assert.IsTrue(false, $"outlet bank slot {GroundRules.SlotName(slot)} at ({xx},{zz}) seed {seed}"));
+                        if (slot == GroundRules.Hollow) wet++;
                     }
-                }
+                    return (cols, wet);
+                });
+                foreach (var v in oc) { outletCols += v.Item1; outletWet += v.Item2; }
                 rep.AppendLine($"seed {seed}: {seedCols} land columns on a 24 m grid, {outlets} lake outlets");
             }
             rep.AppendLine($"adversarial: banks in a biome border zone {borderWet} (skin = side A {borderWetA}, side B {borderWetB}); "
@@ -536,6 +576,19 @@ namespace TerrainGen.Tests
             File.WriteAllText(Path.Combine(OUT_DIR, "table180b.txt"), t.ToString());
             File.WriteAllText(Path.Combine(SHOT_DIR, "table180b.txt"), t.ToString());
             Debug.Log(t.ToString());
+        }
+
+        /// Task 184c: one grid row's share of FourSeeds_AdversarialCases_AndTheTable (worker-owned).
+        private sealed class MrRow
+        {
+            public readonly long[,] slotN = new long[GenBiome.Count, GroundRules.SlotCount];   // 2D: an out-of-range slot throws, as serial
+            public readonly long[] colsN = new long[GenBiome.Count];
+            public readonly Dictionary<int, long>[] mat = new Dictionary<int, long>[GenBiome.Count * DEPTHS.Length];
+            public readonly Dictionary<int, long> oasisMats = new Dictionary<int, long>();
+            public long seedCols, borderWet, borderWetA, borderWetB, oasis, cliffs, canyon;
+            public Dictionary<int, long> Mat(int b, int di) => mat[b * DEPTHS.Length + di] ??= new Dictionary<int, long>();
+            public void Count(Dictionary<int, long> d, int m) => Add(d, m, 1);
+            public static void Add(Dictionary<int, long> d, int m, long k) => d[m] = d.TryGetValue(m, out long v) ? v + k : k;
         }
 
         private static string MatName(byte m)

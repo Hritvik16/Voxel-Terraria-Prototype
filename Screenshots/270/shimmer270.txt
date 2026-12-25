@@ -1,0 +1,158 @@
+task 270 shimmer: /Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/ShimmerDemo/2026-11-27_155346, /Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/ShimmerDemo/2026-11-27_165558
+  [2026-11-27_155346]   [stream] waited 45 s (min 5, cap 45): eye chunk resident True, shell bricks missing 6922, in flight 8, pending 0
+  [2026-11-27_155346] == walk_near 16deg: eye 3724.1,541.0,2284.1 yaw -103 pitch 8, sun 16.0 deg (07:05)
+  [2026-11-27_155346]   settle play (150 frames, NO capture): rows 432-432 changes 0 [432@0] ms/frame 128.0
+  [2026-11-27_155346]   readback check vs ScreenCapture (same frame): mean |dRGB| as is 34.17, flipped 0.00 -> flip 1
+  [2026-11-27_155346] == walk_near noon: eye 3724.1,541.0,2284.1 yaw 180 pitch 8, sun 77.6 deg (12:00)
+  [2026-11-27_155346]   settle play (150 frames, NO capture): rows 432-432 changes 0 [432@0] ms/frame 125.0
+  [2026-11-27_155346]   town: town #1: centre int2(36680, 20600), radius 64 m, pad y 5382, stand int3(36680, 5382, 21300), 164 m from the start
+  [2026-11-27_155346]   [stream] waited 50 s (min 15, cap 50): eye chunk resident True, shell bricks missing 1846, in flight 8, pending 0
+  [2026-11-27_155346] == town 16deg: eye 3668.1,539.9,2130.1 yaw 180 pitch -1, sun 16.0 deg (07:05)
+  [2026-11-27_155346]   settle play (150 frames, NO capture): rows 432-432 changes 0 [432@0] ms/frame 84.4
+  [2026-11-27_155346] == town noon: eye 3668.1,539.9,2130.1 yaw 180 pitch -1, sun 77.6 deg (12:00)
+  [2026-11-27_155346]   settle play (150 frames, NO capture): rows 432-432 changes 0 [432@0] ms/frame 69.3
+  [2026-11-27_155346]   [stream] waited 60 s (min 20, cap 60): eye chunk resident True, shell bricks missing 6890, in flight 8, pending 0
+  [2026-11-27_155346] == forest_eye 16deg: eye 3366.4,532.5,4950.0 yaw 180 pitch 7, sun 16.0 deg (07:05)
+  [2026-11-27_155346]   settle play (150 frames, NO capture): rows 432-432 changes 0 [432@0] ms/frame 118.9
+  [2026-11-27_155346] == forest_eye noon: eye 3366.4,532.5,4950.0 yaw 180 pitch 7, sun 77.6 deg (12:00)
+  [2026-11-27_155346]   settle play (150 frames, NO capture): rows 432-432 changes 0 [432@0] ms/frame 126.9
+  [2026-11-27_155346] mem at the end: STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 497,597 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 3,362 (124.2 MB), in use 241,952, sealed 98,484 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2464.7 MB, peak 26
+  [2026-11-27_165558]   [stream] waited 45 s (min 5, cap 45): eye chunk resident True, shell bricks missing 6752, in flight 8, pending 0
+  [2026-11-27_165558] == walk_near 16deg: eye 3724.1,541.0,2284.1 yaw -103 pitch 8, sun 16.0 deg (07:05)
+  [2026-11-27_165558]   settle play (150 frames, NO capture): rows 432-432 changes 0 [432@0] ms/frame 84.8
+  [2026-11-27_165558]   readback check vs ScreenCapture (same frame): mean |dRGB| as is 34.03, flipped 0.00 -> flip 1
+  [2026-11-27_165558]   flip walk_near_16deg_play_flip: rows 432 -> 468 before frame 30; mean |dL| of pair (frame k-1, k): 27:0.52 28:0.52 29:0.57 30:27.30 31:3.37 32:5.11 33:4.45 34:3.49 35:3.06 36:1.51
+  [2026-11-27_165558] == walk_near noon: eye 3724.1,541.0,2284.1 yaw 180 pitch 8, sun 77.6 deg (12:00)
+  [2026-11-27_165558]   settle play (150 frames, NO capture): rows 432-540 changes 3 [540@0>504@29>468@59>432@89] ms/frame 100.6
+  [2026-11-27_165558]   flip walk_near_noon_play_flip: rows 432 -> 468 before frame 30; mean |dL| of pair (frame k-1, k): 27:0.35 28:0.36 29:0.33 30:18.60 31:3.51 32:3.88 33:2.93 34:2.38 35:2.09 36:1.14
+  [2026-11-27_165558]   town: town #1: centre int2(36680, 20600), radius 64 m, pad y 5382, stand int3(36680, 5382, 21300), 164 m from the start
+  [2026-11-27_165558]   [stream] waited 50 s (min 15, cap 50): eye chunk resident True, shell bricks missing 1451, in flight 8, pending 0
+  [2026-11-27_165558] == town 16deg: eye 3668.1,539.9,2130.1 yaw 180 pitch -1, sun 16.0 deg (07:05)
+  [2026-11-27_165558]   settle play (150 frames, NO capture): rows 432-432 changes 0 [432@0] ms/frame 51.9
+  [2026-11-27_165558]   flip town_16deg_play_flip: rows 432 -> 468 before frame 30; mean |dL| of pair (frame k-1, k): 27:0.18 28:0.17 29:0.18 30:5.06 31:2.03 32:1.34 33:0.64 34:0.58 35:0.62 36:0.35
+  [2026-11-27_165558] == town noon: eye 3668.1,539.9,2130.1 yaw 180 pitch -1, sun 77.6 deg (12:00)
+  [2026-11-27_165558]   settle play (150 frames, NO capture): rows 432-540 changes 3 [540@0>504@29>468@59>432@89] ms/frame 62.3
+  [2026-11-27_165558]   flip town_noon_play_flip: rows 432 -> 468 before frame 30; mean |dL| of pair (frame k-1, k): 27:0.17 28:0.17 29:0.16 30:4.53 31:1.79 32:1.21 33:0.59 34:0.53 35:0.59 36:0.26
+  [2026-11-27_165558]   [stream] waited 60 s (min 20, cap 60): eye chunk resident True, shell bricks missing 6329, in flight 8, pending 0
+  [2026-11-27_165558] == forest_eye 16deg: eye 3366.4,532.5,4950.0 yaw 180 pitch 7, sun 16.0 deg (07:05)
+  [2026-11-27_165558]   settle play (150 frames, NO capture): rows 432-432 changes 0 [432@0] ms/frame 91.2
+  [2026-11-27_165558]   flip forest_eye_16deg_play_flip: rows 432 -> 468 before frame 30; mean |dL| of pair (frame k-1, k): 27:0.36 28:0.37 29:0.36 30:19.03 31:3.77 32:3.33 33:2.38 34:1.59 35:1.72 36:0.98
+  [2026-11-27_165558] == forest_eye noon: eye 3366.4,532.5,4950.0 yaw 180 pitch 7, sun 77.6 deg (12:00)
+  [2026-11-27_165558]   settle play (150 frames, NO capture): rows 432-540 changes 3 [540@0>504@29>468@59>432@89] ms/frame 107.2
+  [2026-11-27_165558]   flip forest_eye_noon_play_flip: rows 432 -> 468 before frame 30; mean |dL| of pair (frame k-1, k): 27:0.30 28:0.31 29:0.28 30:13.62 31:3.21 32:2.72 33:1.41 34:1.26 35:1.31 36:0.77
+  [2026-11-27_165558] mem at the end: STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 496,098 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,400 refused 2,593 (124.2 MB), in use 241,952, sealed 98,484 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2462.7 MB, peak 26
+
+still: mean |dL| (0-255 luma, frame to frame, 960x540 grid) / % px > 24. clock / walk / flip: d2 = mean |L(t) - 2L(t-1) + L(t-2)|
+(smooth change ~0, A-B-A flicker 2x its amplitude) / % px d2 > 24, where the run had it, else |dL|. Arm cells: value (change vs play)
+
+### condition: still
+| pose sun | play | native | none_540 | fsr3_fixed | j0 | taa | hard | suncache0 | skyfill0 | tshadow0 | far0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| walk_near 16deg | 0.52 / 0.02 | 0.99 / 0.01 (+92%) | 0.88 / 0.01 (+70%) | 0.53 / 0.03 (+3%) | 0.32 / 0.00 (-38%) | 3.05 / 2.72 (+493%) | 0.52 / 0.03 (+0%) | 0.53 / 0.03 (+3%) | 0.18 / 0.01 (-65%) | 0.53 / 0.03 (+3%) | 0.50 / 0.02 (-3%) |
+| walk_near noon | 0.35 / 0.02 | 0.74 / 0.12 (+108%) | 0.72 / 0.21 (+103%) | 0.36 / 0.02 (+2%) | 0.19 / 0.01 (-46%) | 2.50 / 2.19 (+605%) | 0.34 / 0.01 (-3%) | 0.35 / 0.02 (+0%) | 0.15 / 0.01 (-56%) | 0.36 / 0.02 (+1%) | 0.35 / 0.01 (-2%) |
+| town 16deg | 0.18 / 0.01 | 0.05 / 0.00 (-72%) | 0.05 / 0.00 (-73%) | 0.18 / 0.01 (+1%) | 0.03 / 0.00 (-82%) | 1.48 / 1.44 (+725%) | 0.18 / 0.01 (+1%) | 0.18 / 0.01 (+0%) | 0.16 / 0.01 (-11%) | 0.18 / 0.01 (-1%) | 0.15 / 0.01 (-15%) |
+| town noon | 0.17 / 0.02 | 0.03 / 0.00 (-84%) | 0.03 / 0.00 (-85%) | 0.17 / 0.01 (+0%) | 0.03 / 0.00 (-85%) | 1.45 / 1.43 (+750%) | 0.17 / 0.02 (+0%) | 0.17 / 0.01 (-1%) | 0.16 / 0.01 (-6%) | 0.17 / 0.01 (-1%) | 0.15 / 0.01 (-13%) |
+| forest_eye 16deg | 0.37 / 0.04 | 0.51 / 0.00 (+40%) | 0.41 / 0.00 (+11%) | 0.37 / 0.04 (+2%) | 0.12 / 0.00 (-67%) | 3.04 / 2.93 (+727%) | 0.37 / 0.04 (-0%) | 0.37 / 0.04 (+1%) | 0.23 / 0.01 (-36%) | 0.37 / 0.04 (+1%) | 0.33 / 0.02 (-11%) |
+| forest_eye noon | 0.30 / 0.01 | 0.33 / 0.03 (+9%) | 0.26 / 0.01 (-15%) | 0.30 / 0.02 (+0%) | 0.08 / 0.00 (-73%) | 2.79 / 2.83 (+834%) | 0.29 / 0.01 (-1%) | 0.30 / 0.02 (+1%) | 0.23 / 0.01 (-21%) | 0.30 / 0.01 (+0%) | 0.28 / 0.01 (-6%) |
+
+### condition: clock
+| pose sun | play | native | none_540 | fsr3_fixed | j0 | taa | hard | suncache0 | skyfill0 | tshadow0 | far0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| walk_near 16deg | 1.10 / 0.25 d2 [dL 0.67] | 1.69 / 0.50 (+53%) | 1.75 / 0.93 (+59%) | 0.80 / 0.36 (+20%) dL | 0.90 / 0.61 (-18%) | 3.24 / 2.93 (+382%) dL | 1.32 / 0.67 (+20%) | 1.01 / 0.23 (-8%) | 0.80 / 0.61 (-27%) | 0.80 / 0.38 (+20%) dL | 0.79 / 0.35 (+17%) dL |
+| walk_near noon | 1.02 / 0.56 d2 [dL 0.61] | 2.01 / 1.53 (+97%) | 1.71 / 1.30 (+68%) | 0.47 / 0.07 (-22%) dL | 0.43 / 0.07 (-58%) | 2.69 / 2.37 (+342%) dL | 0.74 / 0.10 (-27%) | 0.72 / 0.15 (-29%) | 0.43 / 0.11 (-58%) | 0.47 / 0.06 (-22%) dL | 0.47 / 0.06 (-24%) dL |
+| town 16deg | 0.35 / 0.03 d2 [dL 0.19] | 0.12 / 0.01 (-66%) | 0.11 / 0.00 (-69%) | 0.19 / 0.01 (-2%) dL | 0.09 / 0.00 (-74%) | 1.48 / 1.44 (+683%) dL | 0.35 / 0.03 (-0%) | 0.35 / 0.03 (-0%) | 0.31 / 0.02 (-11%) | 0.18 / 0.01 (-3%) dL | 0.16 / 0.01 (-15%) dL |
+| town noon | 0.33 / 0.04 d2 [dL 0.17] | 0.07 / 0.02 (-80%) | 0.06 / 0.00 (-83%) | 0.17 / 0.02 (-2%) dL | 0.06 / 0.00 (-82%) | 1.45 / 1.43 (+731%) dL | 0.32 / 0.03 (-1%) | 0.32 / 0.03 (-1%) | 0.30 / 0.03 (-8%) | 0.17 / 0.01 (-3%) dL | 0.15 / 0.01 (-16%) dL |
+| forest_eye 16deg | 0.73 / 0.17 d2 [dL 0.41] | 0.97 / 0.35 (+33%) | 0.68 / 0.07 (-7%) | 0.38 / 0.05 (-9%) dL | 0.25 / 0.03 (-66%) | 3.06 / 2.95 (+637%) dL | 0.68 / 0.10 (-6%) | 0.68 / 0.10 (-6%) | 0.45 / 0.04 (-39%) | 0.38 / 0.05 (-9%) dL | 0.34 / 0.03 (-17%) dL |
+| forest_eye noon | 0.57 / 0.06 d2 [dL 0.32] | 0.63 / 0.17 (+11%) | 0.43 / 0.03 (-24%) | 0.30 / 0.01 (-6%) dL | 0.17 / 0.00 (-70%) | 2.79 / 2.81 (+773%) dL | 0.54 / 0.04 (-5%) | 0.55 / 0.04 (-4%) | 0.42 / 0.03 (-26%) | 0.30 / 0.01 (-7%) dL | 0.28 / 0.01 (-13%) dL |
+
+### condition: walk
+| pose sun | play | native | none_540 | fsr3_fixed | j0 | taa | hard | suncache0 | skyfill0 | tshadow0 | far0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| walk_near 16deg | 11.48 / 12.36 d2 [dL 8.15] | 17.15 / 20.08 (+49%) | 14.17 / 16.64 (+23%) | 8.36 / 7.58 (+3%) dL | 11.14 / 12.15 (-3%) | 7.67 / 6.64 (-6%) dL | 11.93 / 13.14 (+4%) | 11.39 / 12.18 (-1%) | 11.01 / 13.63 (-4%) | 8.37 / 7.57 (+3%) dL | 8.29 / 7.57 (+2%) dL |
+| walk_near noon | 11.53 / 11.91 d2 [dL 7.79] | 15.69 / 17.68 (+36%) | 13.33 / 14.96 (+16%) | 7.79 / 6.97 (+0%) dL | 10.74 / 11.25 (-7%) | 7.48 / 7.13 (-4%) dL | 11.58 / 12.11 (+0%) | 11.05 / 11.44 (-4%) | 11.14 / 14.27 (-3%) | 7.81 / 7.00 (+0%) dL | 7.79 / 7.07 (+0%) dL |
+| town 16deg | 6.41 / 7.51 d2 [dL 4.24] | 9.24 / 13.07 (+44%) | 7.33 / 9.35 (+14%) | 4.22 / 3.91 (-1%) dL | 5.72 / 6.70 (-11%) | 4.25 / 3.91 (+0%) dL | 6.41 / 7.51 (-0%) | 6.42 / 7.54 (+0%) | 6.38 / 7.50 (-1%) | 4.22 / 3.91 (-1%) dL | 3.96 / 3.87 (-7%) dL |
+| town noon | 6.67 / 8.14 d2 [dL 4.36] | 9.48 / 13.56 (+42%) | 7.51 / 9.84 (+13%) | 4.35 / 4.26 (-0%) dL | 6.00 / 7.29 (-10%) | 4.39 / 4.15 (+1%) dL | 6.66 / 8.14 (-0%) | 6.67 / 8.14 (+0%) | 6.65 / 8.14 (-0%) | 4.34 / 4.27 (-0%) dL | 4.13 / 4.22 (-5%) dL |
+| forest_eye 16deg | 11.78 / 14.68 d2 [dL 8.31] | 18.78 / 25.23 (+59%) | 14.37 / 19.12 (+22%) | 8.30 / 9.04 (-0%) dL | 10.78 / 13.57 (-9%) | 7.34 / 7.61 (-12%) dL | 11.79 / 14.69 (+0%) | 11.87 / 14.80 (+1%) | 11.33 / 15.23 (-4%) | 8.30 / 9.00 (-0%) dL | 8.38 / 9.41 (+1%) dL |
+| forest_eye noon | 11.39 / 13.63 d2 [dL 7.93] | 17.68 / 23.14 (+55%) | 13.60 / 17.36 (+19%) | 7.89 / 8.18 (-1%) dL | 10.43 / 12.55 (-8%) | 7.06 / 7.44 (-11%) dL | 11.35 / 13.56 (-0%) | 11.47 / 13.75 (+1%) | 11.22 / 14.65 (-2%) | 7.87 / 8.17 (-1%) dL | 8.04 / 8.74 (+1%) dL |
+
+### condition: flip
+| pose sun | play | native | none_540 | fsr3_fixed | j0 | taa | hard | suncache0 | skyfill0 | tshadow0 | far0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| walk_near 16deg | 2.55 / 2.81 d2 [dL 1.44] | - | - | - | - | - | - | - | - | - | - |
+| walk_near noon | 1.80 / 1.68 d2 [dL 1.00] | - | - | - | - | - | - | - | - | - | - |
+| town 16deg | 0.66 / 0.38 d2 [dL 0.35] | - | - | - | - | - | - | - | - | - | - |
+| town noon | 0.61 / 0.35 d2 [dL 0.33] | - | - | - | - | - | - | - | - | - | - |
+| forest_eye 16deg | 1.79 / 1.52 d2 [dL 0.98] | - | - | - | - | - | - | - | - | - | - |
+| forest_eye noon | 1.34 / 0.99 d2 [dL 0.73] | - | - | - | - | - | - | - | - | - | - |
+
+### ranking: share of play's flicker each switch removes (mean over pose/sun of (play - arm) / play; same metric as above)
+
+still: | rank | switch | share of flicker removed (mean) | share of % > 24 removed | cases |
+  | 1 | j0 | +65 % | +93 % | 6 |
+  | 2 | skyfill0 | +33 % | +43 % | 6 |
+  | 3 | far0 | +8 % | +29 % | 6 |
+  | 4 | hard | +0 % | -0 % | 6 |
+  | 5 | tshadow0 | -1 % | +1 % | 6 |
+  | 6 | suncache0 | -1 % | +0 % | 6 |
+  | 7 | fsr3_fixed | -1 % | -5 % | 6 |
+  | 8 | none_540 | -2 % | -126 % | 6 |
+  | 9 | native | -16 % | -51 % | 6 |
+  | 10 | taa | -689 % | -11442 % | 6 |
+
+clock: | rank | switch | share of flicker removed (mean) | share of % > 24 removed | cases |  (d2 where both runs have it: j0 hard skyfill0 suncache0 native none_540; dL vs play's dL otherwise)
+  | 1 | j0 | +61 % | +54 % | 6 |
+  | 2 | skyfill0 | +28 % | +17 % | 6 |
+  | 3 | far0 | +11 % | +21 % | 6 |
+  | 4 | none_540 | +9 % | -17 % | 6 |
+  | 5 | suncache0 | +8 % | +29 % | 6 |
+  | 6 | tshadow0 | +4 % | +6 % | 6 |
+  | 7 | fsr3_fixed | +3 % | +5 % | 6 |
+  | 8 | hard | +3 % | +2 % | 6 |
+  | 9 | native | -8 % | -79 % | 6 |
+  | 10 | taa | -591 % | -5558 % | 6 |
+
+walk: | rank | switch | share of flicker removed (mean) | share of % > 24 removed | cases |  (d2 where both runs have it: j0 hard skyfill0 suncache0 native none_540; dL vs play's dL otherwise)
+  | 1 | j0 | +8 % | +7 % | 6 |
+  | 2 | taa | +5 % | +5 % | 6 |
+  | 3 | skyfill0 | +2 % | -7 % | 6 |
+  | 4 | far0 | +1 % | -3 % | 6 |
+  | 5 | suncache0 | +1 % | +1 % | 6 |
+  | 6 | fsr3_fixed | -0 % | -1 % | 6 |
+  | 7 | tshadow0 | -0 % | -1 % | 6 |
+  | 8 | hard | -1 % | -1 % | 6 |
+  | 9 | none_540 | -18 % | -27 % | 6 |
+  | 10 | native | -48 % | -66 % | 6 |
+
+rows per case (play): the dyn rows each burst ran at
+  walk_near 16deg still: rows 432-432 changes 0 [432@0] ms/frame 84.7
+  walk_near 16deg clock: rows 432-432 changes 0 [432@0] ms/frame 93.2
+  walk_near 16deg walk: rows 432-432 changes 0 [432@0] ms/frame 95.8
+  walk_near 16deg flip: rows 432-468 changes 1 [432@0>468@30] ms/frame 103.3
+  walk_near noon still: rows 432-432 changes 0 [432@0] ms/frame 92.9
+  walk_near noon clock: rows 432-432 changes 0 [432@0] ms/frame 95.8
+  walk_near noon walk: rows 432-432 changes 0 [432@0] ms/frame 95.8
+  walk_near noon flip: rows 432-468 changes 1 [432@0>468@30] ms/frame 98.5
+  town 16deg still: rows 432-432 changes 0 [432@0] ms/frame 52.2
+  town 16deg clock: rows 432-432 changes 0 [432@0] ms/frame 54.7
+  town 16deg walk: rows 432-432 changes 0 [432@0] ms/frame 60.9
+  town 16deg flip: rows 432-468 changes 1 [432@0>468@30] ms/frame 57.9
+  town noon still: rows 432-432 changes 0 [432@0] ms/frame 53.0
+  town noon clock: rows 432-432 changes 0 [432@0] ms/frame 56.0
+  town noon walk: rows 432-432 changes 0 [432@0] ms/frame 60.6
+  town noon flip: rows 432-468 changes 1 [432@0>468@30] ms/frame 55.2
+  forest_eye 16deg still: rows 432-432 changes 0 [432@0] ms/frame 91.3
+  forest_eye 16deg clock: rows 432-432 changes 0 [432@0] ms/frame 98.0
+  forest_eye 16deg walk: rows 432-432 changes 0 [432@0] ms/frame 98.3
+  forest_eye 16deg flip: rows 432-468 changes 1 [432@0>468@30] ms/frame 97.7
+  forest_eye noon still: rows 432-432 changes 0 [432@0] ms/frame 92.7
+  forest_eye noon clock: rows 432-432 changes 0 [432@0] ms/frame 94.8
+  forest_eye noon walk: rows 432-432 changes 0 [432@0] ms/frame 100.0
+  forest_eye noon flip: rows 432-468 changes 1 [432@0>468@30] ms/frame 98.7
+
+thirds (top / middle / bottom of frame, mean |dL|), still, play:
+  walk_near 16deg: 0.25 / 0.51 / 0.79
+  walk_near noon: 0.18 / 0.38 / 0.50
+  town 16deg: 0.05 / 0.32 / 0.18
+  town noon: 0.04 / 0.31 / 0.16
+  forest_eye 16deg: 0.20 / 0.46 / 0.45
+  forest_eye noon: 0.17 / 0.35 / 0.37

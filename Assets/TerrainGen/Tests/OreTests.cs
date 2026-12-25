@@ -314,7 +314,7 @@ namespace TerrainGen.Tests
             Assert.AreEqual(OreTable.ROWS * GenBiome.Count * Ores.LAYERS, checkedPairs);
         }
 
-        [Test, Category("Slow")]
+        [Test, Category("Slow"), Category("Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
         public void RealChunks_OreInsideRock_InItsBand_Deterministic_UnderHalfPercent()
         {
             EnsureChunks();

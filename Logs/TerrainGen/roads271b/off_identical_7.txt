@@ -1,0 +1,2 @@
+Task 271b OFF byte-identical + locality
+seed 7: pin 0xeaaad676 (= TownTests'); towns-on pin + 4014 site columns equal with the section; 4062 off-path columns ON == OFF; 1432 on the path (1330 changed). 1048 segments (488 route, 535 spur, 20 street, 5 lane) + 8 squares -> 1068 pieces, 9.2 km paths (4.5 route / 4.7 spur), 0.60 km streets + lanes; 14 settlements in 1 network(s), spurs failed 0; grid 160^2 cells, 1625 listings; section 130296 B; plan 1003 ms

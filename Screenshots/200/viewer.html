@@ -1,0 +1,8 @@
+<html><body style="background:#111;color:#ddd;font-family:sans-serif">
+<h3>Task 200 tree examples: arrows = next / previous, Space = flip to TODAY's tree at the same framing (where there is one), Z = full size</h3>
+<div id=t></div><img id=i style="max-width:100%"><script>
+var p=['sheet_methods.jpg','sheet_species.jpg','sheet_closeup.jpg','engine/m_oak_spacecol.png','engine/m_oak_lsystem.png','engine/m_oak_template.png','engine/m_banyan_spacecol.png','engine/m_banyan_lsystem.png','engine/m_banyan_template.png','engine/m_today.png','engine/s_oak_spacecol.png','engine/s_banyan_spacecol.png','engine/s_redwood_spacecol.png','engine/s_birch_spacecol.png','engine/s_spruce_spacecol.png','engine/s_acacia_spacecol.png','engine/s_today.png','engine/c_oak_spacecol.png','engine/c_today.png','proto_oak.png','proto_banyan.png','proto_redwood.png','proto_birch.png','proto_spruce.png','proto_acacia.png'],q={'engine/c_oak_spacecol.png':'engine/c_today.png','engine/m_oak_spacecol.png':'engine/m_today.png','engine/s_oak_spacecol.png':'engine/s_today.png','engine/c_today.png':'engine/c_oak_spacecol.png','engine/m_today.png':'engine/m_oak_spacecol.png','engine/s_today.png':'engine/s_oak_spacecol.png'},k=0,z=0,alt=0;
+function s(){var f=p[k];if(alt&&q[f])f=q[f];document.getElementById('i').src=f;document.getElementById('i').style.maxWidth=z?'none':'100%';
+document.getElementById('t').textContent=(k+1)+'/'+p.length+'  '+f+(q[p[k]]?'   (Space: flip with '+q[p[k]]+')':'');}
+document.onkeydown=function(e){if(e.key==' '){alt=1-alt;}else if(e.key=='ArrowRight'){k=(k+1)%p.length;alt=0;}else if(e.key=='ArrowLeft'){k=(k+p.length-1)%p.length;alt=0;}else if(e.key=='z'||e.key=='Z'){z=1-z;}s();e.preventDefault();};s();
+</script></body></html>

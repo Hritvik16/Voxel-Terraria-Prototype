@@ -44,7 +44,7 @@ using UnityEngine.Rendering;
 
 namespace VoxelEngine.Memory
 {
-    public abstract class UploadRing
+    public abstract class UploadRing : IDisposable
     {
         // ------------------------------------------------------------------ switches
         /// `-uploadring 1` (task 168e). Read through On.
@@ -82,6 +82,16 @@ namespace VoxelEngine.Memory
 
         public static void FlushShared() { if (_shared != null) _shared.Flush(); }
         public static void TickShared() { if (_shared != null) _shared.Tick(); }
+        /// Dispose the shared GPU upload ring and release all staging, record, and ticket buffers.
+        public static void ReleaseShared()
+        {
+            if (_shared != null)
+            {
+                _shared.Dispose();
+                _shared = null;
+            }
+            _unavailable = false;
+        }
 
         /// Turn the ring on/off at run time (capture flips). Turning it OFF waits until the GPU has run every
         /// staged copy, so a later SetData can never be overtaken by an older ring copy of the same words.
@@ -118,6 +128,8 @@ namespace VoxelEngine.Memory
         private int _pendingFrame = int.MinValue;
         private int _statFrame = int.MinValue;
         private long _frameBytes;
+        private bool _disposed;
+        public bool IsDisposed => _disposed;
 
         // ------------------------------------------------------------------ counters (report line)
         public long BytesStagedTotal, WritesTotal, FlushesTotal, DispatchesTotal, OverlapSplitsTotal;
@@ -163,6 +175,8 @@ namespace VoxelEngine.Memory
         protected abstract bool GuardDone(Slot s);
         /// Block until the guard completed.
         protected abstract void WaitGuard(Slot s);
+        /// Release device-specific resources (e.g. GPU ticket buffer).
+        protected virtual void DisposeDevice() { }
 
         // ------------------------------------------------------------------ writes
         public void Write(object dst, uint[] src, int srcStart, int dstStart, int count)
@@ -227,6 +241,7 @@ namespace VoxelEngine.Memory
         /// Dispatch every pending record (call at the end of each producer pass).
         public void Flush()
         {
+            if (_disposed) return;
             if (_open) { Close(_cur, _openStart, _cur.Head - _openStart); _open = false; }
             if (_recN == 0) { ClearDsts(); return; }
             for (int d = 0; d < _dstN; d++)
@@ -344,10 +359,11 @@ namespace VoxelEngine.Memory
         /// Once per frame: flush a pass that forgot to, poll the guards, free finished temporaries.
         public void Tick()
         {
+            if (_disposed) return;
             int f = Frame;
             if (_recN > 0 && f != _pendingFrame) Flush();
             foreach (var s in _ring) Free(s);
-            if (_cur.Temp) Free(_cur);
+            if (_cur != null && _cur.Temp) Free(_cur);
             ReapTemps();
         }
 
@@ -356,7 +372,38 @@ namespace VoxelEngine.Memory
         {
             foreach (var s in _ring) if (s.Pending) { WaitGuard(s); s.Pending = false; }
             foreach (var t in _temps) if (t.Pending) { WaitGuard(t); t.Pending = false; }
-            if (_cur.Pending) { WaitGuard(_cur); _cur.Pending = false; }
+            if (_cur != null && _cur.Pending) { WaitGuard(_cur); _cur.Pending = false; }
+        }
+
+        /// Wait for in-flight guards and release every ring slot, temporary slot, and device resource.
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            if (_open && _cur != null)
+            {
+                Close(_cur, _openStart, 0);
+                _open = false;
+            }
+            _recN = 0;
+            ClearDsts();
+            WaitAll();
+            if (_cur != null && _cur.Temp)
+            {
+                FreeSlot(_cur);
+                TempBytesOutstanding -= _cur.Cap * 4L + _cur.RecCap * 16L;
+            }
+            _cur = null;
+            for (int i = 0; i < _temps.Count; i++)
+            {
+                var t = _temps[i];
+                FreeSlot(t);
+                TempBytesOutstanding -= t.Cap * 4L + t.RecCap * 16L;
+            }
+            _temps.Clear();
+            for (int i = 0; i < _ring.Count; i++) FreeSlot(_ring[i]);
+            _ring.Clear();
+            DisposeDevice();
         }
 
         public string Report()
@@ -371,7 +418,7 @@ namespace VoxelEngine.Memory
     {
         private readonly ComputeShader _cs;
         private readonly int _k;
-        private readonly GraphicsBuffer _ticket;
+        private GraphicsBuffer _ticket;
         private NativeArray<uint> _locked;
         private int _lockedStart;
         private int _ticketN;
@@ -450,6 +497,12 @@ namespace VoxelEngine.Memory
         protected override void WaitGuard(Slot s)
         {
             if (!s.Req.done) s.Req.WaitForCompletion();
+        }
+
+        protected override void DisposeDevice()
+        {
+            _ticket?.Release();
+            _ticket = null;
         }
     }
 

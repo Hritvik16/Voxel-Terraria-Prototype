@@ -1,0 +1,6 @@
+jungle shell 1: 75 chunks (50 not uniform): generate 175.35 ms/chunk, PreClassify main 0.355 ms/chunk, on a thread 0.331 ms/chunk
+jungle shell 2: 75 chunks (25 not uniform): generate 183.23 ms/chunk, PreClassify main 0.171 ms/chunk, on a thread 0.159 ms/chunk
+jungle shell 3: 75 chunks (30 not uniform): generate 272.35 ms/chunk, PreClassify main 0.100 ms/chunk, on a thread 0.280 ms/chunk
+forest shell 1: 75 chunks (40 not uniform): generate 154.58 ms/chunk, PreClassify main 0.151 ms/chunk, on a thread 0.124 ms/chunk
+forest shell 2: 75 chunks (32 not uniform): generate 193.59 ms/chunk, PreClassify main 0.093 ms/chunk, on a thread 0.096 ms/chunk
+forest shell 3: 75 chunks (36 not uniform): generate 273.41 ms/chunk, PreClassify main 0.075 ms/chunk, on a thread 0.074 ms/chunk

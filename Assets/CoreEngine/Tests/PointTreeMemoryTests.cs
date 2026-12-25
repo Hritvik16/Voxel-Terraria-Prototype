@@ -40,7 +40,7 @@ public class PointTreeMemoryTests
         public void Dispose() => _pool.Dispose();
     }
 
-    [Test]
+    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
     public void PointQuery_Trees2_FootprintFlat()
     {
         int keep = TerrainGenChunkSource.Trees2TestOverride;

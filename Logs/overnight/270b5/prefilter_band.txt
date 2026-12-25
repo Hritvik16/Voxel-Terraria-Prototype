@@ -1,0 +1,1 @@
+biomeBlend 1 biomeVary 1 biomeSet 6 reach 2.258728 maxBorder 1.525005 inBand 97969 of 97969

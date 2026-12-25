@@ -259,7 +259,7 @@ public class FluidTileMapTests
         // configuration reaches it for a fixed, capped cost that does not move
         // when the radius does.
         var m = Map(tileEdge: 32, ring: 128, cap: 512);
-        long bytes = m.GpuBytes(16);
+        long bytes = m.GpuBytes();
 
         Assert.Less(bytes, 512L * 1024 * 1024,
             $"the whole active set must fit well under half a gigabyte (got {bytes / (1024 * 1024)} MB)");
@@ -269,7 +269,7 @@ public class FluidTileMapTests
         // appears nowhere in it.
         foreach (int r in new[] { 128, 640, 1280 })
             if (m.RadiusFitsRing(r))
-                Assert.AreEqual(bytes, m.GpuBytes(16),
+                Assert.AreEqual(bytes, m.GpuBytes(),
                     $"footprint must not change with radius {r}");
     }
 
@@ -282,7 +282,7 @@ public class FluidTileMapTests
         long denseBytes = denseCells * 16;
         var m = Map(tileEdge: 32, ring: 128, cap: 512);
 
-        Assert.Greater(denseBytes / m.GpuBytes(16), 400L,
+        Assert.Greater(denseBytes / m.GpuBytes(), 400L,
             "the tiled active set must be orders of magnitude smaller than the dense one; " +
             "if this ratio is small the design is not buying anything");
     }
@@ -331,5 +331,168 @@ public class FluidTileMapTests
         Assert.AreEqual(v.x, back.x, "x");
         Assert.AreEqual(v.y, back.y, "y");
         Assert.AreEqual(v.z, back.z, "z");
+    }
+
+    // =====================================================================
+    // Spatial hash directory: negative coords, collision chains, versioning
+    // =====================================================================
+
+    [Test]
+    public void SpatialHash_NegativeCoordsLookupEvictionAndCollisionChain()
+    {
+        var m = Map(tileEdge: 32, ring: 128, cap: 512);
+        Assert.AreEqual(4096, m.HashSize, "480..1024 tiles use a 4096-entry (64 KiB) table");
+
+        // Find three distinct negative-coordinate tiles that hash to the SAME bucket
+        // so linear probing and backward-shift deletion are directly exercised.
+        int3 first = new int3(-1, -1, -1);
+        int targetBucket = (int)(FluidTileMap.HashTileCoord(first) & (uint)m.HashMask);
+        var colliding = new System.Collections.Generic.List<int3> { first };
+        for (int x = -2; colliding.Count < 3 && x > -500000; x--)
+        {
+            int3 cand = new int3(x, -17, -4096);
+            if ((int)(FluidTileMap.HashTileCoord(cand) & (uint)m.HashMask) == targetBucket)
+                colliding.Add(cand);
+        }
+        Assert.AreEqual(3, colliding.Count, "must find 3 keys sharing a hash bucket");
+
+        int s0 = m.Acquire(colliding[0]);
+        int s1 = m.Acquire(colliding[1]);
+        int s2 = m.Acquire(colliding[2]);
+        Assert.AreNotEqual(FluidTileMap.NO_TILE, s0);
+        Assert.AreNotEqual(FluidTileMap.NO_TILE, s1);
+        Assert.AreNotEqual(FluidTileMap.NO_TILE, s2);
+
+        // Delete the HEAD of the collision chain; backward-shift must keep the tail reachable.
+        Assert.IsTrue(m.Release(colliding[0]));
+        Assert.AreEqual(FluidTileMap.NO_TILE, m.TryGetSlot(colliding[0]), "released head is gone");
+        Assert.AreEqual(s1, m.TryGetSlot(colliding[1]), "second key in probe chain must survive head deletion");
+        Assert.AreEqual(s2, m.TryGetSlot(colliding[2]), "third key in probe chain must survive head deletion");
+
+        // Delete the MIDDLE key and verify tail still resolves and round-trips voxels.
+        Assert.IsTrue(m.Release(colliding[1]));
+        Assert.AreEqual(FluidTileMap.NO_TILE, m.TryGetSlot(colliding[1]));
+        Assert.AreEqual(s2, m.TryGetSlot(colliding[2]));
+
+        int3 negVoxel = (colliding[2] << m.TileShift) + new int3(19, 31, 0);
+        int cell = m.CellIndex(negVoxel);
+        Assert.AreNotEqual(-1, cell);
+        Assert.AreEqual(negVoxel, m.VoxelOfCell(cell));
+
+        // Zero-alloc FillResidentTileCoords matches ResidentTileCoords.
+        var dst = new System.Collections.Generic.List<int3>();
+        m.FillResidentTileCoords(dst);
+        Assert.AreEqual(1, dst.Count);
+        Assert.AreEqual(colliding[2], dst[0]);
+        CollectionAssert.AreEquivalent(m.ResidentTileCoords(), dst);
+    }
+
+    [Test]
+    public void SpatialHash_DirectoryVersionTracksAcquireAndRelease()
+    {
+        var m = Map(tileEdge: 32, ring: 128, cap: 64);
+        Assert.AreEqual(0L, m.TileDirectoryVersion);
+
+        int3 a = new int3(-40, 2, -99);
+        int3 b = new int3(1024, -5, 2048);
+
+        Assert.AreNotEqual(FluidTileMap.NO_TILE, m.Acquire(a));
+        long v1 = m.TileDirectoryVersion;
+        Assert.AreEqual(1L, v1, "Acquire increments version");
+
+        // Idempotent re-acquire does not dirty the directory.
+        m.Acquire(a);
+        Assert.AreEqual(v1, m.TileDirectoryVersion, "idempotent Acquire must not bump version");
+
+        // Releasing a non-resident tile does not dirty the directory.
+        Assert.IsFalse(m.Release(b));
+        Assert.AreEqual(v1, m.TileDirectoryVersion, "no-op Release must not bump version");
+
+        m.Acquire(b);
+        Assert.AreEqual(2L, m.TileDirectoryVersion);
+
+        Assert.IsTrue(m.Release(a));
+        Assert.AreEqual(3L, m.TileDirectoryVersion, "Release increments version");
+    }
+
+    [Test]
+    public void SpatialHash_IsAtMostAQuarterFull()
+    {
+        foreach (int cap in new[] { 1, 480, 1024, 1025, 2048, 5000 })
+        {
+            var m = Map(cap: cap);
+            Assert.GreaterOrEqual(m.HashSize, 4 * cap, "a chain must always meet an empty bucket");
+            Assert.AreEqual(0, m.HashSize & (m.HashSize - 1), "a mask needs a power of two (§0)");
+        }
+        Assert.AreEqual(4096, Map(cap: 1024).HashSize);
+        Assert.AreEqual(8192, Map(cap: 1025).HashSize);
+    }
+
+    [Test]
+    public void SpatialHash_ChurnMatchesADictionary_OnKeysThatShareBuckets()
+    {
+        // The probe-chain adversary (task 270b3): keys chosen to hash into 12 neighbouring buckets that WRAP past the
+        // end of the table, acquired and released at random for 20,000 steps. Every step every key must answer as a
+        // Dictionary does, slots must stay unique, and no chain may lose a later key when an earlier one leaves.
+        var m = Map(cap: 64);
+        var keys = new System.Collections.Generic.List<int3>();
+        for (int x = -400000; keys.Count < 96 && x < 400000; x++)
+        {
+            var k = new int3(x, (x & 7) - 4, -x >> 3);
+            int b = (int)(FluidTileMap.HashTileCoord(k) & (uint)m.HashMask);
+            if (b >= m.HashSize - 6 || b < 6) keys.Add(k);
+        }
+        Assert.AreEqual(96, keys.Count);
+        var want = new System.Collections.Generic.Dictionary<int3, int>();
+        var rng = new Unity.Mathematics.Random(270);
+        int refused = 0, longest = 0;
+        for (int step = 0; step < 20000; step++)
+        {
+            int3 k = keys[rng.NextInt(keys.Count)];
+            if (rng.NextInt(100) < 70)
+            {
+                int s = m.Acquire(k);
+                if (want.TryGetValue(k, out int had)) Assert.AreEqual(had, s);
+                else if (want.Count == 64) { Assert.AreEqual(FluidTileMap.NO_TILE, s); refused++; }
+                else { Assert.IsFalse(want.ContainsValue(s), "a slot handed out twice"); want[k] = s; }
+            }
+            else Assert.AreEqual(want.Remove(k), m.Release(k));
+            Assert.AreEqual(want.Count, m.ResidentTiles);
+            longest = math.max(longest, want.Count);
+            for (int i = 0; i < keys.Count; i++)
+            {
+                int slot = m.TryGetSlot(keys[i]);
+                if (want.TryGetValue(keys[i], out int w) ? slot != w : slot != FluidTileMap.NO_TILE)
+                    Assert.Fail($"step {step}: key {keys[i]} answers {slot}");
+            }
+        }
+        Assert.Greater(refused, 100, "the pool must have been full for the test to mean anything");
+        Assert.AreEqual(64, longest);
+    }
+
+    [Test]
+    public void SpatialHash_TheShaderHashesTheSameWay()
+    {
+        // -nographics cannot run the kernel, so this pins the text: FluidReplay.cs runs it.
+        string hlsl = System.IO.File.ReadAllText("Assets/CoreEngine/Simulation/FluidCA.compute");
+        foreach (string s in new[]
+        {
+            "((uint)c.x * 73856093u)", "^ ((uint)c.y * 19349663u)", "^ ((uint)c.z * 83492791u)",
+            "h ^= h >> 16;", "h *= 0x7FEB352Du;", "h ^= h >> 15;",
+        })
+            StringAssert.Contains(s, hlsl);
+        uint x = unchecked((uint)-5 * 73856093u) ^ unchecked((uint)7 * 19349663u) ^ unchecked((uint)-11 * 83492791u);
+        x ^= x >> 16; x *= 0x7FEB352Du; x ^= x >> 15;
+        Assert.AreEqual(x, FluidTileMap.HashTileCoord(new int3(-5, 7, -11)));
+    }
+
+    [Test]
+    public void CellBytes_IsEightAndThreeEighths()
+    {
+        Assert.AreEqual(32768L * 8 + 32768 / 8 + 32768 / 4, FluidTileMap.CellBytes(32768));
+        Assert.AreEqual(8 + 4 + 4, FluidTileMap.CellBytes(1), "packed words are whole");
+        Assert.AreEqual(33 * 8 + 8 + 12, FluidTileMap.CellBytes(33));
+        var m = Map(cap: 480);
+        Assert.AreEqual(4096L * 16 + FluidTileMap.CellBytes(480L * 32768), m.GpuBytes());
     }
 }

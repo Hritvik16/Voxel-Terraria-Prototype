@@ -1,0 +1,8 @@
+<html><body style="background:#111;color:#ddd;font-family:sans-serif">
+<h3>Task 243 solid crown cores: arrows = next / previous pose; Space = cycle OFF / ON / 4x diff at the same sun; S = other sun; Z = full size</h3>
+<div id=t></div><img id=i style="max-width:100%"><script>
+var p=['forest_eye', 'oak_under', 'oak_inside'],nm={"off_noon": "OFF noon", "c2_noon": "-crowncore 2 noon", "diff4_noon": "4x difference noon", "off_16": "OFF 16 deg", "c2_16": "-crowncore 2 16 deg", "diff4_16": "4x difference 16 deg"},k=0,m=0,s=0,z=0;
+function f(){var a=['off','c2','diff4'][m]+'_'+['noon','16'][s];var i=document.getElementById('i');i.src=p[k]+'_'+a+'.png';i.style.maxWidth=z?'none':'100%';
+document.getElementById('t').textContent=(k+1)+'/'+p.length+'  '+p[k]+'  --  '+nm[a];}
+document.onkeydown=function(e){if(e.key==' '){m=(m+1)%3;}else if(e.key=='s'||e.key=='S'){s=1-s;}else if(e.key=='ArrowRight'){k=(k+1)%p.length;}else if(e.key=='ArrowLeft'){k=(k+p.length-1)%p.length;}else if(e.key=='z'||e.key=='Z'){z=1-z;}f();e.preventDefault();};f();
+</script></body></html>

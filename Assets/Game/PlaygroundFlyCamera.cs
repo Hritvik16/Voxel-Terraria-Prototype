@@ -31,6 +31,8 @@ public class PlaygroundFlyCamera : MonoBehaviour
     /// camera. Playground reads this so its own mouse actions only fire when the
     /// player is actually looking around rather than clicking to re-capture.
     public bool Captured => _captured;
+    /// -uidemo (task 268): a still as a player who has clicked sees it (no cursor lock).
+    internal void DebugSetCaptured(bool on) => _captured = on;
 
     /// Playground's drag stroke (BLD1) owns Esc while it is active: Esc cancels
     /// the stroke and keeps the mouse. Set every frame a stroke is active.
@@ -77,7 +79,7 @@ public class PlaygroundFlyCamera : MonoBehaviour
         // The settings menu (F6, task 58) needs the cursor for its buttons:
         // release it, and neither look nor move while it is open. Survival's
         // inventory panel (E, task 64) is clicked the same way.
-        if (SettingsMenu.IsOpen || Playground.InventoryOpen)
+        if (SettingsMenu.IsOpen || PlaytestMenu.IsOpen || Playground.InventoryOpen)
         {
             if (_captured) { _captured = false; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             return;

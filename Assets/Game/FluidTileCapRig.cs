@@ -155,8 +155,8 @@ public class FluidTileCapRig : MonoBehaviour
           $"spread +/-{_spread} voxels");
         L($"  => tile demand ~{perSide * perSide} per Y layer, slot demand " +
           $"~{perSide * perSide * PocketEdge * PocketEdge * PocketEdge:N0} voxels");
-        L($"  per-cell GPU cost is 16 B/cell x 32,768 cells/tile = 0.5 MB PER TILE, " +
-          $"so this cap reserves {_tilePoolCap * 0.5:F0} MB before any fluid exists");
+        L($"  per-cell GPU cost is {FluidTileMap.CellBytes(32768) / 1048576.0:F3} MB PER TILE (32,768 cells x 8.375 B; 16 B before task 270b3), " +
+          $"so this cap reserves {FluidTileMap.CellBytes(_tilePoolCap * 32768L) / 1048576.0:F0} MB before any fluid exists");
         L($"hold phase {holdFrames / 60}s. Wall clock only; no gpuFrameTime vs a budget (Amdt 8.10).");
         L("");
 

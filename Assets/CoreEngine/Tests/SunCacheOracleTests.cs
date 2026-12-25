@@ -609,7 +609,7 @@ public class SunCacheOracleTests
     /// must keep >= 75 % strength with the amendment's near rule. Also compares the three candidate rules (ExactAll = the exact
     /// ray for every near face, Partial = the leg only where the taps disagree, NotLit = the leg wherever vis < 1) on strength
     /// and steps per face, sweeps the leg cap, reports low suns (16 / 30 deg, cost only) and checks the Lookup path's blend.
-    [Test, Category("Slow")]
+    [Test, Category("Slow"), Category("Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void C4b_NearZoneDapples_ExactLegKeepsThem()
     {
         var sb = new StringBuilder();
@@ -949,7 +949,7 @@ public class SunCacheOracleTests
     // (8) Moving camera + moving sun: never a sentinel read as lit; staleness bound
     // =====================================================================
 
-    [Test, Category("Slow"), Timeout(1200000)]
+    [Test, Category("Slow"), Category("Nightly"), Timeout(1200000)]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void C8_MovingCameraAndSun_NoSentinelRead_Staleness()
     {
         var sb = new StringBuilder();

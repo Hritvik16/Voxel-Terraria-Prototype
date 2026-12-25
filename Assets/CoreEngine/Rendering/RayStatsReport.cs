@@ -4,7 +4,7 @@
 // (Raymarch.compute, RaymarchFeature.CollectRayStats / -raystats 1) into the capture report's table. CPU only, no Unity
 // objects: the layout and the histogram bins are the shader's (RS_HDR / RS_REC / RS_HIST, RayStatsBin), twinned here and
 // pinned by RayStatsReportTests.
-//   [0] frames, [1] in-bounds primary pixels, [2..7] spare; then 12 records of 200 uints: kind (0 primary, 1 sun, 2 sky)
+//   [0] frames, [1] in-bounds primary pixels, [2..7] the history counters (task 257, HistLine); then 12 records of 200 uints: kind (0 primary, 1 sun, 2 sky)
 //   x 4 + band (0-10 m, 10-40 m, 40-82 m, 82 m+ / no hit): [0] rays, [1] steps, [2] tier-0 steps, [3] blocked, [4] blocked
 //   by a tier-0 leaf voxel, [5] stopped by the foliage early-out (task 245), [6] primary hit is wood, [7] primary hit is
 //   ground (task 248, the shader's RayStatsMatClass), [8..199] steps-per-ray histogram.
@@ -21,7 +21,11 @@ namespace VoxelEngine.Rendering
         /// Task 250: the PRIMARY record's [5] counts grass-fringe hits (137 / 146); a primary ray never takes the foliage
         /// early-out, so the slot was always 0 there (sun / sky records keep [5] = folstop). No record growth.
         public const int FRINGE = 5;
-        public const int LEN = HDR + KINDS * BANDS * REC;   // = RaymarchFeature.RAYSTATS_LEN
+        /// Task 256: 8 words after the records, the sun cache path's counters (Raymarch.compute RS_SC = 2408).
+        public const int SC = HDR + KINDS * BANDS * REC, SC_WORDS = 8;
+        /// Task 262: 8 words after those, R3's (-reusesub 1) decisions (Raymarch.compute RS_R3 = 2416; R3Line).
+        public const int R3 = SC + SC_WORDS, R3_WORDS = 8;
+        public const int LEN = R3 + R3_WORDS;   // = RaymarchFeature.RAYSTATS_LEN
         public static readonly string[] KindNames = { "primary", "sun", "sky" };
         public static readonly string[] BandNames = { "0-10 m", "10-40 m", "40-82 m", "82 m+" };
 
@@ -128,6 +132,42 @@ namespace VoxelEngine.Rendering
                       $"{P(m.leaf),10:F1}%{P(m.wood + m.ground + m.other),9:F1}%{P(m.wood + m.other),12:F1}%{P(m.fringe),8:F1}%\n");
         }
 
+        /// Task 257: the per-pixel temporal history counters (header [2..7], the shader's RS_HIST_* bits): sun = task 56's
+        /// keyed reuse (a pixel off its tile's turn looks up last frame's value; hit = key match, else it traces); sky = sky
+        /// fill's running mean (key = this face's own record, prior = a compatible neighbour's, inline = traced here, an orphan).
+        public static string HistLine(uint[] d, double frames)
+        {
+            double P(uint n, uint of) => of > 0 ? 100.0 * n / of : 0.0;
+            return $"    [hist] sun reuse: {d[2] / frames:N0} lookups/frame, key hit {P(d[3], d[2]):F1}%  |  sky fill: {d[4] / frames:N0} lookups/frame, " +
+                   $"key {P(d[5], d[4]):F1}%, prior {P(d[6], d[4]):F1}%, traced inline {P(d[7], d[4]):F1}% ({d[7] / frames:N0}/frame)\n";
+        }
+
+        /// Task 256: the cache path (-suncache 1): lookups, the near zone's legs (run / steps / capped / from the history), contact-only.
+        public static string SunCacheLine(uint[] d, double frames)
+        {
+            double P(uint n, uint of) => of > 0 ? 100.0 * n / of : 0.0;
+            uint look = d[SC], near = d[SC + 1], legs = d[SC + 2], legSteps = d[SC + 3], capped = d[SC + 4], hist = d[SC + 5], only = d[SC + 6], steps = d[SC + 7];
+            return $"    [suncache] lookups {look / frames:N0}/frame (near zone {P(near, look):F1}%), contact-only {P(only, look):F2}%; near legs run {legs / frames:N0}/frame " +
+                   $"({P(legs, near):F1}% of near faces), steps/leg {(legs > 0 ? (double)legSteps / legs : 0):F1} (contact incl.), capped {P(capped, legs):F1}%, " +
+                   $"from history {hist / frames:N0}/frame; all cache-path ray steps {steps / frames:N0}/frame ({(look > 0 ? (double)steps / look : 0):F1}/lookup)\n";
+        }
+
+        /// Task 262: any R3 word set (the line is printed only with -reusesub 1).
+        public static bool R3Any(uint[] d) { for (int k = 0; k < R3_WORDS; k++) if (d[R3 + k] > 0) return true; return false; }
+
+        /// Task 262 (R3): what the sun lookups that missed their 2x2 key and the sky orphans became. "served" = key hits + R3
+        /// priors (no inline ray this frame: the queued ones are traced by CSReuseSubTrace, whose rays the table below does
+        /// NOT count); inline = an edge (priors disagree) or nothing found.
+        public static string R3Line(uint[] d, double frames)
+        {
+            double P(uint n, uint of) => of > 0 ? 100.0 * n / of : 0.0;
+            uint look = d[2], key = d[3], ring = d[R3], p1 = d[R3 + 1], p2 = d[R3 + 2], edge = d[R3 + 3], none = d[R3 + 4];
+            uint skyLook = d[4], skyQ = d[R3 + 5], skyInl = d[R3 + 6];
+            return $"    [r3] sun: served {P(key + p1 + p2, look):F1}% (key {P(key, look):F1}% of which 4x4-only {P(ring, look):F1}%, prior 2x2 {P(p1, look):F1}%, " +
+                   $"prior 4x4 {P(p2, look):F1}%), inline: edge {P(edge, look):F1}%, none {P(none, look):F1}%; queued {(p1 + p2) / frames:N0}/frame  |  " +
+                   $"sky orphans: block value {skyQ / frames:N0}/frame (queued), still inline {skyInl / frames:N0}/frame; served {P(skyLook - d[7], skyLook):F1}% of lookups\n";
+        }
+
         /// The table for one counter window. d.Length must be LEN; frames = d[0] (the GPU's own count).
         public static string Format(uint[] d, string title)
         {
@@ -137,6 +177,9 @@ namespace VoxelEngine.Rendering
             ulong pixels = d[1];
             sb.Append($"  [raystats] {title}: {d[0]} frames (GPU-counted), {pixels / frames:N0} primary px/frame; per frame, " +
                       "band = camera distance of the ray's pixel / face (no hit or far band = 82 m+)\n");
+            sb.Append(HistLine(d, frames));
+            if (d[SC] > 0) sb.Append(SunCacheLine(d, frames));   // task 256
+            if (R3Any(d)) sb.Append(R3Line(d, frames));         // task 262
             sb.Append("    kind    band      rays/frame  %px  steps/frame  avg/ray  p50 steps  p95 steps  tier-0  blocked   leaf  folstop\n");
             for (int kind = 0; kind < KINDS; kind++)
             {

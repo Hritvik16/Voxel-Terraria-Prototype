@@ -223,6 +223,15 @@ namespace TerrainGen
         /// engine's LOD-0 chunk pass ONLY into bricks that are already dense (no new bricks, no new GPU
         /// bodies). The map, the record, the shells and the point query ignore it. 0 = every byte as before.
         public byte fringeOn;
+        /// Task 253 (WORLD_FILL_BUDGET sec. 5 E4; `-solidprops 0|1|2|3`, DEFAULT 0): SOLID VOXEL PROPS --
+        /// boulders and fallen logs (TerrainGen.Props) at 1 / 4 / 16 per 16 prop cells (3.2 m), appended to
+        /// the tree gather, so LOD 0, the shells (<= Props.MAX_SHELL) and the point query draw them alike.
+        /// Needs the tree plane (the engine's chunk source builds it). 0 = every byte as before.
+        public byte solidProps;
+        /// Task 271b (`-roads 1`, DEFAULT OFF): 1 = PATHS IN THE WORLD (Roads.cs): the route + spur
+        /// network (RoadPlan) as a section of the town plane, carved by Roads.Apply (biome-soil skin,
+        /// 0.1 m worn middle) and kept clear of tree trunks. Needs the towns (Towns). 0 = every byte as before.
+        public byte roadsOn;
 
         /// The owner's world (§2.2). Additive: sizeClass 0/1 live in the
         /// engine's own generator and are never touched by this assembly.
@@ -323,6 +332,12 @@ namespace TerrainGen
 
         /// Task 250's voxel grass fringe in force (see fringeOn): v4 only, opt-in.
         public bool Fringe => mapVersion >= 4 && fringeOn != 0;
+
+        /// Task 253's solid props in force (see solidProps): v4 only, opt-in.
+        public bool SolidProps => mapVersion >= 4 && solidProps != 0;
+
+        /// Task 271b's paths in force (see roadsOn): the towns + opt-in.
+        public bool Roads => Towns && roadsOn != 0;
 
         public const float V4_GENTLE_SHARE = 0.50f;
 

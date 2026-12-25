@@ -174,10 +174,90 @@ namespace TerrainGen
             if (TownPlane != null || Record == null || (!Spec.Towns && !force)) return;
             EnsureSites(force);
             var inp = TerrainGen.Sites.FromMap(this);
-            var plane = TerrainGen.Towns.Build(inp, Record.SiteList, out var st, out var all, out var prints);
+            int[] plane;
+            if (Spec.Roads) plane = WithRoads(inp);   // task 271b / 271c: the street layout's buildings + the road section
+            else
+            {
+                plane = TerrainGen.Towns.Build(inp, Record.SiteList, out var st, out var all, out var prints);
+                Record.BuildingList = prints;
+                Buildings = all;
+                TownStats = st;
+                PlainTownPlane = plane;
+            }
+            _hTn = GCHandle.Alloc(plane, GCHandleType.Pinned);
+            TownPlane = plane;
+        }
+
+        /// Task 271c: the town plane WITHOUT roads (the ring-rule buildings), built on demand
+        /// (PlainPlane) when the roads built TownPlane; the chunk source's `-roads 0` arm reads it.
+        public int[] PlainTownPlane { get; private set; }
+
+        /// Task 271b: the path network (RoadPlan) once the roads ran (else null), its stats and build time.
+        /// Task 271c: with the layout (square, streets, lanes, the buildings along them).
+        public TerrainGen.RoadPlan.Net RoadNet { get; private set; }
+        public Roads.Stats RoadStats { get; private set; }
+        public long RoadMs { get; private set; }
+        /// Task 275: the river crossings planned on the road plane (stepping stones, plank bridges).
+        public TerrainGen.Crossings.Stats CrossStats { get; private set; }
+
+        /// The road plane: the sites' buildings from RoadPlan's street layout (the same programs),
+        /// then the road section (paths + streets + squares). `inp` must read the NATURAL ground.
+        private int[] WithRoads(SiteInput inp)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var sites = Record.SiteList ?? new Site[0];
+            var net = TerrainGen.RoadPlan.Build(inp, sites, true);
+            var given = new System.Collections.Generic.List<System.Collections.Generic.List<Building>>();
+            foreach (var L in net.sites) given.Add(L.buildings);
+            var plane = TerrainGen.Towns.Build(inp, sites, out var st, out var all, out var prints, given);
+            var res = TerrainGen.Roads.Append(plane, net, Spec.mapCells * Spec.mapCellVoxels, out var rst);
             Record.BuildingList = prints;
             Buildings = all;
             TownStats = st;
+            RoadNet = net; RoadStats = rst; RoadMs = sw.ElapsedMilliseconds;
+            return res;
+        }
+
+        /// Task 275: plan the river crossings (stepping stones, plank bridges) on the road plane and
+        /// append them (TownPlane is re-pinned). AFTER the pocket plane (EnsurePocketPlane): ponds and
+        /// their streams are water a path may cross. `spec`: the chunk source's spec (its pocket
+        /// switch). Once; no-op without a road plane. Not thread-safe: call between Generate calls.
+        public void EnsureCrossings(in TerrainSpec spec)
+        {
+            if (_crossingsPlanned || RoadNet == null || TownPlane == null || !TerrainGen.Roads.Has(TownPlane)) return;
+            if (_hTn.IsAllocated) _hTn.Free();
+            var plane = TerrainGen.Crossings.Build(in spec, View, TownPlane, RoadNet, out var cst);
+            CrossStats = cst;
+            _crossingsPlanned = true;
+            _hTn = GCHandle.Alloc(plane, GCHandleType.Pinned);
+            TownPlane = plane;
+        }
+        private bool _crossingsPlanned;
+
+        /// Task 271c: the plain town plane (ring-rule buildings, no road section), building it if
+        /// the roads built TownPlane (reads the natural ground: the pinned plane is set aside).
+        public int[] PlainPlane()
+        {
+            EnsureTowns(true);
+            if (PlainTownPlane != null) return PlainTownPlane;
+            if (_hTn.IsAllocated) _hTn.Free();
+            var inp = TerrainGen.Sites.FromMap(this);   // (copies the View now: no town plane in it)
+            PlainTownPlane = TerrainGen.Towns.Build(inp, Record.SiteList, out _, out _, out _);
+            _hTn = GCHandle.Alloc(TownPlane, GCHandleType.Pinned);
+            return PlainTownPlane;
+        }
+
+        /// Task 271b (tests and reports; `-roads 1` builds them in EnsureTowns): the towns
+        /// (EnsureTowns(true)) and then the road plane, which becomes TownPlane (re-pinned) if it
+        /// is not there yet; PlainTownPlane keeps the plain one. The layout reads the natural
+        /// ground (the plane is unpinned while it runs), as in EnsureTowns. Not thread-safe: call
+        /// between Generate calls. Never on a shared test map.
+        public void EnsureRoads()
+        {
+            EnsureTowns(true);
+            if (RoadNet != null || TownPlane == null) return;
+            if (_hTn.IsAllocated) _hTn.Free();
+            var plane = WithRoads(TerrainGen.Sites.FromMap(this));
             _hTn = GCHandle.Alloc(plane, GCHandleType.Pinned);
             TownPlane = plane;
         }

@@ -338,6 +338,12 @@ public partial class RaymarchFeature : ScriptableRendererFeature
     /// walk_near +6.1 ms, flagged: every lit ray climbs out of the band ceiling; Logs/costsplit_2026-10-24_1{11411,12128,14818}.txt).
     /// `-nearshadowshells 0` = the window-bounded shadow before task 133.
     public static bool NearShadowShells = ParseFlagOn(System.Environment.GetCommandLineArgs(), "-nearshadowshells");
+    /// Task 252b (CAPTURE-ONLY, AMENDMENT_8_18 sec. 6's 247b kill test; no flag, only the cost-split arms set it): 0 = today;
+    /// 1 = `suncontact` (the far-shading primary's tier-0 sun ray capped at 8 cells, no task 133 continuation, + 8 dummy taps
+    /// of a 1x1 white texture); 2 = `suncontactnear` (faces < 12.8 m cap at 8 + 128 cells). Raymarch.compute `_SunContactArm`.
+    public static int SunContactArm = 0;
+    private static Texture2D _sunContactTex;   // task 252b: 1x1 white (4 B), bound to every far-shading primary dispatch
+    private static RTHandle _sunContactRT;
     /// Task 134 (R6, PERF_SHELL_MARCH_PLAN §4, owner Q86 (a) / Q72 (b)): the KERNEL DIET. ON: the far-shading kernels are
     /// the lean play kernels CSMainFarShade / CSShellPrepass (Raymarch.compute VE_SHELL_LEAN: no counters, no
     /// diagnostic fields or shell debug views, no _DebugShellSkip arms, no air-brick mask / plane leap / column sky
@@ -647,6 +653,25 @@ public partial class RaymarchFeature : ScriptableRendererFeature
     public static int SkyFillRes = ValidSkyFillRes(ReadIntArg("-skyfillres", 4));
     public static int ValidSkyFillRes(int v) => v == 1 || v == 2 ? v : 4;
 
+    /// TASK 270b (look, owner 2026-11-28: 270's P1): SKY FILL SETTLES, `-skyfillsettle 0|1` (bare default 0 = task 193/227's
+    /// fold byte for byte; play: PlaySettings.skyFillSettle). On: a face's sky half S, once it has 16 samples, is traced on
+    /// every other sample index and folded at 1/32 (a 64-frame window; half the settled sky rays); the ground half B keeps
+    /// 1/16; an edit resets the S of faces within 4 x its size (0.4-3.2 m) once the mirror holds it (SkyFillSettle.cs). Raymarch.compute
+    /// block SKY FILL SETTLES. No memory, no new pass.
+    public static bool SkyFillSettleOn = ReadIntArg("-skyfillsettle", 0) == 1;
+
+    /// TASK 270c (look, owner 2026-11-28: 270's P2): GRAIN FOOTPRINT FADE, `-grainfade 0|1|2` (bare default 0 = the old
+    /// LookAlbedo byte for byte; play: PlaySettings.grainFade). 1: LookAlbedo's position-hash texture (the per-voxel
+    /// +-0.04 detail, the 2-voxel and 8-voxel tone mix) and task 226's per-voxel vary fade to their mean as the cell's
+    /// SHORT-axis screen footprint cell x |n.d| / (t x 2 tan(fov/2) / rows) drops from GrainFadeFullPx to GrainFadeZeroPx
+    /// render pixels (at or above Full nothing changes: near voxels keep their colour exactly). Sub-pixel white noise is what
+    /// FSR 3's jitter cannot settle; grazing ground is under a pixel tall long before it is under a pixel wide.
+    /// 2: every LookAlbedo hash term at its mean at every distance (the capture arms `grain0` / `alb0`, never play).
+    /// Raymarch.compute LookAlbedoFp. No memory, no new pass, a few ALU per hit.
+    public static int GrainFade = Mathf.Clamp(ReadIntArg("-grainfade", 0), 0, 2);
+    public static float GrainFadeFullPx = 1.5f, GrainFadeZeroPx = 0.75f;
+    private static int _sfSettleFrame = -1;
+
     /// TASK 228 (performance, owner Q-AN 2026-11-16 "coarse far shadows"): COARSE FAR SUN SHADOWS, `-sunfar <metres>`
     /// (default 0 = off, every sun ray exact as before). > 0: a sun ray whose receiver is at least this far from the camera
     /// counts a DENSE brick as solid once it has climbed two bricks above its origin (Raymarch.compute _SunFarVoxels /
@@ -733,6 +758,25 @@ public partial class RaymarchFeature : ScriptableRendererFeature
     private static int _tsMode = -1;            // task 232: what last frame's history holds: -1 none, 0 task 56's keys, 1 / 2 low-res sun
     private static uint _tsFrame;
     private static Matrix4x4 _tsPrevVP;
+    /// TASK 260 (R1 of PLAN_JITTER_PROOF_REUSE.md, bug fix, default ON): the sun-reuse and sky-fill history probes
+    /// subtract the jitter of the frame that wrote the history (Raymarch.compute `_HistPrevJitter`), so under FSR 3 / TAA
+    /// they search the 2x2 of previous SAMPLES around the reprojected point, not of pixel centres. Exact-key only, as
+    /// before: no look change. `-reusejit 0` = the old lookup (capture arm `reusejit_off`). 0 bytes, no pass.
+    public static bool ReuseJit = ReadIntArg("-reusejit", 1) != 0;
+    /// The ray jitter of the last frame this feature dispatched (zero when TAA / the upscaler was off that frame).
+    private static Vector2 _histJitLast;
+    /// TASK 262 (R3 of PLAN_JITTER_PROOF_REUSE.md; owner Q-260 (a): its own switch, OFF by default -- a look change the owner
+    /// compares first). A sun-reuse / sky-fill history MISS takes an agreeing same-plane prior or the 4x4 block's value for this
+    /// frame, and its face's own ray moves to small compacted passes (Raymarch.compute CSReuseSubClear / Compact / Trace), so
+    /// the big kernel's SIMD groups stop waiting on scattered misses; shadow-edge pixels (priors disagree) still trace inline.
+    /// `-reusesub 0|1` (last match wins); capture arm `reusesub_on`. Costs R3Buf, 512 KB, only while on.
+    public static bool ReuseSub = ReadIntArg("-reusesub", 0) != 0;
+    /// Task 262: which halves ran last frame (bit 0 sun, bit 1 sky fill; 0 = off or not applicable).
+    public static int ReuseSubDrawnLastFrame { get; private set; }
+    public const int R3_CAP = 65536;   // Raymarch.compute R3_CAP: list entries per history
+    private static GraphicsBuffer _r3Buf;
+    /// Task 262: bytes of R3Buf now allocated (0 until the switch is first on; released when it goes off).
+    public static long ReuseSubBytes => _r3Buf == null ? 0L : (long)_r3Buf.count * sizeof(uint);
 
     /// TEMPORAL ANTI-ALIASING (Raymarch.compute's TAA block; overnight task 06).
     /// OFF unless `-taa 1` (last match wins) or Playground's F4. Beauty view
@@ -831,7 +875,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
     /// Task 244 (capture only): the temporal sun / sky-fill frame counters stop advancing, so a still pose converges to ONE
     /// image (the same rays every frame) and two frames can be compared byte for byte (the -raystats identity stills).
     public static bool DebugFreezeTemporal = false;
-    public const int RAYSTATS_LEN = VoxelEngine.Rendering.RayStatsReport.LEN;   // 8 + 12 x 200
+    public const int RAYSTATS_LEN = VoxelEngine.Rendering.RayStatsReport.LEN;   // 8 + 12 x 200 + 8 (task 256)
     public static GraphicsBuffer RayStatsBuffer { get; private set; }
     private static readonly uint[] _rayStatsZero = new uint[RAYSTATS_LEN];
     /// Allocates (first call) and zeroes the counters; the next frames accumulate until RequestRayStats.
@@ -878,7 +922,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
     public static bool DebugPixelRequested { get; private set; }
     private const int DEBUG_BUFFER_FLOATS = 128;
 
-    class RaymarchPass : ScriptableRenderPass
+    partial class RaymarchPass : ScriptableRenderPass   // task 256: partial (RaymarchFeature.SunCache.cs)
     {
         private ComputeShader _compute;
         private ComputeShader _computeStripped;
@@ -891,6 +935,8 @@ public partial class RaymarchFeature : ScriptableRendererFeature
         {
             public int temporalShadows, tsValid, tsReuseMask;
             public int sunLow, kSunTrace = -1;           // task 232: block shift (0 = today's path) and CSSunTrace, or -1
+            public int reuseSub, kR3Clear = -1, kR3Compact = -1, kR3Trace = -1;   // task 262: _ReuseSub bits and its kernels
+            public GraphicsBuffer r3Buf;                 // task 262
             public Vector4 sunLowParams;                 // task 232: width, height, pixel angle
             public uint tsFrame;
             public GraphicsBuffer tsRead, tsWrite;
@@ -905,10 +951,12 @@ public partial class RaymarchFeature : ScriptableRendererFeature
             public TextureHandle bloomA, bloomB;         // task 226: quarter-res ping-pong
             public Vector4 bloomParams;
             public uint sfFrame;
+            public int sfSettle, sfSettleN;              // task 270b
             public GraphicsBuffer sfRead, sfWrite;
             public Matrix4x4 sfPrevVP;
             public int taa, taaHistValid, taaDirtyCount, taaChecker, taaCheckerParity;
             public Vector2 taaJitter;
+            public Vector2 histPrevJit;   // task 260
             public Matrix4x4 taaPrevVP;
             public Vector4 taaPrevCamVox, taaParams;
             public Vector4[] taaDirty;
@@ -974,6 +1022,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
             public float exposure;
             public float tonemapWhite;
             public int look;
+            public Vector4 grainFade;   // task 270c: x mode, y px angle at the dispatch rows, z full px, w zero px
             public int roofSkip;
             public float shadowHalfRes;
             public GraphicsBuffer heightMip;
@@ -1019,6 +1068,12 @@ public partial class RaymarchFeature : ScriptableRendererFeature
             public GraphicsBuffer shellPre;
             public int kSunDefer;                   // task 168c: CSSunDeferLean, or -1 (not this frame)
             public TextureHandle sunDeferB;         // task 168c: the blocked outcome's colour
+            public TextureHandle sunContactTex;     // task 252b: the cost arms' 1x1 tap texture (far-shading primaries)
+            public bool scOn;                       // task 256: the cached sun shadow draws this frame (RaymarchFeature.SunCache.cs)
+            public TextureHandle scTex, scKeys;     // task 256: its run maps + tile keys (1 x 1 dummies while off)
+            public Vector4[] scS, scU, scV, scA, scSel;
+            public int scJobCount, scFresh;
+            public int[] scClears;
             public Vector4[] shellRing, shellLo, shellHi, shellCam, shellBounds;
             public int tier0Refused;                // task 194
             public VoxelEngine.Rendering.FarField.Scatter[] farScatters;
@@ -1177,9 +1232,12 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     _tsDummyR = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, SHADOW_REC_STRIDE);
                     _tsDummyW = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, SHADOW_REC_STRIDE);
                 }
-                passData.temporalShadows = TemporalShadows ? 1 : 0;
+                // Task 256: with -suncache 1 the history carries only the near legs' records (SunCacheHistoryNeeded).
+                bool tsWanted = SunCacheOn ? SunCacheHistoryNeeded : TemporalShadows;
+                passData.temporalShadows = tsWanted ? 1 : 0;
+                passData.histPrevJit = (Vector2)SunLowReference.HistPrevJitter(ReuseJit, _histJitLast);   // task 260: before this frame's jitter is chosen
                 // Task 232: the low-res sun keeps its records in the same history (12 B each).
-                if (TemporalShadows || ValidSunRes(SunRes) > 1)
+                if (tsWanted || (!SunCacheOn && ValidSunRes(SunRes) > 1))
                 {
                     if (_tsA == null || _tsW != dispatchW || _tsH != dispatchH)
                     {
@@ -1196,7 +1254,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     passData.tsRead = _tsA; passData.tsWrite = _tsB;
                     passData.tsValid = _tsValid ? 1 : 0;
                     passData.tsFrame = DebugFreezeTemporal ? _tsFrame : _tsFrame++;   // task 244: capture-only freeze
-                    passData.tsReuseMask = ValidReusePeriod(ShadowReusePeriod) - 1;
+                    passData.tsReuseMask = SunCacheOn ? 3 : ValidReusePeriod(ShadowReusePeriod) - 1;   // task 256: legs 1 in 4
                     passData.tsPrevVP = _tsPrevVP;
                     var tc = cameraData.camera;
                     _tsPrevVP = tc.projectionMatrix * tc.worldToCameraMatrix;
@@ -1236,6 +1294,10 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     passData.sfRead = _sfA; passData.sfWrite = _sfB;
                     passData.sfValid = _sfValid ? 1 : 0;
                     passData.sfFrame = DebugFreezeTemporal ? _sfFrame : _sfFrame++;   // task 244
+                    VoxelEngine.Rendering.SkyFillSettle.Active = SkyFillSettleOn;   // task 270b
+                    if (Time.frameCount != _sfSettleFrame) { _sfSettleFrame = Time.frameCount; VoxelEngine.Rendering.SkyFillSettle.BeginFrame(Time.frameCount); }
+                    passData.sfSettle = SkyFillSettleOn ? 1 : 0;
+                    passData.sfSettleN = SkyFillSettleOn ? VoxelEngine.Rendering.SkyFillSettle.BoxCount : 0;
                     passData.sfPrevVP = _sfPrevVP;
                     var sfCam = cameraData.camera;
                     _sfPrevVP = sfCam.projectionMatrix * sfCam.worldToCameraMatrix;
@@ -1245,6 +1307,8 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                 else
                 {
                     passData.sfRead = _sfDummyR; passData.sfWrite = _sfDummyW;
+                    passData.sfSettle = passData.sfSettleN = 0;
+                    if (VoxelEngine.Rendering.SkyFillSettle.Active) { VoxelEngine.Rendering.SkyFillSettle.Active = false; VoxelEngine.Rendering.SkyFillSettle.Clear(); }   // task 270b
                     if (_sfA != null) { _sfA.Release(); _sfB.Release(); _sfA = _sfB = null; _sfMode = 0; }   // OFF holds no memory
                 }
 
@@ -1256,6 +1320,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     _taaDummy2 = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, 8);
                 }
                 TerrainClipmap.RecordUploadedChunks = taaOn;
+                _histJitLast = Vector2.zero;   // task 260: a frame without TAA / upscaler shoots through pixel centres
                 passData.taa = taaOn ? 1 : 0;
                 passData.taaResolve = taaResolve ? 1 : 0;
                 passData.ups = null;
@@ -1317,6 +1382,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                                           : new Vector2(Halton(hi, 2) - 0.5f, Halton(hi, 3) - 0.5f);
                     _taaFrame++;
                     passData.taaJitter = LastTaaJitter;
+                    _histJitLast = LastTaaJitter;   // task 260: what next frame's history probes subtract
                     passData.taaParams = new Vector4(TaaAlphaStill, TaaAlphaMoving, TaaMotionPx, TaaSharpenAmount);
                     passData.taaCur = _taaCur;
                     passData.taaMetaR = _taaMetaA; passData.taaMetaW = _taaMetaB;
@@ -1591,6 +1657,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                 passData.shellIterCap = Mathf.Max(16, ShellIterCap);
                 passData.shellTint = shellsOn && ShellTint ? 1 : 0;
                 passData.shellPixelAngle = LODConfig.PixelAngleRad(cameraData.camera.fieldOfView, dispatchH);
+                passData.grainFade = new Vector4(GrainFade, passData.shellPixelAngle, GrainFadeFullPx, GrainFadeZeroPx);   // task 270c
                 passData.shellRing = new Vector4[ShellLayout.MAX_SHELLS]; passData.shellLo = new Vector4[ShellLayout.MAX_SHELLS];
                 passData.shellHi = new Vector4[ShellLayout.MAX_SHELLS]; passData.shellCam = new Vector4[ShellLayout.MAX_SHELLS];
                 passData.shellBounds = new Vector4[ShellLayout.MAX_SHELLS];
@@ -1682,7 +1749,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                 bool diet2Roof = KernelDiet2Rule.RoofKernel(passData.roofSkip);
                 if (diet2 && diet2Roof && !activeCompute.HasKernel("CSMainFarShadeLeanRoof")) diet2 = false;
                 // Task 168c: the sun-defer kernel needs the pre-pass's ShellPre (it carries the rays); not with the roof skip.
-                bool diet2Sun = diet2 && !diet2Roof && KernelDiet2Rule.SunDeferKernel(SunDefer, passData.kShellPrepass >= 0)
+                bool diet2Sun = diet2 && !diet2Roof && !SunCacheOn && KernelDiet2Rule.SunDeferKernel(SunDefer, passData.kShellPrepass >= 0)   // task 256: no defer under the cache
                     && activeCompute.HasKernel("CSMainFarShadeLeanSun") && activeCompute.HasKernel("CSSunDeferLean");
                 passData.kSunDefer = -1;
                 if (diet2)
@@ -1709,16 +1776,41 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                 SkyFillResDrawnLastFrame = passData.sfLow == 0 ? 0 : 1 << passData.sfLow;
                 // Task 232: the low-res sun's trace pass, with a far-shading primary kernel that is not the sun-defer one.
                 passData.sunLow = 0; passData.kSunTrace = -1;
-                if (ValidSunRes(SunRes) > 1 && passData.primaryFarShade && !diet2Sun && passData.tsRead != _tsDummyR
+                if (ValidSunRes(SunRes) > 1 && !SunCacheOn && passData.primaryFarShade && !diet2Sun && passData.tsRead != _tsDummyR
                     && activeCompute.HasKernel("CSSunTrace"))
                 {
                     passData.sunLow = SunRes == 4 ? 2 : 1;
                     passData.kSunTrace = activeCompute.FindKernel("CSSunTrace");
                     passData.sunLowParams = new Vector4(dispatchW, dispatchH, LODConfig.PixelAngleRad(cameraData.camera.fieldOfView, dispatchH), 0f);
                 }
+                // Task 262: R3 (see ReuseSub). Not with the roof or sun-defer kernel (their sun ray differs from CSReuseSubTrace's),
+                // the sun cache or a contact arm. Sun half: task 56's keyed reuse with exact rays (no -sunfar, no low-res sun).
+                // Sky half: task 227's low path. R3Buf exists only while the switch is on.
+                passData.reuseSub = 0; passData.kR3Clear = passData.kR3Compact = passData.kR3Trace = -1; passData.r3Buf = null;
+                if (ReuseSub && passData.primaryFarShade && !diet2Sun && !(diet2 && diet2Roof) && !SunCacheOn && SunContactArm == 0
+                    && activeCompute.HasKernel("CSReuseSubClear") && activeCompute.HasKernel("CSReuseSubCompact") && activeCompute.HasKernel("CSReuseSubTrace"))
+                {
+                    int r3 = 0;
+                    if (passData.sunLow == 0 && passData.temporalShadows != 0 && passData.tsRead != _tsDummyR && SunFarM <= 0f) r3 |= 1;
+                    if (passData.sfLow != 0) r3 |= 2;
+                    if (r3 != 0)
+                    {
+                        if (_r3Buf == null) _r3Buf = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 2 + 2 * R3_CAP, sizeof(uint));
+                        passData.reuseSub = r3;
+                        passData.r3Buf = _r3Buf;
+                        passData.kR3Clear = activeCompute.FindKernel("CSReuseSubClear");
+                        passData.kR3Compact = activeCompute.FindKernel("CSReuseSubCompact");
+                        passData.kR3Trace = activeCompute.FindKernel("CSReuseSubTrace");
+                        if (passData.sunLow == 0)
+                            passData.sunLowParams = new Vector4(dispatchW, dispatchH, LODConfig.PixelAngleRad(cameraData.camera.fieldOfView, dispatchH), 0f);
+                    }
+                }
+                if (!ReuseSub && _r3Buf != null) { _r3Buf.Release(); _r3Buf = null; }
+                ReuseSubDrawnLastFrame = passData.reuseSub;
                 {
                     // A history written by the other mode holds the other record kind: drop it for one frame.
-                    int tsMode = passData.sunLow != 0 ? passData.sunLow : (TemporalShadows ? 0 : -1);
+                    int tsMode = passData.sunLow != 0 ? passData.sunLow : (passData.temporalShadows != 0 ? (SunCacheOn && passData.primaryFarShade ? 10 : 0) : -1);   // task 256: leg records
+                    if ((passData.reuseSub & 1) != 0) tsMode = 20;   // task 262: task 56's records in the face form
                     if (tsMode != _tsMode) passData.tsValid = 0;
                     _tsMode = tsMode;
                 }
@@ -1820,6 +1912,19 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                 builder.UseTexture(target, AccessFlags.Write);
                 if (passData.taaResolve != 0) builder.UseTexture(passData.taaScratch, AccessFlags.ReadWrite);
                 if (passData.kSunDefer >= 0) builder.UseTexture(passData.sunDeferB, AccessFlags.ReadWrite);   // task 168c
+                if (passData.primaryFarShade)   // task 252b: the far-shading primaries declare _SunContactTex (read only on the cost arms)
+                {
+                    if (_sunContactTex == null)
+                    {
+                        _sunContactTex = new Texture2D(1, 1, TextureFormat.RGBA32, false) { name = "SunContactArmTex", hideFlags = HideFlags.HideAndDontSave };
+                        _sunContactTex.SetPixel(0, 0, Color.white);
+                        _sunContactTex.Apply(false, true);
+                        _sunContactRT = RTHandles.Alloc(_sunContactTex);
+                    }
+                    passData.sunContactTex = renderGraph.ImportTexture(_sunContactRT);
+                    builder.UseTexture(passData.sunContactTex, AccessFlags.Read);
+                }
+                SunCachePrepare(passData, builder, renderGraph, cameraData.camera, activeCompute, clip);   // task 256
                 if (passData.ups != null) { builder.UseTexture(passData.ups.motion, AccessFlags.Write); builder.UseTexture(passData.ups.depth, AccessFlags.Write); }
                 if (passData.ups != null && passData.ups.reactive.IsValid()) builder.UseTexture(passData.ups.reactive, AccessFlags.Write);   // task 174
                 builder.AllowPassCulling(false);
@@ -1926,6 +2031,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.SetComputeIntParam(data.compute, "_ShadowFrame", (int)data.tsFrame);
                         cmd.SetComputeIntParam(data.compute, "_ShadowReuseMask", data.tsReuseMask);
                         cmd.SetComputeMatrixParam(data.compute, "_PrevViewProj", data.tsPrevVP);
+                        cmd.SetComputeVectorParam(data.compute, "_HistPrevJitter", data.histPrevJit);   // task 260
                         cmd.SetComputeBufferParam(data.compute, data.kPrimary, "ShadowHistR", data.tsRead);
                         cmd.SetComputeBufferParam(data.compute, data.kPrimary, "ShadowHistW", data.tsWrite);
                         cmd.SetComputeIntParam(data.compute, "_MaxShadowSteps", data.maxShadowSteps);
@@ -1933,6 +2039,13 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.SetComputeIntParam(data.compute, "_UseSkyProbeAmbient", data.useSkyProbeAmbient);
                         cmd.SetComputeIntParam(data.compute, "_SkyProbeTilt", data.skyProbeTilt);
                         cmd.SetComputeIntParam(data.compute, "_SkyFill", data.skyFill);              // task 193
+                        cmd.SetComputeIntParam(data.compute, "_SkyFillSettle", data.sfSettle);       // task 270b
+                        cmd.SetComputeIntParam(data.compute, "_SkySettleBoxN", data.sfSettleN);
+                        if (data.sfSettleN > 0)
+                        {
+                            cmd.SetComputeVectorArrayParam(data.compute, "_SkySettleBoxLo", VoxelEngine.Rendering.SkyFillSettle.BoxLo);
+                            cmd.SetComputeVectorArrayParam(data.compute, "_SkySettleBoxHi", VoxelEngine.Rendering.SkyFillSettle.BoxHi);
+                        }
                         cmd.SetComputeIntParam(data.compute, "_LookFix", data.lookFix);              // task 225
                         cmd.SetComputeIntParam(data.compute, "_LotlLook", data.lotlLook);            // task 226
                         cmd.SetComputeVectorParam(data.compute, "_LotlParams", data.lotlParams);
@@ -1945,6 +2058,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.SetComputeVectorParam(data.compute, "_SkyLowParams", data.sfLowParams);
                         cmd.SetComputeIntParam(data.compute, "_SunLow", data.sunLow);                 // task 232
                         cmd.SetComputeVectorParam(data.compute, "_SunLowParams", data.sunLowParams);
+                        cmd.SetComputeIntParam(data.compute, "_ReuseSub", data.reuseSub);             // task 262
                         cmd.SetComputeFloatParam(data.compute, "_UndergroundAmbientFloor",
                             data.undergroundAmbientFloor);
 
@@ -1967,6 +2081,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.SetComputeFloatParam(data.compute, "_Exposure", data.exposure);
                         cmd.SetComputeFloatParam(data.compute, "_TonemapWhite", data.tonemapWhite);
                         cmd.SetComputeIntParam(data.compute, "_Look", data.look);
+                        cmd.SetComputeVectorParam(data.compute, "_GrainFade", data.grainFade);   // task 270c
                         cmd.SetComputeVectorParam(data.compute, "_LookSkyZenith", data.lookSkyZenith);
                         cmd.SetComputeVectorParam(data.compute, "_LookSkyHorizon", data.lookSkyHorizon);
                         cmd.SetComputeVectorParam(data.compute, "_LookSkyHalo", data.lookSkyHalo);
@@ -2060,6 +2175,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.SetComputeIntParam(data.compute, "_Tier0Refused", data.tier0Refused);   // task 194
                         cmd.SetComputeIntParam(data.compute, "_ShellIterCap", data.shellIterCap);
                         cmd.SetComputeIntParam(data.compute, "_NearShadowShells", NearShadowShells && data.shellCount > 1 && data.primaryFarShade ? 1 : 0);   // task 133
+                        cmd.SetComputeIntParam(data.compute, "_SunContactArm", data.primaryFarShade ? SunContactArm : 0);   // task 252b (capture-only arms)
                         cmd.SetComputeIntParam(data.compute, "_ShellMaskBase", data.shellMaskBase);   // task 93b5
                         cmd.SetComputeIntParam(data.compute, "_ShellAirMask", ShellAirMask ? 1 : 0);
                         cmd.SetComputeIntParam(data.compute, "_ShellTopY", data.shellTopY);             // task 99
@@ -2150,6 +2266,9 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                     // TaaSharpen writes the real one.
                     cmd.SetComputeTextureParam(data.compute, data.kPrimary, "ResultTexture", data.taaResolve != 0 ? data.taaScratch : data.target);
                     if (data.kSunDefer >= 0) cmd.SetComputeTextureParam(data.compute, data.kPrimary, "SunDeferB", data.sunDeferB);   // task 168c
+                    if (data.primaryFarShade) cmd.SetComputeTextureParam(data.compute, data.kPrimary, "_SunContactTex", data.sunContactTex);   // task 252b
+                    SunCacheDispatch(cmd, data);                                           // task 256: uniforms, key clears, the build
+                    if (data.primaryFarShade) SunCacheBindRead(cmd, data, data.kPrimary);   // task 256
 
                     int threadGroupsX = Mathf.CeilToInt(data.dispatchWidth / 8f);
                     int threadGroupsY = Mathf.CeilToInt(data.dispatchHeight / 8f);
@@ -2204,6 +2323,45 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.DispatchCompute(data.compute, data.kSunDefer, (data.dispatchWidth + 7) / 8, (data.dispatchHeight + 7) / 8, 1);
                         cmd.EndSample("VE.Raymarch.SunDefer");
                     }
+                    if (data.reuseSub != 0 && data.kR3Trace >= 0)
+                    {
+                        // Task 262 (R3): the queued faces -- clear the counts, compact the flagged records, trace them (one lane
+                        // per face). Before CSSkyFillTrace, so a sky record is folded in the inline path's order.
+                        cmd.BeginSample("VE.Raymarch.ReuseSub");
+                        cmd.SetComputeBufferParam(data.compute, data.kR3Clear, "R3Buf", data.r3Buf);
+                        cmd.DispatchCompute(data.compute, data.kR3Clear, 1, 1, 1);
+                        int kc = data.kR3Compact;
+                        cmd.SetComputeBufferParam(data.compute, kc, "R3Buf", data.r3Buf);
+                        cmd.SetComputeBufferParam(data.compute, kc, "ShadowHistW", data.tsWrite);
+                        cmd.SetComputeBufferParam(data.compute, kc, "SkyHistW", data.sfWrite);
+                        cmd.DispatchCompute(data.compute, kc, (data.dispatchWidth + 7) / 8, (data.dispatchHeight + 7) / 8, 1);
+                        int kt = data.kR3Trace;
+                        cmd.SetComputeBufferParam(data.compute, kt, "ClipmapBuffer", data.clipmapBuffer);
+                        cmd.SetComputeBufferParam(data.compute, kt, "BrickDataBuffer", data.brickDataBuffer);
+                        cmd.SetComputeBufferParam(data.compute, kt, "AirMip1", data.airMip1);
+                        cmd.SetComputeBufferParam(data.compute, kt, "AirMip2", data.airMip2);
+                        cmd.SetComputeBufferParam(data.compute, kt, "AirMip3", data.airMip3);
+                        cmd.SetComputeBufferParam(data.compute, kt, "AirMip4", data.airMip4);
+                        if (data.airMipPacked != null) cmd.SetComputeBufferParam(data.compute, kt, "AirMipPacked", data.airMipPacked);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ClipmapBufferTier1", data.clipmapTier1);
+                        cmd.SetComputeBufferParam(data.compute, kt, "BrickDataBufferTier1", data.brickDataTier1);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ClipmapBufferTier2", data.clipmapTier2);
+                        cmd.SetComputeBufferParam(data.compute, kt, "BrickDataBufferTier2", data.brickDataTier2);
+                        if (data.heightMip != null) cmd.SetComputeBufferParam(data.compute, kt, "HeightMipRO", data.heightMip);
+                        if (data.debugBuffer != null) cmd.SetComputeBufferParam(data.compute, kt, "DebugOut", data.debugBuffer);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ShellDir", data.shellDir);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ShellPages", data.shellPages);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ShellBricks", data.shellBricks);
+                        cmd.SetComputeBufferParam(data.compute, kt, "FoliageDens", data.foliage);
+                        cmd.SetComputeBufferParam(data.compute, kt, "FarResident", data.farResident);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ShadowStats", data.shadowStats ?? _farDummy);
+                        cmd.SetComputeBufferParam(data.compute, kt, "ShadowHistW", data.tsWrite);
+                        cmd.SetComputeBufferParam(data.compute, kt, "SkyHistW", data.sfWrite);
+                        cmd.SetComputeBufferParam(data.compute, kt, "R3Buf", data.r3Buf);
+                        SunCacheBindRead(cmd, data, kt);
+                        cmd.DispatchCompute(data.compute, kt, 2 * R3_CAP / 64, 1, 1);
+                        cmd.EndSample("VE.Raymarch.ReuseSub");
+                    }
                     if (data.kSkyTrace >= 0)
                     {
                         // Task 227: LOW-RES SKY FILL -- one sky-fill ray per 2x2 / 4x4 block, folded into this frame's records
@@ -2226,6 +2384,7 @@ public partial class RaymarchFeature : ScriptableRendererFeature
                         cmd.SetComputeBufferParam(data.compute, kSky, "SkyHistW", data.sfWrite);
                         cmd.SetComputeBufferParam(data.compute, kSky, "FoliageDens", data.foliage);   // task 245
                         cmd.SetComputeBufferParam(data.compute, kSky, "RayStats", data.rayStats);   // task 244 (read by the Diag twin only)
+                        SunCacheBindRead(cmd, data, kSky);   // task 256: the bounce leg's lookup
                         int sfBs = data.sfLow;
                         int bx = (data.dispatchWidth + (1 << sfBs) - 1) >> sfBs, by = (data.dispatchHeight + (1 << sfBs) - 1) >> sfBs;
                         cmd.DispatchCompute(data.compute, kSky, (bx + 7) / 8, (by + 7) / 8, 1);
@@ -2398,6 +2557,10 @@ public partial class RaymarchFeature : ScriptableRendererFeature
         _shellPre?.Release(); _shellPre = null;
         _shellPreDummy?.Release(); _shellPreDummy = null;
         _lightDummy?.Release(); _lightDummy = null;
+        _sunContactRT?.Release(); _sunContactRT = null;   // task 252b
+        if (_sunContactTex != null) { CoreUtils.Destroy(_sunContactTex); _sunContactTex = null; }
+        SunCacheRelease();   // task 256
+        _r3Buf?.Release(); _r3Buf = null;   // task 262
         _sfA?.Release(); _sfB?.Release(); _sfDummyR?.Release(); _sfDummyW?.Release();   // task 193
         _sfA = _sfB = _sfDummyR = _sfDummyW = null;
         _farDummy = null;

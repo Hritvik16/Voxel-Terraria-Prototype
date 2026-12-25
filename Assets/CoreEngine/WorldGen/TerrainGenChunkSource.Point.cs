@@ -94,10 +94,12 @@ namespace VoxelEngine.WorldGen
             }
             // Task 190: a building part wins (OverlayBuildings runs last in the chunk pass).
             if (spec.Towns && map.town != null && TerrainGen.Towns.VoxelAt(map.town, v, out byte bg)) return toEngine[bg];
+            // Task 275: a river crossing's stone / plank (OverlayCrossings' rule at LOD 0).
+            if (spec.Roads && map.town != null && TerrainGen.Crossings.Count(map.town) > 0 && TerrainGen.Crossings.Claim(map.town, v, 1, out byte xg)) return toEngine[xg];
             // The brick's origin: (v >> 3) << 3 by mask, negatives included.
             var cr = TerrainGen.DetailField.CullBrick(in spec, in o, v.x & ~7, v.y & ~7, v.z & ~7);
             byte g = TerrainGen.DetailField.Material(in spec, in o, in col.c, in col.cd, col.st, v.x, v.y, v.z, in cr);
-            if (g == TerrainGen.GenMat.Air && spec.Trees && map.trees != null)   // task 180: OverlayTrees' rule
+            if (g == TerrainGen.GenMat.Air && (spec.Trees || spec.SolidProps) && map.trees != null)   // task 180: OverlayTrees' rule (253: + the props)
                 g = PointTree(in spec, in map, in o, v, ref col);
             return toEngine[g];
         }

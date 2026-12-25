@@ -283,7 +283,7 @@ public class ShellSkyExitTests
     }
 
     /// The comparison can fail: a bound one shell-4 brick too low loses hits on the peak's top.
-    [Test]
+    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
     public void Mutation_BoundOneBrickLow_IsCaught()
     {
         var v = Build();
@@ -304,7 +304,7 @@ public class ShellSkyExitTests
         Assert.Greater(lost, 0, "a bound below the stored solid must change results");
     }
 
-    [Test]
+    [Test, Category("Slow")]   // task 259: > 2 s in the fast suite (184b's tier rule)
     public void RaysGrazingTheBound_ExitOnlyAtOrAboveIt()
     {
         var v = Build();

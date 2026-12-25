@@ -41,6 +41,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using NUnit.Framework;
+using VoxelEngine.Tests.Par;
 using TerrainGen;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -146,7 +147,7 @@ public unsafe partial class FluidPocketTests
     /// 1 voxel per column, irregular (not the ellipse), reaching toward the low direction;
     /// the outline bit off = the ellipse exactly; Pack / Decode round trip. Writes a few
     /// outlines as text to Logs/TerrainGen/outline203/shapes.txt.
-    [Test]
+    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
     public void Outline_Rules()
     {
         var rng = new Unity.Mathematics.Random(203u);
@@ -259,7 +260,7 @@ public unsafe partial class FluidPocketTests
     /// centre in it, one 4-connected body, rings nested and in the box grown by t, bed step
     /// <= 2 voxels, irregular (not its base ellipse); the shore bit off = 203's lobes exactly;
     /// Pack / Decode. Writes outlines as text to Logs/TerrainGen/shore209/shapes.txt.
-    [Test]
+    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
     public void Shore_Rules()
     {
         var spec = TerrainSpec.SizeClass2(42);
@@ -504,7 +505,7 @@ public unsafe partial class FluidPocketTests
     // ------------------------------------------------------------------
     // Four seeds: plane determinism, keep-outs, the table
     // ------------------------------------------------------------------
-    [Test, Category("Slow"), Timeout(3600000)]
+    [Test, Category("Slow"), Category("Nightly"), Timeout(3600000)]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void FourSeeds_Plane_Table_KeepOuts()
     {
         Directory.CreateDirectory(LogDir);
@@ -644,7 +645,7 @@ public unsafe partial class FluidPocketTests
         public int3 org; public int bx, by, bz;   // the settle box
     }
 
-    [Test, Category("Slow"), Timeout(3600000)]
+    [Test, Category("Slow"), Category("Nightly"), Timeout(3600000)]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void Sites_AtRest_PathsAgree_Adversarial()
     {
         Directory.CreateDirectory(LogDir); Directory.CreateDirectory(ShotDir);
@@ -656,6 +657,7 @@ public unsafe partial class FluidPocketTests
         int n = FluidPockets.PlaneCells(in spec);
         int[] plane = map.PocketPlane;
         var cases = new List<Case>();
+        var phaseSw = Stopwatch.StartNew();   // task 184c: where the test's time goes
 
         // the largest surface site of each fluid (water: a valley one when there is one)
         foreach (byte f in PocketFluids)
@@ -679,38 +681,47 @@ public unsafe partial class FluidPocketTests
         {
             Case bestC = default; float bestV = float.MaxValue;
             int cyMax = (spec.seaLevelY >> DetailField.POCKET_CELL_SHIFT) + 1;
-            for (int cz = 0; cz < n; cz++)
-            for (int cx = 0; cx < n; cx++)
+            // Task 184c: one cz row per worker, each its own best (the first strictly smaller
+            // volume in (cx, cy) order); rows merged in cz order with the same strict test =
+            // the serial pick.
+            var rowBest = TestPar.Map(n, (cz, ck) =>
             {
-                byte ctx = (byte)((plane[(cz * n + cx) * FluidPockets.STRIDE] >> 24) & 15);
-                if (ctx == 0) continue;
-                for (int cy = 0; cy <= cyMax; cy++)
+                Case rBestC = default; float rBestV = float.MaxValue;
+                for (int cx = 0; cx < n; cx++)
                 {
-                    if (!DetailField.TryGetPocket(in spec, in o, cx, cy, cz, out var pk)) continue;
-                    if (FluidPockets.DeepFluid(in spec, in o, ctx, cx, cy, cz, pk.centre) != f) continue;
-                    if (f == GenMat.Acid)   // the control: a pocket the OLD rule made acid too (unlined then)
+                    byte ctx = (byte)((plane[(cz * n + cx) * FluidPockets.STRIDE] >> 24) & 15);
+                    if (ctx == 0) continue;
+                    for (int cy = 0; cy <= cyMax; cy++)
                     {
-                        int3 v = (int3)math.floor(pk.centre - new float3(0, pk.radii.y * 0.5f, 0));
-                        if (DetailField.Pocket(in spec, in o, v.x, v.y, v.z, out _) != GenMat.Acid) continue;
+                        if (!DetailField.TryGetPocket(in spec, in o, cx, cy, cz, out var pk)) continue;
+                        if (FluidPockets.DeepFluid(in spec, in o, ctx, cx, cy, cz, pk.centre) != f) continue;
+                        if (f == GenMat.Acid)   // the control: a pocket the OLD rule made acid too (unlined then)
+                        {
+                            int3 v = (int3)math.floor(pk.centre - new float3(0, pk.radii.y * 0.5f, 0));
+                            if (DetailField.Pocket(in spec, in o, v.x, v.y, v.z, out _) != GenMat.Acid) continue;
+                        }
+                        if (pk.radii.x > 60f || pk.radii.z > 60f || pk.level - (pk.centre.y - pk.radii.y) > 56f) continue;
+                        float vol = pk.radii.x * pk.radii.y * pk.radii.z;
+                        if (vol >= rBestV) continue;
+                        rBestV = vol;
+                        int3 c0 = (int3)math.floor(pk.centre);
+                        int fy0 = (int)math.floor(pk.centre.y - pk.radii.y) - 3;
+                        rBestC = new Case
+                        {
+                            name = $"deep_{FluidName(f)}", deep = true, pk = pk, deepFluid = f,
+                            lo = new int3(c0.x - (int)pk.radii.x - 4, fy0, c0.z - (int)pk.radii.z - 4),
+                            hi = new int3(c0.x + (int)pk.radii.x + 4, (int)math.ceil(pk.level) + 6, c0.z + (int)pk.radii.z + 4),
+                            org = new int3(c0.x - 64, fy0, c0.z - 64), bx = 16, by = 8, bz = 16,
+                        };
                     }
-                    if (pk.radii.x > 60f || pk.radii.z > 60f || pk.level - (pk.centre.y - pk.radii.y) > 56f) continue;
-                    float vol = pk.radii.x * pk.radii.y * pk.radii.z;
-                    if (vol >= bestV) continue;
-                    bestV = vol;
-                    int3 c0 = (int3)math.floor(pk.centre);
-                    int fy0 = (int)math.floor(pk.centre.y - pk.radii.y) - 3;
-                    bestC = new Case
-                    {
-                        name = $"deep_{FluidName(f)}", deep = true, pk = pk, deepFluid = f,
-                        lo = new int3(c0.x - (int)pk.radii.x - 4, fy0, c0.z - (int)pk.radii.z - 4),
-                        hi = new int3(c0.x + (int)pk.radii.x + 4, (int)math.ceil(pk.level) + 6, c0.z + (int)pk.radii.z + 4),
-                        org = new int3(c0.x - 64, fy0, c0.z - 64), bx = 16, by = 8, bz = 16,
-                    };
                 }
-            }
+                return (rBestV, rBestC);
+            });
+            foreach (var (v, c) in rowBest) if (v < bestV) { bestV = v; bestC = c; }
             if (bestV < float.MaxValue) cases.Add(bestC); else log.AppendLine($"  no deep {FluidName(f)} pocket fits the settle box");
         }
 
+        double msPick = phaseSw.Elapsed.TotalMilliseconds;
         // ADVERSARIAL: a forced site on the tallest cliff edge and in the deepest canyon floor
         // Task 196: + a FORCED site on a ~20 deg slope, its level the planner's (1 under the lowest rim
         // column): the uphill bank is cut, the downhill rim must still hold.
@@ -740,6 +751,7 @@ public unsafe partial class FluidPocketTests
             cases.Add(SurfaceCase(name, pi, s, true));
         }
 
+        double msForced = phaseSw.Elapsed.TotalMilliseconds - msPick;
         int failures = 0;
         var poses = new List<string>();
         foreach (var cs in cases)
@@ -766,6 +778,7 @@ public unsafe partial class FluidPocketTests
                 }
             }
         }
+        log.AppendLine($"  time: case picks {msPick / 1000:F1} s, forced sites {msForced / 1000:F1} s, cases {(phaseSw.Elapsed.TotalMilliseconds - msPick - msForced) / 1000:F1} s");
         File.WriteAllText(Path.Combine(LogDir, "sites.txt"), log.ToString());
         File.WriteAllText(Path.Combine(LogDir, "poses.txt"), string.Join(";", poses));
         UnityEngine.Debug.Log(log.ToString());
@@ -818,6 +831,8 @@ public unsafe partial class FluidPocketTests
         var spec = src.Spec; var o = src.O;
         int fails = 0; var sb = new StringBuilder(); var sb2 = new StringBuilder();
         void Fail(string m) { fails++; if (sb.Length < 600) sb.Append(m).Append("; "); }
+        var tSec = Stopwatch.StartNew(); var marks = new StringBuilder();   // task 184c: where the case's time goes
+        void Mark(string what) { marks.Append($" {what} {tSec.Elapsed.TotalSeconds:F1} s,"); tSec.Restart(); }
 
         // ON twice, ON with the brick skip off, OFF -- over the box's chunks
         src.SetFluidPockets(true);
@@ -840,25 +855,31 @@ public unsafe partial class FluidPocketTests
                 if (a[i] != a3[i]) { Fail($"chunk {cc} voxel {i}: brick skip on {a[i]} != off {a3[i]}"); break; }
             }
         }
+        Mark("ON + determinism");
         sw.Restart();
         foreach (var cc in coords) off.Chunk(cc);
         double msOff = sw.Elapsed.TotalMilliseconds;
-        foreach (var cc in coords)
+        // Task 184c: the chunks are fetched on the main thread (Region generates on a miss);
+        // the per-chunk counts run on worker threads and are summed (integer sums = serial).
+        var onA = new byte[coords.Count][]; var offA = new byte[coords.Count][];
+        for (int q = 0; q < coords.Count; q++) { onA[q] = on.Chunk(coords[q]); offA[q] = off.Chunk(coords[q]); }
+        foreach (var (fo, ch, ou) in TestPar.Map(coords.Count, (q, ck) =>
         {
-            byte[] a = on.Chunk(cc), b = off.Chunk(cc);
-            int3 org = cc << 7;
+            byte[] a = onA[q], b = offA[q];
+            int3 org = coords[q] << 7; int nFluid = 0, nChanged = 0, nOut = 0;
             for (int i = 0; i < a.Length; i++)
             {
-                if (MaterialRules.IsFluidMaterial(a[i]) && a[i] != Materials.Water) fluidOn++;
+                if (MaterialRules.IsFluidMaterial(a[i]) && a[i] != Materials.Water) nFluid++;
                 if (a[i] == b[i]) continue;
-                changed++;
+                nChanged++;
                 int x = org.x + (i & 127), z = org.z + ((i >> 7) & 127), y = org.y + (i >> 14);
                 bool inside = cs.deep
                     ? (x >> DetailField.POCKET_CELL_SHIFT) == ((int)cs.pk.centre.x >> DetailField.POCKET_CELL_SHIFT) && (y >> DetailField.POCKET_CELL_SHIFT) == ((int)cs.pk.centre.y >> DetailField.POCKET_CELL_SHIFT) && (z >> DetailField.POCKET_CELL_SHIFT) == ((int)cs.pk.centre.z >> DetailField.POCKET_CELL_SHIFT)
                     : math.abs(x - cs.site.cx) <= cs.site.rx + Ext(cs.site) && math.abs(z - cs.site.cz) <= cs.site.rz + Ext(cs.site);
-                if (!inside) outside++;
+                if (!inside) nOut++;
             }
-        }
+            return (nFluid, nChanged, nOut);
+        })) { fluidOn += fo; changed += ch; outside += ou; }
         // a surface site OFF->ON may also retint deep pockets elsewhere in these chunks: allowed only for deep cases
         if (outside > 0 && !cs.deep)
         {
@@ -869,24 +890,26 @@ public unsafe partial class FluidPocketTests
             for (int g = 0; g < 256; g++)
                 if (GenMat.IsTreeTrunk((byte)g) || GenMat.IsTreeLeaf((byte)g)) treeMat[VoxelEngine.Rendering.FarField.GenToEngine((byte)g)] = true;
             int realOutside = 0;
-            foreach (var cc in coords)
+            foreach (var (ro, tm) in TestPar.Map(coords.Count, (q, ck) =>   // task 184c: per chunk on workers, summed
             {
-                byte[] a = on.Chunk(cc), b = off.Chunk(cc); int3 org = cc << 7;
+                byte[] a = onA[q], b = offA[q]; int3 org = coords[q] << 7; int nReal = 0, nTree = 0;
                 for (int i = 0; i < a.Length; i++)
                 {
                     if (a[i] == b[i]) continue;
                     int x = org.x + (i & 127), z = org.z + ((i >> 7) & 127), y = org.y + (i >> 14);
                     if (math.abs(x - cs.site.cx) <= cs.site.rx + Ext(cs.site) && math.abs(z - cs.site.cz) <= cs.site.rz + Ext(cs.site)) continue;
                     if (DetailField.Pocket(in spec, in o, x, y, z, out bool inShell) != 255 || inShell) continue;
-                    if (treeMat[a[i]] || treeMat[b[i]]) { treeMoved++; continue; }
-                    realOutside++;
+                    if (treeMat[a[i]] || treeMat[b[i]]) { nTree++; continue; }
+                    nReal++;
                 }
-            }
+                return (nReal, nTree);
+            })) { realOutside += ro; treeMoved += tm; }
             outside = realOutside;
         }
         if (outside > 0) Fail($"{outside} voxels changed outside the pocket's columns");
         if (treeMoved > 0) sb2.Append($"tree voxels moved past the band (a tree on the bank) {treeMoved:N0}; ");
 
+        Mark("OFF + diff");
         // the settle check (CPU fluid oracle)
         sw.Restart();
         string settle = Settle((x, y, z) => on.At(x, y, z), cs.org, cs.bx, cs.by, cs.bz, 150, out int fluidCells);
@@ -913,6 +936,7 @@ public unsafe partial class FluidPocketTests
             control = $"OFF (old fluid {offFluid}, unlined, {offCells:N0} mobile cells) -> " + (old.Length > 0 ? old : "at rest");
         }
 
+        Mark("settle + control");
         // FarQuery = chunk (pocket voxels + random points in the box)
         var pts = new List<int3>(); var want = new List<byte>();
         var rng = new Unity.Mathematics.Random(183u + (uint)cs.name.Length);
@@ -934,6 +958,7 @@ public unsafe partial class FluidPocketTests
             finally { p.Dispose(); res.Dispose(); }
         }
 
+        Mark("FarQuery");
         // shell 0 = Generate; shells 1-2 agree wherever either is pocket fluid or the voxel
         // is a LINING POSITION. Task 186: the lining is told by position, not by material --
         // the material rules (the default) paint the same materials beside a fluid (sludge's
@@ -996,6 +1021,7 @@ public unsafe partial class FluidPocketTests
             finally { src.ShellFill = true; }
         }
 
+        Mark("shells 0-2");
         // the far band's column: texels 8-64 whose sample lies in the footprint hold the same fluid at L
         int farCmp = 0;
         if (!cs.deep)
@@ -1019,13 +1045,17 @@ public unsafe partial class FluidPocketTests
             }
         }
 
+        Mark("far band");
         LogCase(log, cs, fails, sb, changed, fluidOn, shellCmp, farCmp, msOn, msOff, msSettle, coords.Count);
         log.AppendLine("    negative control: " + control);
         if (sb2.Length > 0) log.AppendLine("    " + sb2);
         if (!cs.deep) { int bf = NaturalBasin(src, cs, log); fails += bf; }
+        Mark("basin");
         CutAway(cs, on, off);
         if (!cs.deep) TopView(src, cs);   // task 203
         if (!cs.deep && !cs.forced) poses.Add(Pose(src, cs));
+        Mark("images + pose");
+        log.AppendLine("    time:" + marks.ToString().TrimEnd(','));
         return fails;
     }
 

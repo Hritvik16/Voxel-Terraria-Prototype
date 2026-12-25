@@ -54,7 +54,7 @@ namespace TerrainGen.Tests
 
         /// Burst self-consistency: a second build of the same spec is the same
         /// map and record, byte for byte.
-        [Test]
+        [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
         public void Seed42V4_SecondBuildIsIdentical()
         {
             var a = SharedMaps.Get(TerrainSpec.SizeClass2(42u));

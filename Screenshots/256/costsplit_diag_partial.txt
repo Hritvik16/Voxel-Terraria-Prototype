@@ -1,0 +1,177 @@
+UPSCALER CLIPS -- 2026-11-22_000828
+device Apple M1  screen 1920x1080  RELEASE  preset Quality  temporal shadows ON
+captured frame 1920x1080 (Screen 1920x1080, FullScreenWindow)
+bootstrapper transform: 0 children, camera is child: False
+
+COST SPLIT (task 57): 7.09 h, sun elevation 16 deg; FULL = fsr3 432 rows pinned, HUD + minimap on, fluid on; roof skip OFF; shadow res full; shadow rung 0, torch rays override -1 (config 4), temporal shadows ON (1 in 4), far shadows ON, cascade True
+order: F, then per arm X X F; each run 3 s settle + 20 s timed, real time, no capture
+walk_open: arc start candidates (angle on the circle: median free distance): 23:4m 45:1500m 68:4m 90:4m 113:160m 135:28m 158:4m 180:68m 203:8m -> 45 deg
+
+== walk_near: MODE=walk circle centre (4016, 860, 4000) r 150 m, arc from 103 deg, 5 m/s, heading yaw 257 -> 242 (sun yaw 77)  (sun 16 deg at 7.09 h)
+  streaming pinned at the middle pose (3962.9, 868.5, 4140.1): resident 3301, deficit 0
+  [shells] fill wait 40 s (cap 40 s); stored/missing/in flight:  s1 1672/493/5  s2 468/1699/3  s3 0/1663/0  s4 0/987/0  s5 0/489/0  s6 0/182/0  s7 0/16/0   total stored 2140, missing 5529, pending 0; requested 2218, generated 2210 (102 ms each on a worker), dropped stale 4, over-budget frames 0 (of 2050)
+  [shells] complete at (s; - = not within the wait):  s1 -  s2 -  s3 -  s4 -  s5 -  s6 -  s7 -
+    [sun full] reuse 1 in 4; clamp inherit (primary ray's 0 m); voxel shadow rays traced/frame 0, steps/frame 0 (0.0/ray)
+    [far full] far rays/frame 0 (from shells: past-last 0, absent 0, cap / sky exit 0; FarStartT 0), far hits/frame 0; PRIMARY steps/frame 0 (0.0/ray); SHADOW rays/frame 0, steps/frame 0 (0.0/ray); mean far start 0 m
+    [shell full] pixels/frame 331,776; PRIMARY hit rays 0 (0.0%) iters 0 (0.0/ray); PRIMARY no-hit rays 0 (0.0%) iters 0 (0.0/ray); tier-0 leaps 0 (0% of primary iters); SHADOW rays 0 iters 0 (0.0/ray); all shell iters/pixel 0.00
+    [shell full] primary iters by step: tier-0 leap 0%, air chunk 0%, air brick 0%, cell / end 0%; reads per primary iter: directory 0.00, page 0.00
+    [shell full] air-brick mask: empty groups crossed in one leap 0/frame (0% of primary iters)
+    [shell full] sky rays 0/frame (0.0% of pixels), shell iters 0 (0.0/sky ray); ended by the sky exit 0 (0%); exit ON, shell top y 1004.8 m, far max h 1099.3 m
+    [shell full] column sky leaps 0/frame (0% of primary iters), whole chunk 0; leap OFF; pre-pass ON (9.9 MB scratch)
+    [nearsh full] ON: near sun rays handed on to the shells 0/frame (0% of traced), shell iters 0 (0.0/ray), blocked by the shells 0 (0.0%)
+    [nearsh full] tier-0 chunk leaps 0/frame (0% of their iters, 0.0/ray), of them in the hole box 0 (0%); hole leap OFF; height bound OFF
+  [suncache] walk_near [full] drawn ON: [suncache] frames 32: lines/frame mean 0 max 0 (last 0); dirty 0 (boxes 0), cur 0, stale 0 (chunks 0), next 0; budget 32768 hits 0; resets 0 rotations 0; per map N0 0 N1 0 N2 0 N3 0 F 0
+  [suncache] build kernel (32 frames): N0 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N2 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N3 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); F 0 lines/frame, 0.0 steps/line, 0% blocked; 
+  [suncache] tiles held (cur): N0 736 N1 672 N2 1024 N3 832 F 70 | GPU bytes 15.12 MiB
+  [scdiag] walk_near [full] window box int3(38528, 8192, 40320) .. int3(40576, 9088, 42368) (voxels), camera float3(39820.72f, 8243f, 41458.05f), sun float3(0.9369411f, 0.2756374f, 0.2148618f)
+  [scdiag] walk_near WORDS N0 (slice 0, texel 0.5 vox, 31 x 31 lines every 16th round the camera's line (-103,-800)): held 589 (not held 372); agree 589 (both clear 0); GPU clear / CPU run 0; GPU run / CPU clear 0; entries apart 0; GPU lines with a run 589
+  [scdiag] walk_near WORDS N1 (slice 3, texel 1 vox, 31 x 31 lines every 16th round the camera's line (-52,-400)): held 589 (not held 372); agree 582 (both clear 53); GPU clear / CPU run 0; GPU run / CPU clear 0; entries apart 7 (mean GPU - CPU 0.0 vox); GPU lines with a run 536
+      line (-228,-464): GPU -230.9..-214.9 CPU -230.9..-222.8 (entry cell int3(39841, 8194, 41643), mat 161) (t, voxels)
+      line (-132,-464): GPU -233.6..-217.6 CPU -233.6..-222.8 (entry cell int3(39865, 8194, 41550), mat 161) (t, voxels)
+      line (-116,-464): GPU -237.4..-221.3 CPU -237.4..-222.8 (entry cell int3(39873, 8195, 41536), mat 161) (t, voxels)
+      line (-100,-464): GPU -223.9..-207.8 CPU -223.9..-222.8 (entry cell int3(39863, 8192, 41517), mat 161) (t, voxels)
+  [scdiag] walk_near F (slice 12): lines held 17920, blocked 83 (0.5%)
+  [scdiag] walk_near LOOKUP over the read-back cache, 336 sunward faces in view (<= 60 m): blocked inside the contact length 0; contact-only 0; per map N0-N3 336/0/0/0; lit+lit 336, shadow+shadow 0, partial 0; LEAKS (truth blocked, cache lit) 0; FALSE SHADOWS 0
+  [scdiag] walk_near [full] COLD REBUILD (32 frames): [suncache] frames 32: lines/frame mean 20928 max 32768 (last 0); dirty 0 (boxes 0), cur 669696, stale 0 (chunks 0), next 0; budget 32768 hits 20; resets 5 rotations 0; per map N0 163840 N1 155648 N2 155648 N3 172032 F 22528
+  [scdiag] build kernel (cold, 32 frames): N0 5120 lines/frame, 32.6 steps/line, 100% with a run (96% buried); N1 4864 lines/frame, 32.8 steps/line, 91% with a run (87% buried); N2 4864 lines/frame, 31.7 steps/line, 68% with a run (62% buried); N3 5376 lines/frame, 19.1 steps/line, 34% with a run (30% buried); F 704 lines/frame, 15.5 steps/line, 1% blocked; ALL 20928 lines/frame, 594330 steps/frame
+  [scdiag] walk_near [full] CLOCK RUNNING (128 frames at 0.000667 h/frame): [suncache] frames 128: lines/frame mean 24208 max 32768 (last 20224); dirty 0 (boxes 0), cur 520704, stale 0 (chunks 0), next 2577920; budget 32768 hits 35; resets 0 rotations 18; per map N0 1417216 N1 794624 N2 393216 N3 434176 F 59392
+  [scdiag] build kernel (clock, 128 frames): N0 11072 lines/frame, 32.5 steps/line, 100% with a run (97% buried); N1 6208 lines/frame, 32.9 steps/line, 92% with a run (88% buried); N2 3072 lines/frame, 32.5 steps/line, 71% with a run (65% buried); N3 3392 lines/frame, 20.7 steps/line, 37% with a run (33% buried); F 464 lines/frame, 17.2 steps/line, 1% blocked; ALL 24208 lines/frame, 742175 steps/frame
+   1 full      pass 1  frames    1  p50  31.4  p95   31.4  p99   31.4 ms  >33ms   0.0%  cpu main p50  23.9 (present wait   0.0)  render thr   2.3  gpu*   0.0  deficit frames 0  far busy 0  resident 3301  kernel diet2  skyfill 2 res 4x4  sunfar 0 m  sunres inline  flood skip
+    [sun startsun_off] reuse 1 in 4; clamp inherit (primary ray's 0 m); voxel shadow rays traced/frame 0, steps/frame 0 (0.0/ray)
+    [far startsun_off] far rays/frame 0 (from shells: past-last 0, absent 0, cap / sky exit 0; FarStartT 0), far hits/frame 0; PRIMARY steps/frame 0 (0.0/ray); SHADOW rays/frame 0, steps/frame 0 (0.0/ray); mean far start 0 m
+    [shell startsun_off] pixels/frame 331,776; PRIMARY hit rays 0 (0.0%) iters 0 (0.0/ray); PRIMARY no-hit rays 0 (0.0%) iters 0 (0.0/ray); tier-0 leaps 0 (0% of primary iters); SHADOW rays 0 iters 0 (0.0/ray); all shell iters/pixel 0.00
+    [shell startsun_off] primary iters by step: tier-0 leap 0%, air chunk 0%, air brick 0%, cell / end 0%; reads per primary iter: directory 0.00, page 0.00
+    [shell startsun_off] air-brick mask: empty groups crossed in one leap 0/frame (0% of primary iters)
+    [shell startsun_off] sky rays 0/frame (0.0% of pixels), shell iters 0 (0.0/sky ray); ended by the sky exit 0 (0%); exit ON, shell top y 1004.8 m, far max h 1099.3 m
+    [shell startsun_off] column sky leaps 0/frame (0% of primary iters), whole chunk 0; leap OFF; pre-pass ON (9.9 MB scratch)
+    [nearsh startsun_off] ON: near sun rays handed on to the shells 0/frame (0% of traced), shell iters 0 (0.0/ray), blocked by the shells 0 (0.0%)
+    [nearsh startsun_off] tier-0 chunk leaps 0/frame (0% of their iters, 0.0/ray), of them in the hole box 0 (0%); hole leap OFF; height bound OFF
+  [suncache] walk_near [startsun_off] drawn ON: [suncache] frames 32: lines/frame mean 0 max 0 (last 0); dirty 0 (boxes 0), cur 0, stale 0 (chunks 0), next 0; budget 32768 hits 0; resets 0 rotations 0; per map N0 0 N1 0 N2 0 N3 0 F 0
+  [suncache] build kernel (32 frames): N0 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N2 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N3 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); F 0 lines/frame, 0.0 steps/line, 0% blocked; 
+  [suncache] tiles held (cur): N0 527 N1 540 N2 510 N3 870 F 100 | GPU bytes 15.12 MiB
+  [scdiag] walk_near [startsun_off] window box int3(38528, 8192, 40320) .. int3(40576, 9088, 42368) (voxels), camera float3(39820.72f, 8243f, 41458.05f), sun float3(-4.269048E-08f, 0.9766445f, 0.2148618f)
+  [scdiag] walk_near WORDS N0 (slice 0, texel 0.5 vox, 31 x 31 lines every 16th round the camera's line (24,-202)): held 496 (not held 465); agree 0 (both clear 0); GPU clear / CPU run 496; GPU run / CPU clear 0; entries apart 0; GPU lines with a run 0
+      line (-216,-442): GPU CLEAR CPU -286.4..-278.3 (entry cell int3(39700, 8424, 41620), mat 161) (t, voxels)
+      line (-200,-442): GPU CLEAR CPU -275.9..-267.8 (entry cell int3(39708, 8413, 41618), mat 161) (t, voxels)
+      line (-184,-442): GPU CLEAR CPU -264.6..-256.6 (entry cell int3(39716, 8402, 41616), mat 161) (t, voxels)
+      line (-168,-442): GPU CLEAR CPU -249.1..-241.1 (entry cell int3(39724, 8387, 41612), mat 161) (t, voxels)
+  [scdiag] walk_near WORDS N1 (slice 3, texel 1 vox, 31 x 31 lines every 16th round the camera's line (12,-102)): held 510 (not held 451); agree 12 (both clear 12); GPU clear / CPU run 498; GPU run / CPU clear 0; entries apart 0; GPU lines with a run 0
+      line (-228,-326): GPU CLEAR CPU -154.6..-138.6 (entry cell int3(39580, 8273, 41694), mat 161) (t, voxels)
+      line (-212,-326): GPU CLEAR CPU -187.3..-187.2 (entry cell int3(39596, 8304, 41702), mat 161) (t, voxels)
+      line (-196,-326): GPU CLEAR CPU -218.0..-201.9 (entry cell int3(39612, 8334, 41708), mat 161) (t, voxels)
+      line (-180,-326): GPU CLEAR CPU -230.3..-214.3 (entry cell int3(39628, 8346, 41711), mat 161) (t, voxels)
+  [scdiag] walk_near F (slice 12): lines held 25600, blocked 471 (1.8%)
+  [scdiag] walk_near LOOKUP over the read-back cache, 14 sunward faces in view (<= 60 m): blocked inside the contact length 0; contact-only 0; per map N0-N3 14/0/0/0; lit+lit 14, shadow+shadow 0, partial 0; LEAKS (truth blocked, cache lit) 0; FALSE SHADOWS 0
+  [scdiag] walk_near [startsun_off] COLD REBUILD (32 frames): [suncache] frames 32: lines/frame mean 20376 max 32768 (last 0); dirty 0 (boxes 0), cur 652032, stale 0 (chunks 0), next 0; budget 32768 hits 19; resets 5 rotations 0; per map N0 134912 N1 138240 N2 130560 N3 222720 F 25600
+  [scdiag] build kernel (cold, 32 frames): N0 4216 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 4320 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N2 4080 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N3 6960 lines/frame, 0.4 steps/line, 0% with a run (0% buried); F 800 lines/frame, 0.3 steps/line, 2% blocked; ALL 20376 lines/frame, 3154 steps/frame
+  [scdiag] walk_near [startsun_off] CLOCK RUNNING (128 frames at 0.000667 h/frame): [suncache] frames 128: lines/frame mean 23218 max 32768 (last 19968); dirty 0 (boxes 0), cur 344064, stale 0 (chunks 0), next 2627840; budget 32768 hits 32; resets 0 rotations 18; per map N0 1260544 N1 689920 N2 343552 N3 607744 F 70144
+  [scdiag] build kernel (clock, 128 frames): N0 9848 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 5390 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N2 2684 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N3 4748 lines/frame, 0.4 steps/line, 0% with a run (0% buried); F 548 lines/frame, 0.4 steps/line, 2% blocked; ALL 23218 lines/frame, 1930 steps/frame
+     still arm startsun_off: sun 78 deg, skypale ON, grade ON
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 171,802 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 92,643 refused 0 (124.2 MB), in use 92,643, sealed 12,864 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2399.2 MB, peak 2565.2 MB of the 3,000 MB cap
+
+== cliff1: still pose, eye (5217.2, 531.2, 4768.8) (1.6 m over the ground; task 131's cliff1 A was 531.6), yaw 284, pitch 5 up  (sun 30 deg at 15.95 h)
+  streaming pinned at the middle pose (5217.2, 531.2, 4768.8): resident 2418, deficit 669
+  [shells] fill wait 40 s (cap 40 s); stored/missing/in flight:  s1 2170/0/0  s2 1495/673/2  s3 383/1612/6  s4 0/987/0  s5 0/480/0  s6 0/182/0  s7 0/16/0   total stored 4048, missing 3950, pending 0; requested 6960, generated 6952 (140 ms each on a worker), dropped stale 12, over-budget frames 0 (of 6232)
+  [shells] complete at (s; - = not within the wait):  s1 0  s2 -  s3 -  s4 -  s5 -  s6 -  s7 -
+    [sun full] reuse 1 in 4; clamp inherit (primary ray's 0 m); voxel shadow rays traced/frame 0, steps/frame 0 (0.0/ray)
+    [far full] far rays/frame 6,735 (from shells: past-last 0, absent 6,735, cap / sky exit 0; FarStartT 0), far hits/frame 0; PRIMARY steps/frame 21,478 (3.2/ray); SHADOW rays/frame 0, steps/frame 0 (0.0/ray); mean far start 873 m
+    [shell full] pixels/frame 331,776; PRIMARY hit rays 39,975 (12.0%) iters 3,606,677 (90.2/ray); PRIMARY no-hit rays 6,735 (2.0%) iters 475,260 (70.6/ray); tier-0 leaps 438,268 (11% of primary iters); SHADOW rays 39,975 iters 664,955 (16.6/ray); all shell iters/pixel 14.31
+    [shell full] primary iters by step: tier-0 leap 11%, air chunk 6%, air brick 58%, cell / end 25%; reads per primary iter: directory 0.11, page 0.62
+    [shell full] air-brick mask: empty groups crossed in one leap 0/frame (0% of primary iters)
+    [shell full] sky rays 6,735/frame (2.0% of pixels), shell iters 475,260 (70.6/sky ray); ended by the sky exit 0 (0%); exit ON, shell top y 1004.8 m, far max h 1099.3 m
+    [shell full] column sky leaps 0/frame (0% of primary iters), whole chunk 0; leap OFF; pre-pass ON (9.9 MB scratch)
+    [nearsh full] ON: near sun rays handed on to the shells 0/frame (0% of traced), shell iters 0 (0.0/ray), blocked by the shells 0 (0.0%)
+    [nearsh full] tier-0 chunk leaps 0/frame (0% of their iters, 0.0/ray), of them in the hole box 0 (0%); hole leap OFF; height bound OFF
+  [suncache] cliff1 [full] drawn ON: [suncache] frames 32: lines/frame mean 0 max 0 (last 0); dirty 0 (boxes 0), cur 0, stale 0 (chunks 0), next 0; budget 32768 hits 0; resets 0 rotations 0; per map N0 0 N1 0 N2 0 N3 0 F 0
+  [suncache] build kernel (32 frames): N0 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N2 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N3 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); F 0 lines/frame, 0.0 steps/line, 0% blocked; 
+  [suncache] tiles held (cur): N0 608 N1 608 N2 576 N3 1024 F 99 | GPU bytes 15.12 MiB
+  [scdiag] cliff1 [full] window box int3(51072, 4864, 46592) .. int3(53120, 5760, 48640) (voxels), camera float3(52172f, 5312f, 47688f), sun float3(-0.8389484f, 0.5f, 0.2148618f)
+  [scdiag] cliff1 WORDS N0 (slice 0, texel 0.5 vox, 31 x 31 lines every 16th round the camera's line (176,165)): held 558 (not held 403); agree 0 (both clear 0); GPU clear / CPU run 558; GPU run / CPU clear 0; entries apart 0; GPU lines with a run 0
+      line (-64,-75): GPU CLEAR CPU -280.3..-279.4 (entry cell int3(51835, 5355, 47650), mat 183) (t, voxels)
+      line (-48,-75): GPU CLEAR CPU -424.6..-424.3 (entry cell int3(51716, 5428, 47688), mat 183) (t, voxels)
+      line (-32,-75): GPU CLEAR CPU -535.4..-534.1 (entry cell int3(51625, 5483, 47720), mat 183) (t, voxels)
+      line (-16,-75): GPU CLEAR CPU -533.0..-531.8 (entry cell int3(51629, 5482, 47727), mat 183) (t, voxels)
+  [scdiag] cliff1 WORDS N1 (slice 3, texel 1 vox, 31 x 31 lines every 16th round the camera's line (87,82)): held 558 (not held 403); agree 134 (both clear 0); GPU clear / CPU run 424; GPU run / CPU clear 0; entries apart 0; GPU lines with a run 134
+      line (327,-126): GPU CLEAR CPU -417.2..-416.6 (entry cell int3(51766, 5347, 48038), mat 138) (t, voxels)
+      line (199,-110): GPU CLEAR CPU -299.5..-298.1 (entry cell int3(51841, 5302, 47887), mat 138) (t, voxels)
+      line (215,-110): GPU CLEAR CPU -535.8..-535.4 (entry cell int3(51647, 5421, 47953), mat 216) (t, voxels)
+      line (231,-110): GPU CLEAR CPU -305.5..-289.4 (entry cell int3(51844, 5305, 47919), mat 138) (t, voxels)
+  [scdiag] cliff1 F (slice 12): lines held 25344, blocked 1762 (7.0%)
+  [scdiag] cliff1 LOOKUP over the read-back cache, 112 sunward faces in view (<= 60 m): blocked inside the contact length 15; contact-only 0; per map N0-N3 80/11/6/0; lit+lit 57, shadow+shadow 0, partial 0; LEAKS (truth blocked, cache lit) 40; FALSE SHADOWS 0
+      LEAK face int3(52127, 5295, 47663) n int3(0, 1, 0) at 5.3 m: map N0, truth blocked at t 209.2 vox (cell float3(51952f, 5401.095f, 47708.45f))
+      LEAK face int3(52127, 5295, 47666) n int3(0, 1, 0) at 5.2 m: map N0, truth blocked at t 211.8 vox (cell float3(51949.84f, 5402.382f, 47712f))
+      LEAK face int3(52126, 5294, 47671) n int3(0, 1, 0) at 5.1 m: map N0, truth blocked at t 257.0 vox (cell float3(51910.89f, 5424f, 47726.72f))
+      LEAK face int3(52127, 5294, 47674) n int3(0, 1, 0) at 5.0 m: map N0, truth blocked at t 177.0 vox (cell float3(51979f, 5384.004f, 47712.53f))
+      LEAK face int3(52129, 5294, 47680) n int3(0, 1, 0) at 4.7 m: map N0, truth blocked at t 178.2 vox (cell float3(51980f, 5384.6f, 47718.79f))
+  [scdiag] cliff1 [full] COLD REBUILD (32 frames): [suncache] frames 32: lines/frame mean 23320 max 32768 (last 0); dirty 0 (boxes 0), cur 746240, stale 0 (chunks 0), next 0; budget 32768 hits 22; resets 5 rotations 0; per map N0 155648 N1 155648 N2 147456 N3 262144 F 25344
+  [scdiag] build kernel (cold, 32 frames): N0 4864 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 4864 lines/frame, 16.2 steps/line, 26% with a run (8% buried); N2 4608 lines/frame, 28.4 steps/line, 56% with a run (36% buried); N3 8192 lines/frame, 12.6 steps/line, 38% with a run (31% buried); F 792 lines/frame, 17.7 steps/line, 37% blocked; ALL 23320 lines/frame, 327338 steps/frame
+  [scdiag] cliff1 [full] CLOCK RUNNING (128 frames at 0.000667 h/frame): [suncache] frames 128: lines/frame mean 25356 max 32768 (last 20992); dirty 0 (boxes 0), cur 594688, stale 0 (chunks 0), next 2650880; budget 32768 hits 37; resets 0 rotations 18; per map N0 1376256 N1 770048 N2 376832 N3 655360 F 67072
+  [scdiag] build kernel (clock, 128 frames): N0 10752 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 6016 lines/frame, 19.1 steps/line, 31% with a run (9% buried); N2 2944 lines/frame, 29.9 steps/line, 57% with a run (35% buried); N3 5120 lines/frame, 13.5 steps/line, 38% with a run (31% buried); F 524 lines/frame, 19.1 steps/line, 41% blocked; ALL 25356 lines/frame, 282305 steps/frame
+   1 full      pass 1  frames    1  p50  91.9  p95   91.9  p99   91.9 ms  >33ms 100.0%  cpu main p50  83.4 (present wait   0.0)  render thr   2.2  gpu*   0.0  deficit frames 1  far busy 0  resident 2429  kernel diet2  skyfill 2 res 4x4  sunfar 0 m  sunres inline  flood skip
+    [sun startsun_off] reuse 1 in 4; clamp inherit (primary ray's 0 m); voxel shadow rays traced/frame 0, steps/frame 0 (0.0/ray)
+    [far startsun_off] far rays/frame 6,732 (from shells: past-last 0, absent 0, cap / sky exit 6,732; FarStartT 0), far hits/frame 0; PRIMARY steps/frame 0 (0.0/ray); SHADOW rays/frame 0, steps/frame 0 (0.0/ray); mean far start 1192 m
+    [shell startsun_off] pixels/frame 331,776; PRIMARY hit rays 39,972 (12.0%) iters 3,606,410 (90.2/ray); PRIMARY no-hit rays 6,732 (2.0%) iters 492,583 (73.2/ray); tier-0 leaps 438,218 (11% of primary iters); SHADOW rays 39,972 iters 666,077 (16.7/ray); all shell iters/pixel 14.36
+    [shell startsun_off] primary iters by step: tier-0 leap 11%, air chunk 6%, air brick 58%, cell / end 25%; reads per primary iter: directory 0.11, page 0.62
+    [shell startsun_off] air-brick mask: empty groups crossed in one leap 0/frame (0% of primary iters)
+    [shell startsun_off] sky rays 6,732/frame (2.0% of pixels), shell iters 492,583 (73.2/sky ray); ended by the sky exit 6,732 (100%); exit ON, shell top y 1126.4 m, far max h 1099.3 m
+    [shell startsun_off] column sky leaps 0/frame (0% of primary iters), whole chunk 0; leap OFF; pre-pass ON (9.9 MB scratch)
+    [nearsh startsun_off] ON: near sun rays handed on to the shells 0/frame (0% of traced), shell iters 0 (0.0/ray), blocked by the shells 0 (0.0%)
+    [nearsh startsun_off] tier-0 chunk leaps 0/frame (0% of their iters, 0.0/ray), of them in the hole box 0 (0%); hole leap OFF; height bound OFF
+  [suncache] cliff1 [startsun_off] drawn ON: [suncache] frames 32: lines/frame mean 0 max 0 (last 0); dirty 0 (boxes 0), cur 0, stale 0 (chunks 0), next 0; budget 32768 hits 0; resets 0 rotations 0; per map N0 0 N1 0 N2 0 N3 0 F 0
+  [suncache] build kernel (32 frames): N0 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N2 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N3 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); F 0 lines/frame, 0.0 steps/line, 0% blocked; 
+  [suncache] tiles held (cur): N0 576 N1 608 N2 576 N3 1024 F 99 | GPU bytes 15.12 MiB
+  [scdiag] cliff1 [startsun_off] window box int3(51072, 4864, 46592) .. int3(53120, 5760, 48640) (voxels), camera float3(52172f, 5312f, 47688f), sun float3(-0.8389484f, 0.5f, 0.2148618f)
+  [scdiag] cliff1 WORDS N0 (slice 2, texel 0.5 vox, 31 x 31 lines every 16th round the camera's line (176,165)): held 558 (not held 403); agree 0 (both clear 0); GPU clear / CPU run 558; GPU run / CPU clear 0; entries apart 0; GPU lines with a run 0
+      line (-64,-75): GPU CLEAR CPU -394.1..-391.7 (entry cell int3(51735, 5404, 47674), mat 183) (t, voxels)
+      line (-48,-75): GPU CLEAR CPU -436.4..-434.0 (entry cell int3(51702, 5425, 47691), mat 183) (t, voxels)
+      line (-32,-75): GPU CLEAR CPU -543.8..-543.4 (entry cell int3(51612, 5476, 47722), mat 183) (t, voxels)
+      line (-16,-75): GPU CLEAR CPU -544.6..-542.1 (entry cell int3(51613, 5477, 47729), mat 183) (t, voxels)
+  [scdiag] cliff1 WORDS N1 (slice 4, texel 1 vox, 31 x 31 lines every 16th round the camera's line (87,82)): held 558 (not held 403); agree 184 (both clear 0); GPU clear / CPU run 373; GPU run / CPU clear 0; entries apart 1 (mean GPU - CPU 2.1 vox); GPU lines with a run 185
+      line (327,-158): GPU -507.3..-491.2 CPU -509.3..-509.3 (entry cell int3(51669, 5354, 48061), mat 138) (t, voxels)
+      line (295,-94): GPU CLEAR CPU -319.9..-303.9 (entry cell int3(51852, 5319, 47982), mat 138) (t, voxels)
+      line (311,-94): GPU CLEAR CPU -330.3..-314.3 (entry cell int3(51848, 5324, 48000), mat 138) (t, voxels)
+      line (327,-94): GPU CLEAR CPU -342.8..-341.4 (entry cell int3(51841, 5330, 48018), mat 138) (t, voxels)
+  [scdiag] cliff1 F (slice 14): lines held 25344, blocked 9856 (38.9%)
+  [scdiag] cliff1 LOOKUP over the read-back cache, 112 sunward faces in view (<= 60 m): blocked inside the contact length 15; contact-only 0; per map N0-N3 80/11/6/0; lit+lit 57, shadow+shadow 0, partial 1; LEAKS (truth blocked, cache lit) 39; FALSE SHADOWS 0
+      LEAK face int3(52127, 5295, 47663) n int3(0, 1, 0) at 5.3 m: map N0, truth blocked at t 209.2 vox (cell float3(51952f, 5401.095f, 47708.45f))
+      LEAK face int3(52127, 5295, 47666) n int3(0, 1, 0) at 5.2 m: map N0, truth blocked at t 211.8 vox (cell float3(51949.84f, 5402.382f, 47712f))
+      LEAK face int3(52126, 5294, 47671) n int3(0, 1, 0) at 5.1 m: map N0, truth blocked at t 257.0 vox (cell float3(51910.89f, 5424f, 47726.72f))
+      LEAK face int3(52127, 5294, 47674) n int3(0, 1, 0) at 5.0 m: map N0, truth blocked at t 177.0 vox (cell float3(51979f, 5384.004f, 47712.53f))
+      LEAK face int3(52129, 5294, 47680) n int3(0, 1, 0) at 4.7 m: map N0, truth blocked at t 178.2 vox (cell float3(51980f, 5384.6f, 47718.79f))
+  [scdiag] cliff1 [startsun_off] COLD REBUILD (32 frames): [suncache] frames 32: lines/frame mean 23320 max 32768 (last 0); dirty 0 (boxes 0), cur 746240, stale 0 (chunks 0), next 0; budget 32768 hits 22; resets 5 rotations 0; per map N0 155648 N1 155648 N2 147456 N3 262144 F 25344
+  [scdiag] build kernel (cold, 32 frames): N0 4864 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 4864 lines/frame, 16.2 steps/line, 26% with a run (8% buried); N2 4608 lines/frame, 28.4 steps/line, 56% with a run (36% buried); N3 8192 lines/frame, 12.6 steps/line, 38% with a run (31% buried); F 792 lines/frame, 17.7 steps/line, 37% blocked; ALL 23320 lines/frame, 327338 steps/frame
+  [scdiag] cliff1 [startsun_off] CLOCK RUNNING (128 frames at 0.000667 h/frame): [suncache] frames 128: lines/frame mean 25356 max 32768 (last 20992); dirty 0 (boxes 0), cur 594688, stale 0 (chunks 0), next 2650880; budget 32768 hits 37; resets 0 rotations 18; per map N0 1376256 N1 770048 N2 376832 N3 655360 F 67072
+  [scdiag] build kernel (clock, 128 frames): N0 10752 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 6016 lines/frame, 19.1 steps/line, 31% with a run (9% buried); N2 2944 lines/frame, 29.9 steps/line, 57% with a run (35% buried); N3 5120 lines/frame, 13.5 steps/line, 38% with a run (31% buried); F 524 lines/frame, 19.1 steps/line, 41% blocked; ALL 25356 lines/frame, 282305 steps/frame
+     still arm startsun_off: sun 30 deg, skypale ON, grade ON
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 496,217 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 247,956 refused 0 (124.2 MB), in use 247,956, sealed 112,544 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2455.8 MB, peak 2565.2 MB of the 3,000 MB cap
+
+== forest_eye: still pose (-costfixed), eye (3366.4, 532.5, 4950.0) looking at (3366.4, 529.7, 4928.0), yaw 180, pitch -7 up  (sun 16 deg at 7.09 h)
+  streaming pinned at the middle pose (3366.4, 532.5, 4950.0): resident 2550, deficit 537
+  [shells] fill wait 40 s (cap 40 s); stored/missing/in flight:  s1 2170/0/0  s2 1751/413/6  s3 458/1541/2  s4 288/699/0  s5 255/225/0  s6 70/112/0  s7 0/16/0   total stored 4992, missing 3006, pending 0; requested 15141, generated 15133 (198 ms each on a worker), dropped stale 13, over-budget frames 0 (of 13724)
+  [shells] complete at (s; - = not within the wait):  s1 0  s2 -  s3 -  s4 -  s5 -  s6 -  s7 -
+    [sun full] reuse 1 in 4; clamp inherit (primary ray's 0 m); voxel shadow rays traced/frame 0, steps/frame 0 (0.0/ray)
+    [far full] far rays/frame 22,190 (from shells: past-last 0, absent 8,948, cap / sky exit 13,241; FarStartT 0), far hits/frame 2; PRIMARY steps/frame 54,032 (2.4/ray); SHADOW rays/frame 2, steps/frame 43 (25.4/ray); mean far start 2195 m
+    [shell full] pixels/frame 331,776; PRIMARY hit rays 35,188 (10.6%) iters 4,423,875 (125.7/ray); PRIMARY no-hit rays 22,190 (6.7%) iters 1,821,318 (82.1/ray); tier-0 leaps 490,679 (8% of primary iters); SHADOW rays 35,188 iters 2,004,937 (57.0/ray); all shell iters/pixel 24.87
+    [shell full] primary iters by step: tier-0 leap 8%, air chunk 8%, air brick 63%, cell / end 22%; reads per primary iter: directory 0.14, page 0.66
+    [shell full] air-brick mask: empty groups crossed in one leap 0/frame (0% of primary iters)
+    [shell full] sky rays 22,188/frame (6.7% of pixels), shell iters 1,820,665 (82.1/sky ray); ended by the sky exit 13,239 (60%); exit ON, shell top y 1126.4 m, far max h 1099.3 m
+    [shell full] column sky leaps 0/frame (0% of primary iters), whole chunk 0; leap OFF; pre-pass ON (9.9 MB scratch)
+    [nearsh full] ON: near sun rays handed on to the shells 0/frame (0% of traced), shell iters 0 (0.0/ray), blocked by the shells 0 (0.0%)
+    [nearsh full] tier-0 chunk leaps 0/frame (0% of their iters, 0.0/ray), of them in the hole box 0 (0%); hole leap OFF; height bound OFF
+  [suncache] forest_eye [full] drawn ON: [suncache] frames 32: lines/frame mean 0 max 0 (last 0); dirty 0 (boxes 0), cur 0, stale 0 (chunks 0), next 0; budget 32768 hits 0; resets 0 rotations 0; per map N0 0 N1 0 N2 0 N3 0 F 0
+  [suncache] build kernel (32 frames): N0 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N2 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N3 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); F 0 lines/frame, 0.0 steps/line, 0% blocked; 
+  [suncache] tiles held (cur): N0 464 N1 448 N2 476 N3 832 F 70 | GPU bytes 15.12 MiB
+  [scdiag] forest_eye [full] window box int3(32640, 4864, 48384) .. int3(34688, 5760, 50432) (voxels), camera float3(33664f, 5325f, 49500f), sun float3(0.9369411f, 0.2756374f, 0.2148618f)
+  [scdiag] forest_eye WORDS N0 (slice 0, texel 0.5 vox, 31 x 31 lines every 16th round the camera's line (-181,135)): held 464 (not held 497); agree 464 (both clear 0); GPU clear / CPU run 0; GPU run / CPU clear 0; entries apart 0; GPU lines with a run 464
+  [scdiag] forest_eye WORDS N1 (slice 3, texel 1 vox, 31 x 31 lines every 16th round the camera's line (-91,67)): held 448 (not held 513); agree 390 (both clear 7); GPU clear / CPU run 58; GPU run / CPU clear 0; entries apart 0; GPU lines with a run 383
+      line (-91,211): GPU CLEAR CPU 294.5..295.6 (entry cell int3(33310, 5370, 49419), mat 183) (t, voxels)
+      line (-59,211): GPU CLEAR CPU 368.3..369.4 (entry cell int3(33248, 5349, 49372), mat 216) (t, voxels)
+      line (-43,211): GPU CLEAR CPU 364.3..364.7 (entry cell int3(33256, 5350, 49357), mat 216) (t, voxels)
+      line (-27,211): GPU CLEAR CPU 412.6..414.4 (entry cell int3(33214, 5337, 49331), mat 216) (t, voxels)
+  [scdiag] forest_eye F (slice 12): lines held 17920, blocked 1578 (8.8%)
+  [scdiag] forest_eye LOOKUP over the read-back cache, 218 sunward faces in view (<= 60 m): blocked inside the contact length 55; contact-only 0; per map N0-N3 59/52/36/16; lit+lit 79, shadow+shadow 52, partial 32; LEAKS (truth blocked, cache lit) 0; FALSE SHADOWS 0
+  [scdiag] forest_eye [full] COLD REBUILD (32 frames): [suncache] frames 32: lines/frame mean 18320 max 32768 (last 0); dirty 0 (boxes 0), cur 586240, stale 0 (chunks 0), next 0; budget 32768 hits 17; resets 5 rotations 0; per map N0 118784 N1 114688 N2 121856 N3 212992 F 17920
+  [scdiag] build kernel (cold, 32 frames): N0 3712 lines/frame, 78.5 steps/line, 100% with a run (32% buried); N1 3584 lines/frame, 57.4 steps/line, 85% with a run (34% buried); N2 3808 lines/frame, 35.4 steps/line, 70% with a run (43% buried); N3 6656 lines/frame, 19.6 steps/line, 50% with a run (38% buried); F 560 lines/frame, 27.5 steps/line, 31% blocked; ALL 18320 lines/frame, 777849 steps/frame
+  [scdiag] forest_eye [full] CLOCK RUNNING (128 frames at 0.000667 h/frame): [suncache] frames 128: lines/frame mean 19934 max 32768 (last 16640); dirty 0 (boxes 0), cur 233472, stale 0 (chunks 0), next 2318080; budget 32768 hits 8; resets 0 rotations 18; per map N0 1069056 N1 585728 N2 313600 N3 532480 F 50688
+  [scdiag] build kernel (clock, 128 frames): N0 8352 lines/frame, 75.9 steps/line, 100% with a run (33% buried); N1 4576 lines/frame, 54.4 steps/line, 80% with a run (32% buried); N2 2450 lines/frame, 35.3 steps/line, 66% with a run (40% buried); N3 4160 lines/frame, 20.3 steps/line, 51% with a run (39% buried); F 396 lines/frame, 27.6 steps/line, 29% blocked; ALL 19934 lines/frame, 1064888 steps/frame
+   1 full      pass 1  frames    1  p50  82.1  p95   82.1  p99   82.1 ms  >33ms 100.0%  cpu main p50 106.4 (present wait   0.0)  render thr   1.7  gpu* 194.8  deficit frames 1  far busy 0  resident 2501  kernel diet2  skyfill 2 res 4x4  sunfar 0 m  sunres inline  flood skip

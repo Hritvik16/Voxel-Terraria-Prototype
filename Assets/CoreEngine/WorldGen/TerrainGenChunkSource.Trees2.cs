@@ -87,6 +87,17 @@ namespace VoxelEngine.WorldGen
             }
         }
 
+        /// Releases the managed ProtoBuild[] copies (~10.6 MiB) after packing into the
+        /// unmanaged TreeLib. Runtime chunk generation reads Trees2Shared.Lib exclusively;
+        /// tests inspecting Built simply do not call this.
+        public static void ReleaseManagedBuilt()
+        {
+            lock (_lock)
+            {
+                Built = null;
+            }
+        }
+
         private static void Build(byte core)
         {
             CoreMode = core;

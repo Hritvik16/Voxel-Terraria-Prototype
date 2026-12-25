@@ -52,6 +52,14 @@ public static class SunLowReference
     public static float ShareT(int3 v, float3 camVox, float pixelAngle) =>
         1f + 2f * math.length(new float3(v) + 0.5f - camVox) * pixelAngle;
 
+    /// TASK 260 (R1): the probe coordinate every history fetch uses (SunHistFetch, SkyHistFetch, the task-56 reuse
+    /// block): the reprojected point minus the jitter of the frame that wrote the history (`_HistPrevJitter`, 0 with
+    /// `-reusejit 0` or no TAA/upscaler). Last frame's ray of pixel p ran through p + 0.5 + prevJit.
+    public static float2 HistPpf(float2 ppf, float2 prevJit) => ppf - prevJit;
+
+    /// TASK 260: the `_HistPrevJitter` RaymarchFeature binds this frame: last frame's ray jitter, or 0 with `-reusejit 0`.
+    public static float2 HistPrevJitter(bool reuseJit, float2 lastFrameJitter) => reuseJit ? lastFrameJitter : float2.zero;
+
     /// The 4 reprojection probes of SunHistFetch, in its order: the nearest pixel, its x and y neighbours toward the
     /// point, the diagonal. ppf = the point's continuous previous-frame pixel coordinate.
     public static int2[] Probes(float2 ppf)

@@ -1,0 +1,9 @@
+<html><body style="background:#111;color:#ddd;font-family:sans-serif">
+<h3>Task 271b paths: arrows = next / previous pose, Space = flip -roads 1 (paths) / -roads 0 (today) at the same camera, Z = full size</h3>
+<div id=t></div><img id=i style="max-width:100%"><script>
+var p=['town_overhead_on.png','path_forest_on.png','path_ford_on.png','town_entry_on.png'],
+q={'town_overhead_on.png':'town_overhead_off.png','path_forest_on.png':'path_forest_off.png','path_ford_on.png':'path_ford_off.png','town_entry_on.png':'town_entry_off.png'},k=0,z=0,alt=0;
+function s(){var f=p[k];if(alt&&q[f])f=q[f];document.getElementById('i').src=f;document.getElementById('i').style.maxWidth=z?'none':'100%';
+document.getElementById('t').textContent=(k+1)+'/'+p.length+'  '+f+(q[p[k]]?'   (Space: flip with '+q[p[k]]+')':'');}
+document.onkeydown=function(e){if(e.key==' '){alt=1-alt;}else if(e.key=='ArrowRight'){k=(k+1)%p.length;alt=0;}else if(e.key=='ArrowLeft'){k=(k+p.length-1)%p.length;alt=0;}else if(e.key=='z'||e.key=='Z'){z=1-z;}s();e.preventDefault();};s();
+</script></body></html>

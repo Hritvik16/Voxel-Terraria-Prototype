@@ -227,6 +227,7 @@ namespace TerrainGen
             if (map.pocket != null && map.stream != null && spec.Pockets)
                 PocketStreams.Column(in spec, in map, x, z, texelVoxels, rimY, riverHoldY, ref c);   // task 209b: the ponds' streams at rest
             if (map.town != null) Towns.Apply(in spec, in map, x, z, ref c);   // task 190: the site pads (-towns 1)
+            if (map.town != null && spec.roadsOn != 0) Roads.Apply(in spec, in map, x, z, coverTexel, ref c);   // task 271b: the paths (-roads 1)
             if (surfaceBiome && spec.MatRules)   // task 180b: the material rules replace the cover slots
                 GroundRules.Column(in spec, in map, in o, p, macro, rough, scree, coverTexel, ref c);
             else if (surfaceBiome && spec.CoverSlots)   // task 177: last, on the column's final height / water

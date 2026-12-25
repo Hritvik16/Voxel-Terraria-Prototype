@@ -1,0 +1,8 @@
+<html><body style="background:#111;color:#ddd;font-family:sans-serif">
+<h3>Task 231: arrows = pose; Space = flip ours / ALL FIVE; 1-7 = ours a b c d e all; Z = full size</h3>
+<div id=t></div><img id=i style="max-width:100%"><script>
+var p=['forest_eye', 'jungle_eye', 'walk_near', 'lowsun_forest_eye', 'lowsun_jungle_eye', 'lowsun_redwood_far1'],a=['ours','a','b','c','d','e','all'],k=0,m=0,z=0;
+function s(){var f='full_'+p[k]+'_'+a[m]+'.png';var i=document.getElementById('i');i.src=f;i.style.maxWidth=z?'none':'100%';
+document.getElementById('t').textContent=(k+1)+'/'+p.length+'  '+p[k]+'  --  '+a[m];}
+document.onkeydown=function(e){if(e.key==' '){m=(m==0)?6:0;}else if(e.key>='1'&&e.key<='7'){m=+e.key-1;}else if(e.key=='ArrowRight'){k=(k+1)%p.length;}else if(e.key=='ArrowLeft'){k=(k+p.length-1)%p.length;}else if(e.key=='z'||e.key=='Z'){z=1-z;}s();e.preventDefault();};s();
+</script></body></html>

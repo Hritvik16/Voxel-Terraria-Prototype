@@ -5,8 +5,8 @@
 // remember three separate calls.
 //
 // Per frame it does exactly three things, and nothing else:
-//   1. LightingConfig.ReloadIfChanged()  -- §8.1's hot-reload loop, so editing
-//      the JSON changes the next frame with no recompile and no restart.
+//   1. LightingConfig.PollForChange()    -- §8.1's hot-reload loop, so editing
+//      the JSON changes the game within half a second, no recompile, no restart.
 //   2. SunCycle.Advance(dt)              -- §6.5's "two animated uniforms from
 //      the in-game clock", unless the scrubber has paused it.
 //   3. LightSourceBuffer.Upload(player)  -- §3.9's CPU -> GPU light-sources row,
@@ -92,7 +92,7 @@ namespace VoxelEngine.Rendering
 
         void Update()
         {
-            if (_hotReload) LightingConfig.ReloadIfChanged();
+            if (_hotReload) LightingConfig.PollForChange();
             if (_runClock && !ClockPaused) SunCycle.Advance(Time.unscaledDeltaTime);
 
             Transform t = _centre != null ? _centre

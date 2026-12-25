@@ -1,0 +1,1 @@
+seed 42, 3x3 surface chunks at forest_eye + savanna_eye surface and above, props OFF: 0xE514954A82BAAD25

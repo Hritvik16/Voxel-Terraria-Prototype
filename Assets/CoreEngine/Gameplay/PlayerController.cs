@@ -108,8 +108,8 @@ public class PlayerController : MonoBehaviour
     {
         if (!_ready) return;
 
-        // §8.1's hot reload. Two stat() calls when nothing changed.
-        if (_hotReload && PlayerConfig.ReloadIfChanged())
+        // §8.1's hot reload: one look at the file every ConfigPoll.IntervalS.
+        if (_hotReload && PlayerConfig.PollForChange())
             _motor.Config = PlayerConfig.Active;
 
         float dt = Time.deltaTime;
@@ -169,7 +169,7 @@ public class PlayerController : MonoBehaviour
     public void DebugStep(float dt, float2 wishXZ, bool jump)
     {
         if (!_ready) return;
-        if (_hotReload && PlayerConfig.ReloadIfChanged()) _motor.Config = PlayerConfig.Active;
+        if (_hotReload && PlayerConfig.PollForChange()) _motor.Config = PlayerConfig.Active;
         _motor.Step(dt, wishXZ, jump);
         ApplyToTransform();
     }
@@ -179,7 +179,7 @@ public class PlayerController : MonoBehaviour
     public void DebugStep(float dt, in MotorInput input)
     {
         if (!_ready) return;
-        if (_hotReload && PlayerConfig.ReloadIfChanged()) _motor.Config = PlayerConfig.Active;
+        if (_hotReload && PlayerConfig.PollForChange()) _motor.Config = PlayerConfig.Active;
         _motor.Step(dt, input);
         ApplyToTransform();
     }

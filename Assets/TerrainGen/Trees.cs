@@ -195,6 +195,7 @@ namespace TerrainGen
             int tx = (cx << CELL_SHIFT) + JITTER_MARGIN + Span(h0 & 0xFFFFu, JITTER_SPAN);
             int tz = (cz << CELL_SHIFT) + JITTER_MARGIN + Span(h0 >> 16, JITTER_SPAN);
             if (tx < 0 || tz < 0 || tx >= spec.worldSizeVoxels || tz >= spec.worldSizeVoxels) return false;
+            if (Roads.NoTree(in spec, in map, tx, tz)) return false;   // task 271b: no trunk within 2.5 m of a path (-roads 1)
             int forced = spec.treesOn - 2;   // task 188: >= 0 = the test-only ADVERSARIAL cover (TerrainSpec.treesOn)
             int plane = map.trees[Ores.CellIndex(tx, tz, spec.mapCells, spec.mapCellVoxels)];
             if (plane == 0 && forced < 0) return false;

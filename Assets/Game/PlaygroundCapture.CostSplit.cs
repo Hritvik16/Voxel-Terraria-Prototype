@@ -27,6 +27,13 @@
 //             fluid_off  Playground.DebugSuspendFluidSim = true
 //             ups_none   UpscalerSelect none at the same rows (540: gate 960x540, plain blit)
 //             hud_off    Playground.DebugHideUi + minimap hidden
+//             fsr3_j0    (task 254, capture-only, -costarms) FSR 3 with zero jitter (RaymarchFeature.Fsr3ZeroJitter)
+//             j0_sunoff / j0_skyfill0 (task 257, capture-only, STACKED) fsr3_j0 + sun_off / fsr3_j0 + skyfill0: does the
+//                        jitter's cost live in the sun or in sky fill? With -raystats 1 the j0 arms also get a counter window.
+//             reusejit_off (task 260, capture-only) the history probes ignore last frame's jitter (RaymarchFeature.ReuseJit
+//                        false = the pre-260 lookup); FULL keeps the launch's -reusejit. -raystats 1 gives it a counter window.
+//             reusesub_on / reusesub_off (task 262, capture-only) R3 on / off (RaymarchFeature.ReuseSub); FULL keeps the launch's
+//                        -reusesub (default 0). -raystats 1 gives reusesub_on a counter window.
 //           plus tiny_gate, a DIAGNOSTIC: no upscaler, 256x144 march -- the
 //           CPU + fixed-cost floor (cpuMainThreadFrameTime tracks wall time on
 //           Metal and its present wait reads 0, so it cannot say CPU vs GPU).
@@ -172,6 +179,16 @@
 //            The sun arms move the clock only on paths that carry the launch's start hours (not torch / cliff1 / -costsun).
 //            -coststillarms a,b,..: STILL-ONLY arms (one still each, after the timed arms, not timed, not in the table).
 //            -costtimedpaths p,q: only these paths run the timed arms; every other path takes FULL's still + the still arms.
+//   TASK 252b (performance; AMENDMENT_8_18 sec. 6's 247b kill test, capture only): arms suncontact (the far-shading primary's
+//            tier-0 sun ray capped at 8 cells = 8.18's contact ray, no roof skip / coarse steps / task 133 continuation, + 8
+//            dummy taps of a 1x1 texture: the cached lookup's per-face LOWER bound) and suncontactnear (the same, faces < 12.8 m
+//            cap at 8 + 128 cells: the near zone's leg on EVERY near face, an UPPER bound). Both run every face every frame
+//            (temporal sun reuse 1 in 1, -sunres 1), as the cache's lookup would; task 80's shell-hit ray is unchanged.
+//            With -raystats 1 their first pass also prints a [raystats] window (as FULL's).
+//   TASK 264 (performance, capture only): arm clock (and clock_sc0 = cache off) = FULL with the SUN CLOCK RUNNING at play's
+//            20-minute day (0.02 h per real second) through the run's settle + timed window, so the cached sun shadow's slots
+//            rotate as in play (a paused clock never rotates them). The run starts half its length before the path's hours
+//            (still there for the 30 settle frames), so its middle is the pose's sun; the hours go back afterwards.
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -322,7 +339,8 @@ public partial class PlaygroundCapture
                   $"cpu main p50 {Pct(r.cpuMain, 0.5f),5:F1} (present wait {Pct(r.presentWait, 0.5f),5:F1})  render thr {Pct(r.render, 0.5f),5:F1}  " +
                   $"gpu* {Pct(r.gpu, 0.5f),5:F1}  deficit frames {r.deficitFrames}  far busy {r.farBusyFrames}  resident {store.ResidentCount}  " +
                   $"kernel {(RaymarchFeature.ShellDiagDrawnLastFrame ? "diag" : RaymarchFeature.Diet2RoofDrawnLastFrame ? "diet2+roof" : RaymarchFeature.SunDeferDrawnLastFrame ? "diet2+sun" : RaymarchFeature.Diet2DrawnLastFrame ? "diet2" : "lean")}  " +
-                  $"skyfill {RaymarchFeature.SkyFill} res {(RaymarchFeature.SkyFillResDrawnLastFrame == 0 ? "inline" : RaymarchFeature.SkyFillResDrawnLastFrame + "x" + RaymarchFeature.SkyFillResDrawnLastFrame)}  sunfar {RaymarchFeature.SunFarM:0.#} m  sunres {(RaymarchFeature.SunResDrawnLastFrame == 0 ? "inline" : RaymarchFeature.SunResDrawnLastFrame + "x" + RaymarchFeature.SunResDrawnLastFrame)}  flood {(RaymarchFeature.FloodTwinDrawnLastFrame ? "twin" : RaymarchFeature.FloodTwinSkippedLastFrame ? "skip" : "-")}");   // task 227, 228, 229, 232
+                  $"skyfill {RaymarchFeature.SkyFill} res {(RaymarchFeature.SkyFillResDrawnLastFrame == 0 ? "inline" : RaymarchFeature.SkyFillResDrawnLastFrame + "x" + RaymarchFeature.SkyFillResDrawnLastFrame)}  sunfar {RaymarchFeature.SunFarM:0.#} m  sunres {(RaymarchFeature.SunResDrawnLastFrame == 0 ? "inline" : RaymarchFeature.SunResDrawnLastFrame + "x" + RaymarchFeature.SunResDrawnLastFrame)}  flood {(RaymarchFeature.FloodTwinDrawnLastFrame ? "twin" : RaymarchFeature.FloodTwinSkippedLastFrame ? "skip" : "-")}  reusesub {RaymarchFeature.ReuseSubDrawnLastFrame} ({RaymarchFeature.ReuseSubBytes / 1024} KB)" +
+                  (RaymarchFeature.SunContactArm != 0 ? $"  suncontact {RaymarchFeature.SunContactArm} sunreuse 1 in {RaymarchFeature.ShadowReusePeriod}" : ""));   // task 227, 228, 229, 232, 252b
                 if (RaymarchFeature.ShadowRoofSkip || RaymarchFeature.DebugRoofBuildOnly) L($"     {RaymarchFeature.RoofIncSummary()}");   // task 168
                 File.WriteAllText(Path.Combine(root, "costsplit.txt"), _log.ToString());
             }
@@ -362,6 +380,8 @@ public partial class PlaygroundCapture
             }
             t.AppendLine();
         }
+        yield return SunCacheDemo(stills, pg, cam, acd, sm, far, store);   // task 256: -suncachedemo 1
+        CostApply("full");
         L("");
         L("COST SPLIT TABLES (gpu* = FrameTimingManager gpuFrameTime, inflated ~2.6x on this Mac: relative only)");
         L(tables.ToString());
@@ -397,13 +417,19 @@ public partial class PlaygroundCapture
     /// FULL (play's frame at CostRows rows) with exactly one thing switched off.
     private static void CostApply(string arm)
     {
+        arm = CostSunCacheApply(arm);   // task 256: suncache_off / "<arm>_sc0" (PlaygroundCapture.SunCache.cs)
         // Task 225: shade15..shade18 = the SHADE TERMS debug views (stills only, no upscaler so the codes stay whole).
         int shadeView = arm.StartsWith("shade") && int.TryParse(arm.Substring(5), out int sv) && sv >= 15 && sv <= 18 ? sv : 0;
         UpscalerSelect.Apply(arm == "ups_none" || arm == "tiny_gate" || shadeView != 0 ? UpscalerSelect.Kind.None : UpscalerSelect.Kind.Fsr3, CostRows, false);
         // tiny_gate: a DIAGNOSTIC, not one thing off -- no upscaler and a 256x144
         // march (7% of 540's pixels): what is left is the CPU + fixed-cost floor
         if (arm == "tiny_gate") RaymarchFeature.CustomGateResolution = new Vector2Int(256, 144);
-        RaymarchFeature.ShadowQualityLevel = (arm == "sun_off" || arm == "skysun_off" || arm == "sunshells_off" || arm == "ceiling") ? 3 : arm == "halfres" ? 1 : _costBaseShadow;
+        // Task 254: fsr3_j0 = FSR 3 with NO sub-pixel jitter (FSR told 0 too; task 166's capture-only switch). Every other arm
+        // (FULL too) sets it back to false = play's jittered FSR 3, so nothing leaks past the arm.
+        RaymarchFeature.Fsr3ZeroJitter = arm == "fsr3_j0" || arm == "j0_sunoff" || arm == "j0_skyfill0";   // task 257: stacked j0 arms
+        RaymarchFeature.ReuseJit = arm != "reusejit_off" && _costBaseReuseJit;   // task 260
+        RaymarchFeature.ReuseSub = arm == "reusesub_on" || (arm != "reusesub_off" && _costBaseReuseSub);   // task 262
+        RaymarchFeature.ShadowQualityLevel = (arm == "sun_off" || arm == "j0_sunoff" || arm == "skysun_off" || arm == "sunshells_off" || arm == "ceiling") ? 3 : arm == "halfres" ? 1 : _costBaseShadow;
         RaymarchFeature.Rung1DistanceOverrideM = arm == "halfres" ? 0.001f : _costBaseRung1;
         RaymarchFeature.TorchShadowsOverride = arm == "torch_off" ? 0 : _costBaseTorch;
         RaymarchFeature.ShadowRoofSkip = arm == "roof_on" || arm == "roof_full" || (arm != "roof_off" && _costBaseRoof);
@@ -450,7 +476,10 @@ public partial class PlaygroundCapture
         // Task 118: clampN = the voxel sun-shadow clamp at N m (see the header).
         RaymarchFeature.ShadowMaxDistanceOverrideM = CostClampM(arm, out float clampM) ? clampM : _costBaseClamp;
         // Task 124: reuseN = temporal sun-shadow reuse one frame in N (see the header).
-        RaymarchFeature.ShadowReusePeriod = CostReuseN(arm, out int reuseN) ? reuseN : _costBaseReuse;
+        // Task 252b: suncontact / suncontactnear (see the header): every face every frame, the inline sun path.
+        int sunContact = arm == "suncontact" ? 1 : arm == "suncontactnear" ? 2 : 0;
+        RaymarchFeature.SunContactArm = sunContact;
+        RaymarchFeature.ShadowReusePeriod = sunContact != 0 ? 1 : CostReuseN(arm, out int reuseN) ? reuseN : _costBaseReuse;
         RaymarchFeature.UseLODCascade = arm != "tiers_off";
         // Task 75: see_on turns see-through liquids ON; FULL keeps the launch's
         // value (OFF unless -seethrough 1), so saved = OFF - ON (negative = its cost).
@@ -468,7 +497,7 @@ public partial class PlaygroundCapture
         // Task 229: floodnear_off / tf_twin = the flood twin whenever the flood is Ready (before 229); FULL keeps the launch's -floodnear.
         RaymarchFeature.FloodNearOnly = arm != "floodnear_off" && arm != "tf_twin" && _costBaseFloodNear;
         if (VoxelEngine.Rendering.TorchFloodPool.Enabled != floodWant) VoxelEngine.Rendering.TorchFloodPool.SetEnabled(floodWant);
-        RaymarchFeature.SkyFill = arm == "skyfill0" ? 0 : _costBaseSkyFill;
+        RaymarchFeature.SkyFill = (arm == "skyfill0" || arm == "j0_skyfill0") ? 0 : _costBaseSkyFill;   // task 257: + j0_skyfill0
         RaymarchFeature.FoliageOut = arm != "foliage_off" && _costBaseFoliage;   // task 245 (needs -foliageout 1 at launch)
         RaymarchFeature.FoliageEps = arm.StartsWith("foliage_e") && int.TryParse(arm.Substring(9), out int fe) && fe > 0 ? 1f / fe : _costBaseFoliageEps;   // foliage_eN: eps 1/N
         // Task 227: sfres1 = task 193's inline sky fill (one ray per pixel), sfres2 / sfres4 = the low-res trace pass.
@@ -478,7 +507,7 @@ public partial class PlaygroundCapture
             : arm.StartsWith("sunfar") && float.TryParse(arm.Substring(6), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sfm)
                 ? RaymarchFeature.ValidSunFar(sfm) : _costBaseSunFar;
         // Task 232: sunres_off = today's sun path; sunres2 / sunres4 = the low-res sun; else the launch's -sunres.
-        RaymarchFeature.SunRes = arm == "sunres_off" ? 1 : arm == "sunres2" ? 2 : arm == "sunres4" ? 4 : _costBaseSunRes;
+        RaymarchFeature.SunRes = arm == "sunres_off" || sunContact != 0 ? 1 : arm == "sunres2" ? 2 : arm == "sunres4" ? 4 : _costBaseSunRes;
         // Task 225: lookfix_off (both off = before 225), lookexact_off, skylinear_off (FULL keeps the launch's values).
         RaymarchFeature.LookExactSrgb = arm != "lookfix_off" && arm != "lookexact_off" && _costBaseLookExact;
         RaymarchFeature.SkyShareLinear = arm != "lookfix_off" && arm != "skylinear_off" && _costBaseSkyLinear;
@@ -599,6 +628,8 @@ public partial class PlaygroundCapture
     private static bool _costBaseRoof;
     private static bool _costBaseRing, _costBaseRingSet;   // task 168e
     private static bool _costBaseSunDefer;   // task 168c
+    private static bool _costBaseReuseJit = RaymarchFeature.ReuseJit;   // task 260: the launch's -reusejit
+    private static bool _costBaseReuseSub = RaymarchFeature.ReuseSub;   // task 262: the launch's -reusesub
     private static bool _costBaseRoofInc = true;   // task 168: the launch's -roofinc
     private static float _costBaseRung1;
     private static bool _costBaseHalf, _costBaseSee, _costBaseFarShade, _costBaseSkyExit, _costBaseColLeap, _costBasePrepass, _costBaseNearSh, _costBaseDiet, _costBaseHoleLeap, _costBaseHeightBound, _costBaseDiet2, _costBaseSkyProbe;
@@ -804,6 +835,11 @@ public partial class PlaygroundCapture
         Playground.DebugSuspendFluidSim = true;
         yield return NearSettle(far, sm);
         CostApply(r.arm);
+        // Task 264: arm clock / clock_sc0 -- the sun clock runs at play's 20-minute day during the run (see the header).
+        bool clockRun = r.arm == "clock" || r.arm == "clock_sc0";
+        const float ClockHoursPerSecond = 24f / 1200f;
+        float clockH0 = SunCycle.Hours;
+        if (clockRun) SunCycle.SetHours(clockH0 - 0.5f * (CostSettle + timed) * ClockHoursPerSecond);
         acd.resetHistory = true;
         yield return Frames(30);
         if (still != null)
@@ -941,8 +977,10 @@ public partial class PlaygroundCapture
                 CostApply(r.arm);
             }
             yield return CostFarCounters(r.arm);
+            yield return CostSunCacheCounters(r.arm, path.name);   // task 256 (no-op without -suncache 1)
             // Task 244: -raystats 1 -- the ray-work counters at this pose, FULL's first pass, play's upscaler and rows.
-            if (CostRayStats && (r.arm == "full" || r.arm.StartsWith("foliage_"))) yield return CostRayStatsWindow(path.name + (r.arm == "full" ? "" : " [" + r.arm + "]"));   // task 245: + foliage arms
+            // Task 257: + the jitter arms' first pass (history hit rates with and without the jitter).
+            if (CostRayStats && (r.arm == "full" || r.arm.StartsWith("foliage_") || ((r.arm.StartsWith("suncontact") || r.arm == "fsr3_j0" || r.arm.StartsWith("j0_") || r.arm == "reusejit_off" || r.arm == "reusesub_on" || r.arm == "suncache_off" || r.arm.EndsWith("_sc0")) && r.pass == 0))) yield return CostRayStatsWindow(path.name + (r.arm == "full" ? "" : " [" + r.arm + "]"));   // task 245: + foliage arms
             acd.resetHistory = true;
             yield return Frames(10);
         }
@@ -956,6 +994,7 @@ public partial class PlaygroundCapture
             yield return null;
             float dt = Time.unscaledDeltaTime;
             t += dt;
+            if (clockRun) SunCycle.SetHours(SunCycle.Hours + dt * ClockHoursPerSecond);   // task 264
             FrameTimingManager.CaptureFrameTimings();
             if (t <= CostSettle) continue;
             r.ms.Add(dt * 1000f);
@@ -969,6 +1008,7 @@ public partial class PlaygroundCapture
             if (sm.LoadDeficit() > 0) r.deficitFrames++;
             if (far.Busy) r.farBusyFrames++;
         }
+        if (clockRun) SunCycle.SetHours(clockH0);   // task 264: the pose's sun again
         Playground.DebugSuspendFluidSim = true;
     }
 }

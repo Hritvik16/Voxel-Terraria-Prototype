@@ -268,6 +268,22 @@ namespace VoxelEngine.Simulation
         /// exactly-once and ordering guarantees; see that file's header.
         private OpDrainCursor _cursor;
 
+        // Wake dedup (task 270b3): a direct-mapped cache of the cells ApplyRange has already asked to wake, emptied by
+        // bumping the generation. A batch's neighbourhoods overlap, and a repeat request inside ONE ApplyRange changes
+        // nothing: FluidWakeQueue keeps the first stamp, the mirror epoch and the CA clock stand still, and a pool
+        // that refused the tile (or gave it to a nearer one) would refuse it again. A lost cache entry only repeats it.
+        private const int WakeCacheSize = 4096;
+        private const int WakeCacheMask = WakeCacheSize - 1;
+        private readonly int3[] _wakeCacheCoord = new int3[WakeCacheSize];
+        private readonly uint[] _wakeCacheGen = new uint[WakeCacheSize];
+        private uint _wakeGen;
+
+        // Task 270b6 (from agy/improvements wave 5): this apply's writes as boxes, per chunk for the sun cache and per
+        // brick for the torch flood (FluidWriteCoalescer).
+        private readonly FluidWriteCoalescer _boxes = new FluidWriteCoalescer();
+        public long SunCacheBoxesNotified => _boxes.SunBoxes;
+        public long TorchBrickBoxesNotified => _boxes.TorchBoxes;
+
         /// Ops waiting to be applied on a later frame.
         public int PendingOps => _cursor.Remaining;
         public int MaxPendingSeen { get; private set; }
@@ -481,6 +497,13 @@ namespace VoxelEngine.Simulation
         private int ApplyRange(int from, int to)
         {
             int appliedOps = 0;
+            uint wakeGen = ++_wakeGen;
+            if (wakeGen == 0u)
+            {
+                Array.Clear(_wakeCacheGen, 0, WakeCacheSize);
+                wakeGen = _wakeGen = 1u;
+            }
+            _boxes.Begin(VoxelEngine.Rendering.SunCache.Active != null, VoxelEngine.Rendering.TorchFloodPool.HasActiveTorches);
             {
                 for (int i = from; i < to; i++)
                 {
@@ -523,9 +546,16 @@ namespace VoxelEngine.Simulation
                     // is -- which is the behaviour Phase 5d defined as correct
                     // BEFORE measuring, and what already happens when the whole
                     // region is evicted.
-                    if (!_store.IsResident(CoordMath.VoxelToChunk(op.Dst)) ||
-                        (op.HasSrc && !_store.IsResident(CoordMath.VoxelToChunk(op.Src))))
+                    int3 dstChunk = CoordMath.VoxelToChunk(op.Dst);
+                    if (!_store.IsResident(dstChunk))
                     { OpsDroppedNonResident++; continue; }
+                    int3 srcChunk = dstChunk;
+                    if (op.HasSrc)
+                    {
+                        srcChunk = CoordMath.VoxelToChunk(op.Src);
+                        if (!srcChunk.Equals(dstChunk) && !_store.IsResident(srcChunk))
+                        { OpsDroppedNonResident++; continue; }
+                    }
 
                     if (_store.GetVoxel(op.Dst) != op.ExpectedAtDst) { StaleOpsDropped++; continue; }
                     if (op.HasSrc && _store.GetVoxel(op.Src) != op.NewMaterial)
@@ -535,8 +565,9 @@ namespace VoxelEngine.Simulation
                     // marks the chunk dirty and delta-dirty itself, so the
                     // clipmap upload (§3.7) and the save (§4.2) both follow.
                     _store.SetVoxel(op.Dst, op.NewMaterial);
-                    if ((op.ExpectedAtDst == 0) != (op.NewMaterial == 0))
-                        VoxelEngine.Rendering.TorchFloodPool.NotifyVoxelChanged(op.Dst);   // task 165: air opened/closed (no-op while OFF)
+                    if (_boxes.Sun) _boxes.SunVoxel(op.Dst, dstChunk);   // task 270b6
+                    if (_boxes.Torch && (op.ExpectedAtDst == 0) != (op.NewMaterial == 0))
+                        _boxes.TorchVoxel(op.Dst);   // task 165: air opened/closed (270b6: coalesced per brick)
                     OnVoxelApplied?.Invoke(op.Dst);
                     AppliedVoxelWrites++;
                     if (op.HasSrc)
@@ -544,9 +575,11 @@ namespace VoxelEngine.Simulation
                         // A §2.7 density SWAP hands src the lighter fluid that
                         // was at dst (validated above as ExpectedAtDst); a move
                         // vacates it. Both halves or neither, as always.
-                        _store.SetVoxel(op.Src, op.IsSwap ? op.ExpectedAtDst : (byte)0);
-                        if ((op.NewMaterial == 0) != ((op.IsSwap ? op.ExpectedAtDst : (byte)0) == 0))
-                            VoxelEngine.Rendering.TorchFloodPool.NotifyVoxelChanged(op.Src);   // task 165
+                        byte srcNew = op.IsSwap ? op.ExpectedAtDst : (byte)0;
+                        _store.SetVoxel(op.Src, srcNew);
+                        if (_boxes.Sun) _boxes.SunVoxel(op.Src, srcChunk);
+                        if (_boxes.Torch && (op.NewMaterial == 0) != (srcNew == 0))
+                            _boxes.TorchVoxel(op.Src);   // task 165
                         OnVoxelApplied?.Invoke(op.Src);
                         AppliedVoxelWrites++;
                     }
@@ -568,14 +601,34 @@ namespace VoxelEngine.Simulation
                     // shuffle forever (PHASE_5A_COMPLETION.md §5.2).
                     if (wake)
                     {
-                        _sim.RequestWakeNeighbourhood(op.Dst);
-                        if (op.HasSrc) _sim.RequestWakeNeighbourhood(op.Src);
+                        WakeNeighbourhoodDedup(op.Dst, wakeGen);
+                        if (op.HasSrc) WakeNeighbourhoodDedup(op.Src, wakeGen);
                     }
                     appliedOps++;
                 }
             }
+            _boxes.Flush();
 
             return appliedOps;
+        }
+
+        private void WakeNeighbourhoodDedup(int3 center, uint gen)
+        {
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int3 v = center + new int3(dx, dy, dz);
+                uint h = unchecked((uint)v.x * 73856093u)
+                       ^ unchecked((uint)v.y * 19349663u)
+                       ^ unchecked((uint)v.z * 83492791u);
+                int slot = (int)((h ^ (h >> 16)) & WakeCacheMask);
+                if (_wakeCacheGen[slot] == gen && _wakeCacheCoord[slot].Equals(v))
+                    continue;
+                _wakeCacheGen[slot] = gen;
+                _wakeCacheCoord[slot] = v;
+                _sim.RequestWake(v);
+            }
         }
 
         /// Blocks until every outstanding readback has landed and been applied.

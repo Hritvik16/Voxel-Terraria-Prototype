@@ -1,0 +1,88 @@
+UPSCALER CLIPS -- 2026-11-22_021530
+device Apple M1  screen 1920x1080  RELEASE  preset Quality  temporal shadows ON
+captured frame 1920x1080 (Screen 1920x1080, FullScreenWindow)
+bootstrapper transform: 0 children, camera is child: False
+
+COST SPLIT (task 57): 7.09 h, sun elevation 16 deg; FULL = fsr3 432 rows pinned, HUD + minimap on, fluid on; roof skip OFF; shadow res full; shadow rung 0, torch rays override -1 (config 4), temporal shadows ON (1 in 4), far shadows ON, cascade True
+order: F, then per arm X X F; each run 3 s settle + 20 s timed, real time, no capture
+walk_open: arc start candidates (angle on the circle: median free distance): 23:4m 45:1500m 68:4m 90:4m 113:160m 135:28m 158:4m 180:68m 203:8m -> 45 deg
+
+== walk_near: MODE=walk circle centre (4016, 860, 4000) r 150 m, arc from 103 deg, 5 m/s, heading yaw 257 -> 242 (sun yaw 77)  (sun 16 deg at 7.09 h)
+  streaming pinned at the middle pose (3962.9, 868.5, 4140.1): resident 3416, deficit 0
+  [shells] fill wait 40 s (cap 40 s); stored/missing/in flight:  s1 2170/0/0  s2 1405/762/3  s3 10/1648/5  s4 0/987/0  s5 0/489/0  s6 0/182/0  s7 0/16/0   total stored 3585, missing 4084, pending 0; requested 3774, generated 3766 (52 ms each on a worker), dropped stale 7, over-budget frames 0 (of 1817)
+  [shells] complete at (s; - = not within the wait):  s1 29  s2 -  s3 -  s4 -  s5 -  s6 -  s7 -
+    [sun full] reuse 1 in 4; clamp inherit (primary ray's 0 m); voxel shadow rays traced/frame 0, steps/frame 0 (0.0/ray)
+    [far full] far rays/frame 0 (from shells: past-last 0, absent 0, cap / sky exit 0; FarStartT 0), far hits/frame 0; PRIMARY steps/frame 0 (0.0/ray); SHADOW rays/frame 0, steps/frame 0 (0.0/ray); mean far start 0 m
+    [shell full] pixels/frame 331,776; PRIMARY hit rays 0 (0.0%) iters 0 (0.0/ray); PRIMARY no-hit rays 0 (0.0%) iters 0 (0.0/ray); tier-0 leaps 0 (0% of primary iters); SHADOW rays 0 iters 0 (0.0/ray); all shell iters/pixel 0.00
+    [shell full] primary iters by step: tier-0 leap 0%, air chunk 0%, air brick 0%, cell / end 0%; reads per primary iter: directory 0.00, page 0.00
+    [shell full] air-brick mask: empty groups crossed in one leap 0/frame (0% of primary iters)
+    [shell full] sky rays 0/frame (0.0% of pixels), shell iters 0 (0.0/sky ray); ended by the sky exit 0 (0%); exit ON, shell top y 1065.6 m, far max h 1099.3 m
+    [shell full] column sky leaps 0/frame (0% of primary iters), whole chunk 0; leap OFF; pre-pass ON (9.9 MB scratch)
+    [nearsh full] ON: near sun rays handed on to the shells 0/frame (0% of traced), shell iters 0 (0.0/ray), blocked by the shells 0 (0.0%)
+    [nearsh full] tier-0 chunk leaps 0/frame (0% of their iters, 0.0/ray), of them in the hole box 0 (0%); hole leap OFF; height bound OFF
+  [suncache] walk_near [full] drawn ON: [suncache] frames 32: lines/frame mean 560 max 17920 (last 0); dirty 0 (boxes 0), cur 0, stale 17920 (chunks 0), next 0; budget 32768 hits 0; resets 0 rotations 0; per map N0 0 N1 0 N2 0 N3 0 F 17920
+  [suncache] build kernel (32 frames): N0 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N2 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N3 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); F 560 lines/frame, 25.9 steps/line, 2% blocked; 
+  [suncache] tiles held (cur): N0 736 N1 672 N2 1024 N3 832 F 70 | GPU bytes 15.12 MiB
+   1 full      pass 1  frames    1  p50  26.2  p95   26.2  p99   26.2 ms  >33ms   0.0%  cpu main p50  19.5 (present wait   0.0)  render thr   1.4  gpu*   0.0  deficit frames 0  far busy 0  resident 3416  kernel diet2  skyfill 2 res 4x4  sunfar 0 m  sunres inline  flood skip
+    [sun suncache_off] reuse 1 in 4; clamp inherit (primary ray's 0 m); voxel shadow rays traced/frame 83,011, steps/frame 1,430,953 (17.2/ray)
+    [far suncache_off] far rays/frame 0 (from shells: past-last 0, absent 0, cap / sky exit 0; FarStartT 0), far hits/frame 0; PRIMARY steps/frame 0 (0.0/ray); SHADOW rays/frame 0, steps/frame 0 (0.0/ray); mean far start 0 m
+    [shell suncache_off] pixels/frame 331,776; PRIMARY hit rays 0 (0.0%) iters 0 (0.0/ray); PRIMARY no-hit rays 0 (0.0%) iters 0 (0.0/ray); tier-0 leaps 0 (0% of primary iters); SHADOW rays 0 iters 0 (0.0/ray); all shell iters/pixel 0.00
+    [shell suncache_off] primary iters by step: tier-0 leap 0%, air chunk 0%, air brick 0%, cell / end 0%; reads per primary iter: directory 0.00, page 0.00
+    [shell suncache_off] air-brick mask: empty groups crossed in one leap 0/frame (0% of primary iters)
+    [shell suncache_off] sky rays 0/frame (0.0% of pixels), shell iters 0 (0.0/sky ray); ended by the sky exit 0 (0%); exit ON, shell top y 1065.6 m, far max h 1099.3 m
+    [shell suncache_off] column sky leaps 0/frame (0% of primary iters), whole chunk 0; leap OFF; pre-pass ON (9.9 MB scratch)
+    [nearsh suncache_off] ON: near sun rays handed on to the shells 83,010/frame (100% of traced), shell iters 830,098 (10.0/ray), blocked by the shells 0 (0.0%)
+    [nearsh suncache_off] tier-0 chunk leaps 0/frame (0% of their iters, 0.0/ray), of them in the hole box 0 (0%); hole leap OFF; height bound OFF
+  [suncache] walk_near [suncache_off] drawn OFF: [suncache] frames 0: lines/frame mean 0 max 0 (last 0); dirty 0 (boxes 0), cur 0, stale 0 (chunks 0), next 0; budget 32768 hits 0; resets 0 rotations 0; per map N0 0 N1 0 N2 0 N3 0 F 0
+  [suncache] build kernel (32 frames): N0 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N2 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N3 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); F 0 lines/frame, 0.0 steps/line, 0% blocked; 
+  [suncache] tiles held (cur): N0 1024 N1 1024 N2 1024 N3 832 F 70 | GPU bytes 15.12 MiB
+     still arm suncache_off: sun 16 deg, skypale ON, grade ON
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 180,401 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 97,716 refused 0 (124.2 MB), in use 92,643, sealed 12,864 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2294.3 MB, peak 2556.8 MB of the 3,000 MB cap
+
+== cliff1: still pose, eye (5217.2, 531.2, 4768.8) (1.6 m over the ground; task 131's cliff1 A was 531.6), yaw 284, pitch 5 up  (sun 30 deg at 15.95 h)
+  streaming pinned at the middle pose (5217.2, 531.2, 4768.8): resident 2433, deficit 654
+  [shells] fill wait 40 s (cap 40 s); stored/missing/in flight:  s1 2170/0/0  s2 1561/603/6  s3 418/1581/2  s4 0/987/0  s5 0/480/0  s6 0/182/0  s7 0/16/0   total stored 4149, missing 3849, pending 0; requested 8089, generated 8081 (113 ms each on a worker), dropped stale 15, over-budget frames 0 (of 6406)
+  [shells] complete at (s; - = not within the wait):  s1 0  s2 -  s3 -  s4 -  s5 -  s6 -  s7 -
+    [sun full] reuse 1 in 4; clamp inherit (primary ray's 0 m); voxel shadow rays traced/frame 0, steps/frame 0 (0.0/ray)
+    [far full] far rays/frame 6,737 (from shells: past-last 0, absent 3,029, cap / sky exit 3,708; FarStartT 0), far hits/frame 0; PRIMARY steps/frame 6,876 (1.0/ray); SHADOW rays/frame 0, steps/frame 0 (0.0/ray); mean far start 1052 m
+    [shell full] pixels/frame 331,776; PRIMARY hit rays 39,972 (12.0%) iters 3,606,409 (90.2/ray); PRIMARY no-hit rays 6,737 (2.0%) iters 486,523 (72.2/ray); tier-0 leaps 438,258 (11% of primary iters); SHADOW rays 39,972 iters 665,598 (16.7/ray); all shell iters/pixel 14.34
+    [shell full] primary iters by step: tier-0 leap 11%, air chunk 6%, air brick 58%, cell / end 25%; reads per primary iter: directory 0.11, page 0.62
+    [shell full] air-brick mask: empty groups crossed in one leap 0/frame (0% of primary iters)
+    [shell full] sky rays 6,737/frame (2.0% of pixels), shell iters 486,523 (72.2/sky ray); ended by the sky exit 3,708 (55%); exit ON, shell top y 1065.6 m, far max h 1099.3 m
+    [shell full] column sky leaps 0/frame (0% of primary iters), whole chunk 0; leap OFF; pre-pass ON (9.9 MB scratch)
+    [nearsh full] ON: near sun rays handed on to the shells 0/frame (0% of traced), shell iters 0 (0.0/ray), blocked by the shells 0 (0.0%)
+    [nearsh full] tier-0 chunk leaps 0/frame (0% of their iters, 0.0/ray), of them in the hole box 0 (0%); hole leap OFF; height bound OFF
+  [suncache] cliff1 [full] drawn ON: [suncache] frames 32: lines/frame mean 792 max 25344 (last 0); dirty 0 (boxes 0), cur 0, stale 25344 (chunks 0), next 0; budget 32768 hits 0; resets 0 rotations 0; per map N0 0 N1 0 N2 0 N3 0 F 25344
+  [suncache] build kernel (32 frames): N0 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N2 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N3 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); F 792 lines/frame, 34.9 steps/line, 37% blocked; 
+  [suncache] tiles held (cur): N0 608 N1 608 N2 576 N3 1024 F 99 | GPU bytes 15.12 MiB
+   1 full      pass 1  frames    1  p50 120.8  p95  120.8  p99  120.8 ms  >33ms 100.0%  cpu main p50  35.3 (present wait   0.0)  render thr   1.5  gpu*   0.0  deficit frames 1  far busy 0  resident 2387  kernel diet2  skyfill 2 res 4x4  sunfar 0 m  sunres inline  flood skip
+    [sun suncache_off] reuse 1 in 4; clamp inherit (primary ray's 0 m); voxel shadow rays traced/frame 153,790, steps/frame 2,694,976 (17.5/ray)
+    [far suncache_off] far rays/frame 6,736 (from shells: past-last 0, absent 0, cap / sky exit 6,736; FarStartT 0), far hits/frame 0; PRIMARY steps/frame 0 (0.0/ray); SHADOW rays/frame 0, steps/frame 0 (0.0/ray); mean far start 1192 m
+    [shell suncache_off] pixels/frame 331,776; PRIMARY hit rays 39,964 (12.0%) iters 3,606,008 (90.2/ray); PRIMARY no-hit rays 6,736 (2.0%) iters 492,934 (73.2/ray); tier-0 leaps 438,185 (11% of primary iters); SHADOW rays 39,964 iters 665,459 (16.7/ray); all shell iters/pixel 14.36
+    [shell suncache_off] primary iters by step: tier-0 leap 11%, air chunk 6%, air brick 58%, cell / end 25%; reads per primary iter: directory 0.11, page 0.62
+    [shell suncache_off] air-brick mask: empty groups crossed in one leap 0/frame (0% of primary iters)
+    [shell suncache_off] sky rays 6,736/frame (2.0% of pixels), shell iters 492,934 (73.2/sky ray); ended by the sky exit 6,736 (100%); exit ON, shell top y 1126.4 m, far max h 1099.3 m
+    [shell suncache_off] column sky leaps 0/frame (0% of primary iters), whole chunk 0; leap OFF; pre-pass ON (9.9 MB scratch)
+    [nearsh suncache_off] ON: near sun rays handed on to the shells 26,921/frame (18% of traced), shell iters 1,384,037 (51.4/ray), blocked by the shells 26,920 (100.0%)
+    [nearsh suncache_off] tier-0 chunk leaps 0/frame (0% of their iters, 0.0/ray), of them in the hole box 0 (0%); hole leap OFF; height bound OFF
+  [suncache] cliff1 [suncache_off] drawn OFF: [suncache] frames 0: lines/frame mean 0 max 0 (last 0); dirty 0 (boxes 0), cur 0, stale 0 (chunks 0), next 0; budget 32768 hits 0; resets 0 rotations 0; per map N0 0 N1 0 N2 0 N3 0 F 0
+  [suncache] build kernel (32 frames): N0 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N1 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N2 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); N3 0 lines/frame, 0.0 steps/line, 0% with a run (0% buried); F 0 lines/frame, 0.0 steps/line, 0% blocked; 
+  [suncache] tiles held (cur): N0 608 N1 608 N2 576 N3 1024 F 99 | GPU bytes 15.12 MiB
+     still arm suncache_off: sun 30 deg, skypale ON, grade ON
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 495,753 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 247,956 refused 0 (124.2 MB), in use 247,956, sealed 112,544 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2401.1 MB, peak 2556.8 MB of the 3,000 MB cap
+
+COST SPLIT TABLES (gpu* = FrameTimingManager gpuFrameTime, inflated ~2.6x on this Mac: relative only)
+walk_near
+arm        p50    p95    p99 ms  >33ms%   pass1/pass2 p50   FULL before/after p50   saved p50 ms   noise (|FULL b - a|)   cpu main p50 / present wait   gpu* p50
+full       26.2   26.2   26.2     0.0    1 runs: 26.2   (range 0.0)   cpu 19.5 / 0.0   gpu* 0.0
+
+cliff1
+arm        p50    p95    p99 ms  >33ms%   pass1/pass2 p50   FULL before/after p50   saved p50 ms   noise (|FULL b - a|)   cpu main p50 / present wait   gpu* p50
+full      120.8  120.8  120.8   100.0    1 runs: 120.8   (range 0.0)   cpu 35.3 / 0.0   gpu* 0.0
+
+
+
+power before: Now drawing from 'AC Power'  -InternalBattery-0 (id=25100387)	100%; charged; 0:00 remaining present: true 
+power after:  Now drawing from 'AC Power'  -InternalBattery-0 (id=25100387)	100%; charged; 0:00 remaining present: true 
+owner hold file before/after: no/no
+Metal RecreateSurface[0x7bdcdb49c0]: surface size 2880x1800

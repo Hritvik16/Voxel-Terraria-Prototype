@@ -330,8 +330,16 @@ public sealed class PlayerMotor
                                         Config.bodyWidthM, Config.bodyHeightM, out nonResident);
 
     /// Is there support within GroundProbeM below the feet?
+    ///
+    /// Reads only the rows the probe adds under the body, not the whole body
+    /// again: for a body that is free the answer is the same (the rest of the
+    /// probe box is the body's own box). For a body a world edit left inside
+    /// something it differs on purpose: a block in its side or head is not
+    /// ground, and must not give back the air jump and the dash in mid-air.
     public bool IsGroundedAt(float3 feetCentre)
-        => OverlapsSolid(feetCentre - new float3(0f, GroundProbeM, 0f));
+        => VoxelCollision.OverlapsSolid(_world, _residency,
+                                        feetCentre - new float3(0f, GroundProbeM, 0f),
+                                        Config.bodyWidthM, GroundProbeM);
 
     // =====================================================================
     // Stepping
@@ -438,8 +446,7 @@ public sealed class PlayerMotor
             if (Climbing) ReleaseHook();
             if (Climbing)
             {
-                if (StepClimb(dt, input)) return;
-                jumpPressed = false;              // Space let go; it is not also a jump
+                if (StepClimb(dt, input, ref jumpPressed)) return;
             }
 
             // Hooked: held = reel in; in the air = swing; on the ground the
@@ -604,8 +611,8 @@ public sealed class PlayerMotor
     /// Where the rope holds the body: the hands, 3/4 of the body up.
     public float3 RopeAttachM => PositionM + new float3(0f, Config.bodyHeightM * 0.75f, 0f);
 
-    /// The hook's ray: the first SOLID voxel within rangeM along dir. Air and
-    /// fluid are passed; an unloaded chunk (below the generated top) or
+    /// The hook's ray: the first SOLID voxel within rangeM along dir. Air, fluid
+    /// and grass fringe are passed; an unloaded chunk (below the generated top) or
     /// nothing in range is a miss. `pointM` = the point on the face it
     /// entered (or the ray's end on a miss), `distM` its distance.
     public bool RayHook(float3 originM, float3 dir, float rangeM, out float3 pointM, out int3 voxel, out float distM)
@@ -620,8 +627,9 @@ public sealed class PlayerMotor
                 if (VoxelCollision.AboveGeneratedContent(v)) continue;   // sky the generator never fills
                 break;                                                    // not loaded: a miss, never an anchor
             }
-            byte m = _world.GetVoxel(v);
-            if (m == Materials.Air || MaterialRules.IsFluidMaterial(m)) continue;
+            // The one "is it solid" rule AnchorHolds uses: a voxel that cannot stop a body
+            // (grass fringe, task 250) cannot hold the hook either.
+            if (!VoxelCollision.IsSolidMaterial(_world.GetVoxel(v))) continue;
             voxel = v;
             distM = w.TEnter;
             pointM = originM + dir * w.TEnter;
@@ -911,19 +919,35 @@ public sealed class PlayerMotor
         LastSubstepCount = steps;
 
         float3 per = delta / steps;
+        int moves = steps * ((per.x != 0f ? 1 : 0) + (per.y != 0f ? 1 : 0) + (per.z != 0f ? 1 : 0));
+        // MoveAxis and the step-up only ever put a body that is free somewhere
+        // free, so one full test here lets every move below read just the slab
+        // it enters. A body that starts inside something keeps the full tests.
+        bool free = moves > 1 && !DebugFullMoveTests && !OverlapsSolid(PositionM);
         for (int i = 0; i < steps; i++)
         {
             // Y first, so Grounded is meaningful when the horizontal pass asks
             // whether a step-up is allowed.
-            MoveAxis(1, per.y);
-            MoveAxisWithStepUp(0, per.x);
-            MoveAxisWithStepUp(2, per.z);
+            MoveAxis(1, per.y, free);
+            MoveAxisWithStepUp(0, per.x, free);
+            MoveAxisWithStepUp(2, per.z, free);
         }
     }
 
+    /// Test seam: true = every collision test of a move scans the whole body
+    /// (the leading-face test must match it step for step).
+    public bool DebugFullMoveTests;
+
+    /// Does the body overlap anything at `to`, PositionM moved along `axis` only?
+    /// `free` = the body is known to be free at PositionM.
+    private bool BlockedAt(float3 to, int axis, bool free, out bool nonResident)
+        => free ? VoxelCollision.OverlapsSolidLeadingFace(_world, _residency, PositionM, to, axis,
+                                                          Config.bodyWidthM, Config.bodyHeightM, out nonResident)
+                : OverlapsSolid(to, out nonResident);
+
     /// Moves along one axis, snapping exactly to the blocking voxel's face.
-    /// Returns true if the full amount was travelled.
-    private bool MoveAxis(int axis, float amount)
+    /// Returns true if the full amount was travelled. `free` = see BlockedAt.
+    private bool MoveAxis(int axis, float amount, bool free)
     {
         if (amount == 0f) return true;
 
@@ -931,7 +955,7 @@ public sealed class PlayerMotor
         candidate[axis] += amount;
 
         bool nonResident;
-        if (!OverlapsSolid(candidate, out nonResident))
+        if (!BlockedAt(candidate, axis, free, out nonResident))
         {
             PositionM = candidate;
             return true;
@@ -968,7 +992,7 @@ public sealed class PlayerMotor
         bool movingForward = amount > 0f
             ? snapped >= PositionM[axis]
             : snapped <= PositionM[axis];
-        if (movingForward && !OverlapsSolid(snapPos)) PositionM = snapPos;
+        if (movingForward && !BlockedAt(snapPos, axis, free, out _)) PositionM = snapPos;
 
         if (axis == 1)
         {
@@ -990,12 +1014,12 @@ public sealed class PlayerMotor
     /// one: lift by the step height, retry the move, then settle back down onto
     /// whatever is under the new position. Every stage is checked for overlap,
     /// so a step-up can never end inside geometry or under a low ceiling.
-    private void MoveAxisWithStepUp(int axis, float amount)
+    private void MoveAxisWithStepUp(int axis, float amount, bool free)
     {
         if (amount == 0f) return;
 
         float3 before = PositionM;
-        if (MoveAxis(axis, amount)) return;          // wasn't blocked
+        if (MoveAxis(axis, amount, free)) return;    // wasn't blocked
         if (Config.stepHeightVoxels <= 0) return;
 
         // Only from the ground. Without this the player can climb a wall in
@@ -1395,8 +1419,10 @@ public sealed class PlayerMotor
 
     /// One climbing frame. Returns false when the climber let go (keys no
     /// longer into the face, Space, or stamina out): the caller then runs
-    /// the walk physics for this frame.
-    private bool StepClimb(float dt, in MotorInput input)
+    /// the walk physics for this frame. `jumpPressed` is cleared only when Space
+    /// is what let go: a press on the frame the keys left the face (or the
+    /// stamina ran out) still jumps.
+    private bool StepClimb(float dt, in MotorInput input, ref bool jumpPressed)
     {
         PlayerConfig c = Config;
         float2 d = new float2(ClimbDir.x, ClimbDir.y);
@@ -1404,9 +1430,15 @@ public sealed class PlayerMotor
         float2 w = input.WishXZ;
         float wl = math.length(w);
         if (wl > 1f) w /= wl;
-        if (math.dot(w, d) < 0.2f || input.JumpPressed || StaminaS <= 0f)
+        if (math.dot(w, d) < 0.2f || StaminaS <= 0f)
         {
             Climbing = false;
+            return false;
+        }
+        if (jumpPressed)
+        {
+            Climbing = false;
+            jumpPressed = false;              // Space let go; it is not also a jump
             return false;
         }
 

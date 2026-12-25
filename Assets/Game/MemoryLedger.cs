@@ -62,6 +62,7 @@ public static class MemoryLedger
             ("RaymarchFeature statics", null, typeof(RaymarchFeature)),
         };
         var visited = new HashSet<object>(new RefEq());
+        _nativeSeen.Clear();
         var lines = new List<string>();
         Totals all = default;
         lines.Add($"  {"owner",-44}{"GPU MB",10}{"native MB",11}{"managed MB",12}");
@@ -95,7 +96,8 @@ public static class MemoryLedger
     /// Bytes per unit: a brick is 512 B of CPU array + 512 B of GPU mirror
     /// (BrickDataPool / TerrainClipmap / CascadeTierPool all allocate
     /// capacity * 512 B). A fluid tile is its cells in the four per-cell GPU
-    /// buffers (claim, slotAt, reacted, wakeMark: 16 B/cell) plus 40 B of
+    /// buffers (claim, slotAt, reacted, wakeMark: 8.375 B/cell since task 270b3,
+    /// 16 before) plus 40 B of
     /// per-tile directory (tileCoords 16 + activeTileSlots 4, GPU and CPU).
     public static List<string> PoolReport()
     {
@@ -142,7 +144,7 @@ public static class MemoryLedger
         else
         {
             Row($"fluid tiles ({tiles.TileEdge}^3)", tiles.TileCapacity, tiles.ResidentTiles, tiles.PeakResidentTiles,
-                (long)tiles.TileCells * 16 + 40);
+                VoxelEngine.Simulation.FluidTileMap.CellBytes(tiles.TileCells) + 40);
             lines.Add($"  fluid tiles refused (pool full, since start): {tiles.PoolExhaustionsTotal:N0}   " +
                       $"acquired {tiles.TilesAcquiredTotal:N0}  released {tiles.TilesReleasedTotal:N0}");
         }
@@ -219,6 +221,8 @@ public static class MemoryLedger
         return asm == "CoreEngine" || asm == "TerrainGen" || asm == "ContentModules" || asm == "Assembly-CSharp";
     }
 
+    private static readonly HashSet<object> _nativeSeen = new HashSet<object>();
+
     private static void Walk(object o, Type declared, int depth, HashSet<object> visited, ref Totals t)
     {
         if (o == null || depth > MAX_DEPTH) return;
@@ -232,6 +236,10 @@ public static class MemoryLedger
             {
                 var created = type.GetProperty("IsCreated");
                 if (created != null && !(bool)created.GetValue(o)) return;
+                // Task 270b6: one buffer reached through two owners (FarField borrows the chunk source's map
+                // planes) counts once, for the first root. A boxed NativeArray equals another over the same
+                // buffer and length (NativeArray<T>.Equals), so the default comparer dedups them.
+                if (!_nativeSeen.Add(o)) return;
                 int len = (int)type.GetProperty("Length").GetValue(o);
                 t.native += (long)len * UnsafeUtility.SizeOf(type.GetGenericArguments()[0]);
                 return;

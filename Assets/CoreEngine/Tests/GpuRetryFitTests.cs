@@ -193,4 +193,157 @@ public class GpuRetryFitTests
         Assert.AreEqual(4 + 3, _clip.GpuPoolRefusedTotal, "three of them refused again: the churn");
         Assert.AreEqual(3, _clip.GpuPoolReRefusedTotal);
     }
+
+    [Test]
+    public void PendingDirtyChunk_ReservedInRetryAvail_PreventsSlotStealingReRefusal()
+    {
+        FillAndRefuse(1, 1);   // Row(0) d2 and Row(1) d3 refused; pool full (8/8)
+        FreeFillers(1);        // 1 free slot (7/8)
+
+        // A new dirty chunk at d2 needs that 1 free slot: RetryGpuRefused must account for its
+        // demand instead of re-queuing Row(0) only for it to be stolen and re-refused.
+        int3 newcomer = new int3(0, 0, 1);
+        InsertDense(newcomer, 1);
+        _clip.UploadDirty(_store, _pool, int.MaxValue, Cam, int.MaxValue);
+
+        Assert.AreEqual(0, _clip.GpuPoolReRefusedTotal, "no slot-stealing re-refusal");
+        Assert.AreEqual(2, _clip.GpuPoolRefusedTotal, "no extra refusal churn");
+        Assert.IsFalse(_clip.IsGpuRefused(newcomer), "newcomer claimed the free slot");
+        Assert.AreEqual(Cap, _clip.GpuPoolInUse);
+        Assert.AreEqual(2, _clip.GpuPoolRefusedNow, "refused chunks stayed cleanly refused");
+
+        // Free another slot with no competing dirty chunks: Row(0) now retries and lands.
+        Evict(Filler(1));
+        _clip.UploadDirty(_store, _pool, int.MaxValue, Cam, int.MaxValue);
+        _clip.UploadDirty(_store, _pool, int.MaxValue, Cam, int.MaxValue);
+        Assert.AreEqual(0, _clip.GpuPoolReRefusedTotal);
+        Assert.IsFalse(_clip.IsGpuRefused(Row(0)));
+        Assert.AreEqual(1, _clip.GpuPoolRefusedNow);
+    }
+
+    // ---- Task 270b4: what the retry does under edits (agy/improvements' preserveOnRefusal NOT taken) ----
+
+    private void Full() => _clip.UploadDirty(_store, _pool, int.MaxValue, Cam, int.MaxValue);
+
+    /// Every box chunk, every brick: a refused chunk shows no dense handle on the GPU (written as air,
+    /// its shell draws it); every GPU slot a GPU handle names belongs to ONE CPU slot, the one the CPU
+    /// mirror holds at the same place, and that CPU slot is mapped to it (no aliased body).
+    private void AssertNoAliasNoStale(string when)
+    {
+        int3 dims = _clip.WindowDimsChunks, origin = _clip.WindowOrigin;
+        var gpu = new uint[_clip.WindowDimsBricks.x * _clip.WindowDimsBricks.y * _clip.WindowDimsBricks.z];
+        _clip.ReadClipmapForValidation(gpu);
+        var cpuOfGpu = new System.Collections.Generic.Dictionary<int, int>();
+        for (int cz = 0; cz < dims.z; cz++)
+        for (int cy = 0; cy < dims.y; cy++)
+        for (int cx = 0; cx < dims.x; cx++)
+        {
+            int3 c = origin + new int3(cx, cy, cz);
+            bool refused = _clip.IsGpuRefused(c);
+            for (int b = 0; b < EngineConfig.BRICKS_PER_CHUNK; b++)
+            {
+                var lb = new int3(b & 15, (b >> 4) & 15, b >> 8);
+                uint g = gpu[_clip.GpuIndexOf(c, lb)];
+                if ((g & 0x80000000u) == 0) continue;
+                Assert.IsFalse(refused, $"{when}: refused chunk {c} still maps brick {lb} (GPU 0x{g:X8})");
+                uint h = _clip.CpuMirrorHandle(c, lb);
+                Assert.AreNotEqual(0u, h & 0x80000000u, $"{when}: {c} brick {lb} dense on the GPU, not in the CPU mirror");
+                int cpu = (int)(h & 0x3FFFFFFFu), gs = (int)(g & 0x3FFFFFFFu);
+                Assert.AreEqual(gs, _clip.GpuSlotOf(cpu), $"{when}: {c} brick {lb}: GPU slot is not the CPU slot's");
+                if (cpuOfGpu.TryGetValue(gs, out int other))
+                    Assert.AreEqual(other, cpu, $"{when}: GPU slot {gs} drawn for two CPU slots ({other}, {cpu})");
+                else cpuOfGpu[gs] = cpu;
+            }
+        }
+        Assert.AreEqual(0, ClipmapValidator.CountStaleSlots(_clip, _store, out string ex), $"{when}: {ex}");
+        var r = ClipmapValidator.ValidateRegion(_clip, _pool, _store);
+        Assert.IsTrue(r.pass, $"{when}: {r.Describe()}");
+    }
+
+    private static int3 BrickVoxel(int3 chunk, int3 brick) => chunk * EngineConfig.CHUNK_EDGE_VOXELS + brick * 8 + new int3(1, 2, 3);
+
+    /// Acceptance (task 270b4): an edit burst on a HELD chunk at a full pool. Each round the chunk
+    /// drops one dense brick (its CPU slot goes back to the CPU pool) and gains two (it no longer
+    /// fits: refused), a newcomer chunk takes a fresh CPU slot (often the one just freed), fillers
+    /// come and go. After every pass: no refused chunk maps anything, no GPU slot is shared by two
+    /// CPU slots, no stale slot, the validator is green. Then room is made and everything lands.
+    /// Keeping the refused chunk's old set mapped (agy/improvements' preserveOnRefusal) fails the
+    /// first round: the dropped brick's CPU slot keeps its GPU slot, the newcomer re-uses the CPU
+    /// slot and writes its own body there, and the refused chunk draws the newcomer's brick.
+    [Test]
+    public void Refused_EditBurstAtFullPool_NoStaleNoAlias_AllLandAfterwards()
+    {
+        int3 a = Row(0);
+        for (int i = 0; i < Cap - 2; i++) InsertDense(Filler(i), 1);
+        InsertDense(a, 2);                                   // bricks (0,0,3), (1,0,3)
+        _clip.FlushAllDirty(_store, _pool);
+        Assert.AreEqual(Cap, _clip.GpuPoolInUse, "precondition: pool full");
+        Assert.AreEqual(0, _clip.GpuPoolRefusedNow);
+        AssertNoAliasNoStale("filled");
+
+        var aBricks = new System.Collections.Generic.List<int3> { new int3(0, 0, 3), new int3(1, 0, 3) };
+        int refusedOfA = 0;
+        for (int r = 0; r < 6; r++)
+        {
+            // A: one dense brick back to air (coalesced: its CPU slot is freed), two new ones.
+            int3 drop = aBricks[0]; aBricks.RemoveAt(0);
+            _store.SetVoxel(BrickVoxel(a, drop), Materials.Air);
+            Chunk ca = _store.GetChunk(a);
+            int before = 0; for (int i = 0; i < EngineConfig.BRICKS_PER_CHUNK; i++) if ((ca.bricks[i].data & 0x80000000u) != 0) before++;
+            Coalescer.TryCoalesce(ca, _pool);
+            int after = 0; for (int i = 0; i < EngineConfig.BRICKS_PER_CHUNK; i++) if ((ca.bricks[i].data & 0x80000000u) != 0) after++;
+            Assert.AreEqual(before - 1, after, $"round {r}: the dropped brick was coalesced");
+            _store.NotifyDenseBricksFreed(before - after);
+            for (int j = 0; j < 2; j++)
+            {
+                var nb = new int3(2 * r + j, 6, 9);
+                _store.SetVoxel(BrickVoxel(a, nb), Materials.Stone);
+                aBricks.Add(nb);
+            }
+            _clip.MarkDirty(a);
+
+            // A newcomer (1 body) on the z = 1 row (the one there 4 rounds ago leaves first).
+            int3 n = new int3(r & 3, 0, 1);
+            if (_store.GetChunk(n) != null) Evict(n);
+            InsertDense(n, 1);
+            if ((r & 1) == 1) Evict(Filler(r));               // a filler leaves now and then
+            if (r == 4) InsertDense(Filler(1), 1);           // and one comes back
+
+            Full();
+            if (_clip.IsGpuRefused(a)) refusedOfA++;
+            AssertNoAliasNoStale($"round {r} pass 1");
+            Full();
+            AssertNoAliasNoStale($"round {r} pass 2");
+        }
+        Assert.Greater(refusedOfA, 0, "precondition: the held chunk was refused under the burst");
+
+        // Room for everything: the fillers and newcomers leave; every refused chunk is retried and lands.
+        for (int i = 0; i < Cap - 2; i++) if (_store.GetChunk(Filler(i)) != null) Evict(Filler(i));
+        for (int x = 0; x < 4; x++) if (_store.GetChunk(new int3(x, 0, 1)) != null) Evict(new int3(x, 0, 1));
+        for (int p = 0; p < 4; p++) Full();
+        Assert.AreEqual(0, _clip.GpuPoolRefusedNow, "every refused chunk landed");
+        foreach (var b in aBricks)
+            Assert.AreNotEqual(0u, _clip.CpuMirrorHandle(a, b) & 0x80000000u, $"A's brick {b} landed");
+        Assert.AreEqual(aBricks.Count, _clip.GpuPoolInUse, "only A's bodies are left");
+        AssertNoAliasNoStale("drained");
+    }
+
+    /// PendingDirtyDemand (task 270b4) holds a refused chunk back only for queued chunks at its
+    /// distance or nearer: a FARTHER queued chunk does not starve it. (agy/improvements subtracted
+    /// the whole queue: Row(0) stayed refused and the far newcomer took the slot.)
+    [Test]
+    public void PendingDirtyDemand_FartherQueuedChunk_DoesNotStarveANearerRefusedOne()
+    {
+        FillAndRefuse(1);      // Row(0), 2 chunks from the camera, refused; pool full
+        FreeFillers(1);        // 1 free slot
+        int3 far = new int3(3, 0, 1);   // 5 chunks from the camera
+        InsertDense(far, 1);
+        Full();
+        Assert.IsFalse(_clip.IsGpuRefused(Row(0)), "the nearer refused chunk was retried and landed");
+        Assert.AreNotEqual(0u, _clip.CpuMirrorHandle(Row(0), new int3(0, 0, 3)));
+        Assert.IsTrue(_clip.IsGpuRefused(far), "the farther newcomer waits (nearest first)");
+        Assert.AreEqual(0, _clip.GpuPoolReRefusedTotal, "no re-refusal");
+        Assert.AreEqual(Cap, _clip.GpuPoolInUse);
+        AssertNoAliasNoStale("after");
+    }
 }

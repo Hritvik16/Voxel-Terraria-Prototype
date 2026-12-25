@@ -98,7 +98,13 @@ namespace VoxelEngine.Memory
                 Array.Copy(old, oldShellBase, _cpu, ShellBaseUint, oldShellUints);
             _dirty = new bool[(_cpu.Length + BLOCK_UINTS - 1) / BLOCK_UINTS];
             for (int i = 0; i < _dirty.Length; i++) _dirty[i] = true;   // the new GPU buffer starts from the whole copy
-            Buffer?.Release(); Buffer = null;
+            if (Buffer != null)
+            {
+                UploadRing.FlushShared();
+                UploadShadow.Forget(Buffer);
+                Buffer.Release();
+                Buffer = null;
+            }
         }
 
         /// Tier 0: the bodies in BrickDataBuffer uints [dstFirstUint, + countUints), from src[srcFirstUint ..].
@@ -155,29 +161,46 @@ namespace VoxelEngine.Memory
             if (Buffer == null)
                 Buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, GraphicsBuffer.UsageFlags.LockBufferForWrite, _cpu.Length, 4);
             int nb = _dirty.Length;
-            for (int k = 0; k < nb; k++)
+            bool wroteRing = false;
+            try
             {
-                if (!_dirty[k]) continue;
-                int e = k;
-                // merge across gaps of up to 2 clean blocks (one call instead of several small ones)
-                while (true)
+                for (int k = 0; k < nb; k++)
                 {
-                    int nx = e + 1;
-                    while (nx < nb && nx <= e + 3 && !_dirty[nx]) nx++;
-                    if (nx < nb && nx <= e + 3 && _dirty[nx]) e = nx; else break;
+                    if (!_dirty[k]) continue;
+                    int e = k;
+                    // merge across gaps of up to 2 clean blocks (one call instead of several small ones)
+                    while (true)
+                    {
+                        int nx = e + 1;
+                        while (nx < nb && nx <= e + 3 && !_dirty[nx]) nx++;
+                        if (nx < nb && nx <= e + 3 && _dirty[nx]) e = nx; else break;
+                    }
+                    int s = k * BLOCK_UINTS, n = math.min(_cpu.Length, (e + 1) * BLOCK_UINTS) - s;
+                    if (UploadShadow.Enabled) UploadShadow.Record(Buffer, "foliage density", _cpu, s, s, n);
+                    if (UploadRing.On) { UploadRing.Shared.Write(Buffer, _cpu, s, s, n); wroteRing = true; }
+                    else Buffer.SetData(_cpu, s, s, n);
+                    for (int j = k; j <= e; j++) _dirty[j] = false;
+                    UploadCalls++; UploadBytes += (long)n * 4;
+                    k = e;
                 }
-                int s = k * BLOCK_UINTS, n = math.min(_cpu.Length, (e + 1) * BLOCK_UINTS) - s;
-                if (UploadRing.On) UploadRing.Shared.Write(Buffer, _cpu, s, s, n);
-                else Buffer.SetData(_cpu, s, s, n);
-                for (int j = k; j <= e; j++) _dirty[j] = false;
-                UploadCalls++; UploadBytes += (long)n * 4;
-                k = e;
+            }
+            finally
+            {
+                // Flush runs in RaymarchFeature after Streamer/Shells already flushed UploadRing.Shared:
+                // flush immediately so the staging slot isn't left locked and FoliageDens isn't 1 frame stale.
+                if (wroteRing) UploadRing.Shared?.Flush();
             }
         }
 
         public static void Release()
         {
-            Buffer?.Release(); Buffer = null;
+            if (Buffer != null)
+            {
+                UploadRing.FlushShared();
+                UploadShadow.Forget(Buffer);
+                Buffer.Release();
+                Buffer = null;
+            }
             _cpu = null; _dirty = null; _t0Bodies = 0; _shellBodies = 0;
             if (_scratch.IsCreated) _scratch.Dispose();
             BodiesWritten = ShellBodiesWritten = UploadCalls = UploadBytes = 0;

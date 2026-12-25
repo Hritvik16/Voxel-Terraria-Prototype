@@ -358,4 +358,32 @@ public class GrappleTests
         off.Step(Dt, Fire(90f, 0f, true));
         Assert.IsFalse(off.Hooked);
     }
+
+    [Test]
+    public void Hook_PassesGrassAndSavannaFringe_BitesSolidBehind()
+    {
+        byte grassFringe = Materials.FromTg2(TerrainGen.GenMat.GrassFringe);
+        byte savannaFringe = Materials.FromTg2(TerrainGen.GenMat.SavannaFringe);
+
+        var w = Wall(100)
+            .Add(new int3(30, 0, -50), new int3(40, 30, 50), grassFringe)
+            .Add(new int3(50, 0, -50), new int3(60, 30, 50), savannaFringe);
+        var m = At(w, new float3(0.05f, 0f, 0.05f));
+        m.Step(Dt, Fire(90f, 0f, true));
+        Assert.IsTrue(m.LastHookFired && m.LastHookHit && m.Hooked, "hook must pass fringe and bite solid wall behind");
+        Assert.AreEqual(100, m.HookVoxel.x, "must anchor on stone wall, not passable grass/savanna fringe");
+        Assert.AreEqual(Materials.Stone, w.GetVoxel(m.HookVoxel));
+
+        // Must stay anchored next frame (AnchorHolds agrees with RayHook)
+        m.Step(Dt, Reel());
+        Assert.IsTrue(m.Hooked, "anchor must hold on subsequent frame");
+
+        // Fringe alone with nothing solid behind must miss completely
+        var fringeOnly = new BoxWorld { Floor = false }
+            .Add(new int3(30, 0, -50), new int3(60, 30, 50), grassFringe)
+            .Add(new int3(70, 0, -50), new int3(90, 30, 50), savannaFringe);
+        var f = At(fringeOnly, new float3(0.05f, 1f, 0.05f));
+        f.Step(Dt, Fire(90f, 0f, true));
+        Assert.IsFalse(f.Hooked, "passable grass/savanna fringe must never anchor the hook");
+    }
 }

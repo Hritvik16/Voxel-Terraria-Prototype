@@ -153,7 +153,7 @@ public class GenScratchHashTests
             Assert.AreEqual(mid[i] - before[i], after[i] - mid[i], $"{what}: stats slot {i} (reused vs fresh)");
     }
 
-    [Test]
+    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
     public void VoxelReuseIsExact_DenseThenSparse()
     {
         var src = new TerrainGenChunkSource(42u);

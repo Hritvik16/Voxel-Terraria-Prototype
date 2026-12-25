@@ -26,6 +26,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using NUnit.Framework;
+using VoxelEngine.Tests.Par;
 using TerrainGen;
 using Unity.Mathematics;
 using VoxelEngine;
@@ -214,7 +215,7 @@ public class MaterialRuleChunkTests
     /// The rules repaint SOLID voxels only: shells 1-3 round every site, and LOD 0's
     /// 3 x 3 x 3 chunks round the snow cliff (where the ON | OFF shot differed), keep
     /// every air / fluid voxel of the OFF arm.
-    [Test, Category("Slow")]
+    [Test, Category("Slow"), Category("Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
     public void Shells_And_SnowCliff_AirAndFluidUnchanged()
     {
         var sites = Sites();
@@ -238,13 +239,22 @@ public class MaterialRuleChunkTests
                 _src.SetMatRules(true); _src.GenerateShellChunk(k, coord, a);
                 int bad = 0, first = -1;
                 if (!(a.IsUniformAir && b.IsUniformAir))
-                    for (int y = 0; y < 128; y++)
-                    for (int z = 0; z < 128; z++)
-                    for (int x = 0; x < 128; x++)
+                {
+                    // Task 184c: one y slab per worker (reads only); merged in y order = the serial first + count
+                    bool airA = a.IsUniformAir, airB = b.IsUniformAir;
+                    var slabs = TestPar.Map(128, (y, ck) =>
                     {
-                        byte va = a.IsUniformAir ? Materials.Air : At(a, x, y, z), vb = b.IsUniformAir ? Materials.Air : At(b, x, y, z);
-                        if ((non.Contains(va) || non.Contains(vb)) && va != vb) { if (bad++ == 0) first = TerrainGenChunkSource.Index(x, y, z); }
-                    }
+                        int sBad = 0, sFirst = -1;
+                        for (int z = 0; z < 128; z++)
+                        for (int x = 0; x < 128; x++)
+                        {
+                            byte va = airA ? Materials.Air : At(a, x, y, z), vb = airB ? Materials.Air : At(b, x, y, z);
+                            if ((non.Contains(va) || non.Contains(vb)) && va != vb) { if (sBad++ == 0) sFirst = TerrainGenChunkSource.Index(x, y, z); }
+                        }
+                        return (sBad, sFirst);
+                    });
+                    foreach (var (sBad, sFirst) in slabs) { if (bad == 0 && sBad > 0) first = sFirst; bad += sBad; }
+                }
                 log.AppendLine($"  {s.name,-15} shell {k} {coord}: {bad} air/fluid voxels differ");
                 Assert.AreEqual(0, bad, $"{s.name} shell {k} {coord}: air / fluid differs ON vs OFF (first at index {first})");
             }
@@ -257,8 +267,13 @@ public class MaterialRuleChunkTests
                     var cc = new int3((snow.x >> 7) + dx, (snow.h >> 7) + dy, (snow.z >> 7) + dz);
                     _src.SetMatRules(false); var off = Gen(cc, out _, out _);
                     _src.SetMatRules(true); var on = Gen(cc, out _, out _);
-                    int bad = 0;
-                    for (int i = 0; i < on.Length; i++) if ((non.Contains(on[i]) || non.Contains(off[i])) && on[i] != off[i]) bad++;
+                    int bad = 0, len = on.Length, B = (len + 63) / 64;   // task 184c: 64 blocks on worker threads, summed
+                    foreach (int k in TestPar.Map(64, (blk, ck) =>
+                    {
+                        int nb = 0;
+                        for (int i = blk * B; i < math.min(len, blk * B + B); i++) if ((non.Contains(on[i]) || non.Contains(off[i])) && on[i] != off[i]) nb++;
+                        return nb;
+                    })) bad += k;
                     log.AppendLine($"  cliff_snow LOD 0 {cc}: {bad} air/fluid voxels differ");
                     Assert.AreEqual(0, bad, $"cliff_snow LOD 0 {cc}: air / fluid differs ON vs OFF");
                 }
@@ -465,7 +480,7 @@ public class MaterialRuleChunkTests
     }
 
     // ------------------------------------------------------------------
-    [Test, Explicit("writes Logs/TerrainGen/180b/poses.txt for -wsfixed")]
+    [Test, Explicit("writes Logs/TerrainGen/180b/poses.txt for -wsfixed"), Category("Slow")]   // task 184c: else fast ran this fixture's 8.6 s set-up for a skipped test
     public void Poses()
     {
         var on = _src.Spec; var view = _src.Map.View; var o = _src.O;

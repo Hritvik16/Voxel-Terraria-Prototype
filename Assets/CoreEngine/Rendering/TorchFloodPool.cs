@@ -144,24 +144,43 @@ namespace VoxelEngine.Rendering
         /// The renderer draws the flood kernel only when this is true.
         public static bool Ready => Enabled && _inst != null && _inst._uploaded;
 
+        /// True while the flood is on and at least one torch is registered (task 270b6, from agy/improvements wave 5:
+        /// FluidOpListReadback skips its per-brick coalescing otherwise).
+        public static bool HasActiveTorches => Enabled && _inst != null && _inst._recs.Count > 0;
+
         /// Edit hook (EditService, FluidOpListReadback, the edit-op replay): queues
         /// the torches whose box holds v. A no-op while OFF.
+        /// Task 270b6 (from agy/improvements wave 5): also a no-op when no torch box covers v's chunk. Exact: Step drops
+        /// such an edit anyway (_chunkRecs lists every chunk a torch's box touches), and a torch added later registers its
+        /// chunks before its snapshot, which reads the store after the edit. Before, the box sat in _editBoxes (and kept
+        /// Busy true) until the next Step.
         public static void NotifyVoxelChanged(int3 v)
         {
-            if (!Enabled || _inst == null) return;
+            if (!Enabled || _inst == null || _inst._recs.Count == 0) return;
+            if (!_inst._chunkRecs.ContainsKey(v >> 7)) return;
             _inst.OnVoxelChanged(v);
+        }
+
+        /// Task 270b6: the same for a box [lo, hi] (inclusive) inside ONE brick (lo >> 3 == hi >> 3), e.g.
+        /// FluidOpListReadback's coalesced writes of one apply: one edit box per brick instead of one call per voxel.
+        public static void NotifyBrickBox(int3 lo, int3 hi)
+        {
+            if (!Enabled || _inst == null || _inst._recs.Count == 0) return;
+            if (!_inst._chunkRecs.ContainsKey(lo >> 7)) return;
+            _inst.AddEdit(lo, hi);
         }
 
         /// The same for every voxel of the box [lo, hi] (inclusive).
         public static void NotifyBox(int3 lo, int3 hi)
         {
-            if (!Enabled || _inst == null) return;
+            if (!Enabled || _inst == null || _inst._recs.Count == 0) return;
             int3 a = lo >> 3, b = hi >> 3;
             for (int z = a.z; z <= b.z; z++)
             for (int y = a.y; y <= b.y; y++)
             for (int x = a.x; x <= b.x; x++)
             {
                 int3 bb = new int3(x, y, z) << 3;
+                if (!_inst._chunkRecs.ContainsKey(bb >> 7)) continue;
                 _inst.AddEdit(math.max(lo, bb), math.min(hi, bb + 7));
             }
         }

@@ -72,7 +72,7 @@ public class SunFarCoarseTests
 
     /// A scattered "forest" of random blobs over a floor: on every receiver x 3 sun angles, an exact hit is a
     /// coarse hit (the rule only adds shadow), and a coarse-only hit really passed a brick holding solid.
-    [Test]
+    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
     public void Coarse_OnlyAddsOcclusion()
     {
         Box(new int3(160, 0, 160), new int3(192, Floor, 192));
@@ -104,7 +104,7 @@ public class SunFarCoarseTests
 
     /// Bumpy lit ground (bumps <= 3 voxels): the climb guard keeps a far receiver's own surface exact, at a low,
     /// a mid and a high sun. Not one receiver may go dark.
-    [Test]
+    [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
     public void Coarse_BumpyGroundDoesNotSelfShadow()
     {
         Box(new int3(160, 0, 160), new int3(192, Floor, 192));

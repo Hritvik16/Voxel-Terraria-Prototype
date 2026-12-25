@@ -379,7 +379,7 @@ namespace TerrainGen.Tests
             return Danger.BandOfTan2(gx * gx + gz * gz);
         }
 
-        [Test]
+        [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
         public void FaceColumns_BandLimitAndLod0Contract()
         {
             int[] texels = { 8, 16, 32, 64, 128 };

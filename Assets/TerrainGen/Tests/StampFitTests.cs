@@ -245,7 +245,7 @@ namespace TerrainGen.Tests
         }
 
         [Test]
-        [Category("Slow")]
+        [Category("Slow"), Category("Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
         public void Ledges_FlatShelfOnALayerBoundary_FourSeeds_AndTallestCliff()
         {
             var lines = new List<string>();
@@ -381,7 +381,7 @@ namespace TerrainGen.Tests
         }
 
         // ------------------------------------------------------------------ hoops
-        [Test]
+        [Test, Category("Slow")]   // task 184c: > 2 s (184b's tier rule)
         public void Hoops_OnlyOnARiseOrInRock_FourSeeds_AndThePlain()
         {
             var lines = new List<string>(); int keptAll = 0, droppedAll = 0;

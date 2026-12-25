@@ -279,4 +279,44 @@ public class ToolTierTests
         var bad = Inventory.FromJson("{\"version\":1,\"pick\":99}", out _);
         Assert.AreEqual(Tools.Picks.Length - 1, bad.pick, "out of range clamps");
     }
+
+    /// Task 270b2: Playground's tables are built before the world loads its stage; the same
+    /// pick after the load (or a stage flip) must not keep the old stage's costs.
+    [Test]
+    public void PickTables_SamePickAfterAStageChange_RebuildsItsTables()
+    {
+        byte cobaltTwin = Materials.FromTg2(LatentOres.TwinCode(0));   // cobalt in shale
+        byte before = LatentOres.Stage;
+        try
+        {
+            LatentOres.SetStage(0);
+            var pick = new SurvivalBuild.PickTables(StonePick);
+            Assert.IsFalse(pick.TooHard[cobaltTwin], "stage 0: it digs as its host shale");
+
+            LatentOres.SetStage(LatentOres.CobaltStage);
+            pick.Set(StonePick);
+            Assert.IsTrue(pick.TooHard[cobaltTwin], "its stage reached: it is cobalt, too hard for a stone pick");
+            Assert.AreEqual(0, pick.Cost[cobaltTwin]);
+
+            LatentOres.SetStage(0);
+            pick.Set(StonePick);
+            Assert.IsFalse(pick.TooHard[cobaltTwin]);
+        }
+        finally { LatentOres.SetStage(before); }
+    }
+
+    [Test]
+    public void RiverLipAndFringe_AreSoft_AndNamed()
+    {
+        byte lip = T(TerrainGen.GenMat.RiverLip);
+        byte savFringe = T(TerrainGen.GenMat.SavannaFringe);
+        byte grassFringe = T(TerrainGen.GenMat.GrassFringe);
+
+        Assert.AreEqual(0, Tools.Hardness(lip));
+        Assert.AreEqual(0, Tools.Hardness(savFringe));
+        Assert.AreEqual(0, Tools.Hardness(grassFringe));
+        Assert.AreEqual("river lip", Items.Name(lip));
+        Assert.AreEqual("savanna fringe", Items.Name(savFringe));
+        Assert.AreEqual("grass fringe", Items.Name(grassFringe));
+    }
 }

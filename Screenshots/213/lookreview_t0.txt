@@ -1,0 +1,172 @@
+UPSCALER CLIPS -- 2026-11-15_195533
+device Apple M1  screen 1920x1080  RELEASE  preset Quality  temporal shadows ON
+captured frame 1920x1080 (Screen 1920x1080, FullScreenWindow)
+bootstrapper transform: 0 children, camera is child: False
+
+LOOK REVIEW (task 114): preset high, sizing rows 720, render rows 720 (UpscalerSelect clamps 540-720), camera vFOV 60.0 deg, noon 12.00 h (sun elevation 78 deg), shell wait cap 30 s
+  shell 0: voxel 0.1 m,      0-    69 m; voxel px at 720 rows inner inf -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 1: voxel 0.2 m,     69-   138 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 2: voxel 0.4 m,    138-   275 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 3: voxel 0.8 m,    275-   550 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 4: voxel 1.6 m,    550-  1100 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 5: voxel 3.2 m,   1100-  2200 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 6: voxel 6.4 m,   2200-  4400 m; voxel px at 720 rows inner 2.00 -> outer 1.00 (at 1080 output: outer 1.50)
+  shell 7: voxel 12.8 m,   4400-  6600 m; voxel px at 720 rows inner 2.00 -> outer 1.33 (at 1080 output: outer 2.00)
+
+WORLD SURVEY (task 173): seed 42, map v4, 1024^2 record cells of 8 m, sea 512.0 m; noon 12.00 h, sun elevation 78 deg, heading away from the sun (0.00, -1.00); arms native; shell wait cap 30 s; start (4015.6, 860.2, 3999.6)
+map v4 Height FNV 32D19FFC21BE14D0  cell(613,259) 1068.80900
+  biome x landform pairs on land (289061 cells = 18.5 km^2):
+    forest    x river plains         20941 cells   7.2 %  -> shot
+    snow      x river plains         17819 cells   6.2 %  -> shot
+    desert    x canyonlands          16703 cells   5.8 %  -> shot
+    snow      x breaks               15847 cells   5.5 %  -> shot
+    savanna   x wetland basin        15844 cells   5.5 %  -> shot
+    snow      x volcanic             15650 cells   5.4 %  -> shot
+    snow      x rolling highlands    13821 cells   4.8 %  -> shot
+    desert    x alpine range         12666 cells   4.4 %  -> shot
+    forest    x breaks               12260 cells   4.2 %  -> shot
+    snow      x high plateau         11713 cells   4.1 %  -> shot
+    desert    x wetland basin        10666 cells   3.7 %  -> shot
+    desert    x breaks               10099 cells   3.5 %  -> shot
+    forest    x alpine range          9269 cells   3.2 %  -> shot
+    jungle    x dune sea              8604 cells   3.0 %  -> shot
+    jungle    x river plains          8245 cells   2.9 %  -> shot
+    desert    x river plains          8072 cells   2.8 %  -> shot
+    savanna   x alpine range          7993 cells   2.8 %  -> shot
+    desert    x high plateau          7480 cells   2.6 %  -> shot
+    badlands  x high plateau          6906 cells   2.4 %
+    badlands  x rolling highlands     6308 cells   2.2 %
+    forest    x dune sea              5714 cells   2.0 %
+    snow      x dune sea              5082 cells   1.8 %
+    forest    x volcanic              4741 cells   1.6 %
+    badlands  x canyonlands           4532 cells   1.6 %
+    forest    x wetland basin         3929 cells   1.4 %
+    badlands  x river plains          3714 cells   1.3 %
+    forest    x rolling highlands     3483 cells   1.2 %
+    savanna   x breaks                3412 cells   1.2 %
+    jungle    x rolling highlands     2974 cells   1.0 %
+    savanna   x canyonlands           2424 cells   0.8 %
+    forest    x high plateau          2348 cells   0.8 %
+    snow      x alpine range          2116 cells   0.7 %
+    savanna   x volcanic              1999 cells   0.7 %
+    desert    x rolling highlands     1373 cells   0.5 %
+    badlands  x alpine range          1207 cells   0.4 %
+    badlands  x breaks                1074 cells   0.4 %
+    savanna   x rolling highlands      523 cells   0.2 %
+    badlands  x volcanic               461 cells   0.2 %
+    savanna   x river plains           406 cells   0.1 %
+    jungle    x alpine range           366 cells   0.1 %
+    forest    x canyonlands            143 cells   0.0 %
+    jungle    x volcanic                76 cells   0.0 %
+    snow      x wetland basin           31 cells   0.0 %
+    savanna   x high plateau            27 cells   0.0 %
+  coast: 1713 sun-lit coastal cells (step 2)
+  40 poses; map worldsurvey_map.png (1024 px, +x right, +z UP; a pixel = one 8 m cell)
+  [shells] waited 30 s (cap 30 s): stored/missing/in flight:  s1 2170/0/0  s2 1488/675/7  s3 402/1598/1  s4 0/987/0  s5 0/480/0  s6 0/182/0  s7 0/16/0   total stored 4060, missing 3938, pending 0; requested 4625, generated 4617 (148 ms each on a worker), dropped stale 9, over-budget frames 0 (of 1750)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 63192/63192/150016 244/244/1540 r0  s2 44072/44072/119296 165/165/1392 r0  s3 10837/10837/102400 38/38/320 r0  s4 0/0/102400 0/0/320 r0  s5 0/0/102400 0/0/320 r0  s6 0/0/71680 0/0/224 r0  s7 0/0/17280 0/0/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 492,335 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,394 refused 40 (124.2 MB), in use 254,394, sealed 96,902 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2324.6 MB, peak 2522.8 MB of the 3,000 MB cap
+  [gpupool] in use 254,394 of 254,400 (free 6), peak 254,394, refused total 40 | box int3(255, 33, 378)..int3(270, 48, 393) cam chunk int3(263, 41, 386) | resident chunks 1,792: uniform 707, dense held 1,045, refused now 40 | box bodies mapped 254,394 (+ fluid dir / other 0), dense not mapped in held chunks 0 | refused chunks' dense bricks 22,379 -> demand 276,773 (135 MB)
+  [gpupool] src terrain    141,354 ( 55.6%) | one-value 0, surface 81,773, fluid-mixed 0, solid-mixed 59,581 | hidden inner 0, hidden any 49,424 | refused 15,486
+  [gpupool] src tree       112,782 ( 44.3%) | one-value 0, surface 108,146, fluid-mixed 0, solid-mixed 4,636 | hidden inner 0, hidden any 1,649 | refused 6,381
+  [gpupool] src ore             25 (  0.0%) | one-value 0, surface 17, fluid-mixed 0, solid-mixed 8 | hidden inner 0, hidden any 0 | refused 55
+  [gpupool] src fluid          233 (  0.1%) | one-value 0, surface 162, fluid-mixed 71, solid-mixed 0 | hidden inner 0, hidden any 0 | refused 457
+  [gpupool] hidden (all-opaque brick in an opaque 1-voxel shell): inner 0 (0.0%), incl. chunk-border bricks 51,073 (20.1%) | refused chunks: inner 6,454, any 10,272 | demand minus inner-hidden 270,319, minus any-hidden 215,428
+  [gpupool] duplicates: distinct bodies 232,689 of 254,394 (dupes 21,705 = 8.5%) | by kind one-value 0, surface 15,434, fluid-mixed 2, solid-mixed 6,269
+  [gpupool] ring (chunks from cam, xz): 0-2 30,868 (hidden 5,672), 3-5 101,155 (hidden 17,823), 6+ 122,371 (hidden 27,578)
+  [gpupool] layer dy (chunks from cam): -3: 3,752/0h  -2: 13,700/7,065h  -1: 113,105/28,502h  0: 92,200/10,473h  +1: 25,192/3,822h  +2: 6,431/1,211h  +3: 14/0h  
+  [gpupool] sealed (task 201a, staged uniform, no body): held chunks 96,902 (not probe-inner-hidden 0), clipmap count 96,902, staged total 138,802 | seal ON
+  [gpupool] probe 2093 ms
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_forest_eye native: settle frames mean 202.5 ms, p50 172.7 ms, max 2136.2 ms (skyfill 0)
+  [refused] now 40, total 40, in use 254,394 of 254,400 | box chunks int3(255, 33, 378)..int3(270, 48, 393) | shell 1 cam chunk int3(131, 20, 193) hole +-1 (25.6 m chunks: tier-0 x/z 260..265 / 384..389) [native]
+  [refused] chunk int3(268, 41, 379) world x 3430.4..3443.2 y 524.8..537.6 z 4851.2..4864.0 | dist 116 m | dense 494 | below dense | shell 1 STORES it | top centre at px (237, 368) [native]
+  [refused] chunk int3(268, 40, 379) world x 3430.4..3443.2 y 512.0..524.8 z 4851.2..4864.0 | dist 116 m | dense 924 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (249, 499) [native]
+  [refused] chunk int3(268, 42, 379) world x 3430.4..3443.2 y 537.6..550.4 z 4851.2..4864.0 | dist 116 m | dense 70 | below dense | shell 1 STORES it | top centre at px (223, 232) [native]
+  [refused] chunk int3(258, 41, 378) world x 3302.4..3315.2 y 524.8..537.6 z 4838.4..4851.2 | dist 120 m | dense 17 | below dense | shell 1 STORES it | top centre at px (1479, 375) [native]
+  [refused] chunk int3(258, 40, 378) world x 3302.4..3315.2 y 512.0..524.8 z 4838.4..4851.2 | dist 120 m | dense 648 | below dense | shell 1 STORES it | top centre at px (1471, 490) [native]
+  [refused] chunk int3(258, 39, 378) world x 3302.4..3315.2 y 499.2..512.0 z 4838.4..4851.2 | dist 120 m | dense 422 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1464, 602) [native]
+  [refused] chunk int3(267, 41, 378) world x 3417.6..3430.4 y 524.8..537.6 z 4838.4..4851.2 | dist 120 m | dense 26 | below dense | shell 1 STORES it | top centre at px (441, 375) [native]
+  [refused] chunk int3(267, 40, 378) world x 3417.6..3430.4 y 512.0..524.8 z 4838.4..4851.2 | dist 120 m | dense 842 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (449, 490) [native]
+  [refused] chunk int3(256, 39, 379) world x 3276.8..3289.6 y 499.2..512.0 z 4851.2..4864.0 | dist 124 m | dense 336 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1786, 626) [native]
+  [refused] chunk int3(256, 40, 379) world x 3276.8..3289.6 y 512.0..524.8 z 4851.2..4864.0 | dist 124 m | dense 958 | below dense | shell 1 STORES it | top centre at px (1800, 499) [native]
+  [refused] chunk int3(269, 42, 379) world x 3443.2..3456.0 y 537.6..550.4 z 4851.2..4864.0 | dist 124 m | dense 461 | below dense | shell 1 STORES it | top centre at px (90, 232) [native]
+  [refused] chunk int3(269, 40, 379) world x 3443.2..3456.0 y 512.0..524.8 z 4851.2..4864.0 | dist 124 m | dense 120 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (120, 499) [native]
+  [refused] chunk int3(256, 41, 379) world x 3276.8..3289.6 y 524.8..537.6 z 4851.2..4864.0 | dist 124 m | dense 99 | below dense | shell 1 STORES it | top centre at px (1815, 368) [native]
+  [refused] chunk int3(269, 41, 379) world x 3443.2..3456.0 y 524.8..537.6 z 4851.2..4864.0 | dist 124 m | dense 1515 | below dense | shell 1 STORES it | top centre at px (105, 368) [native]
+  [refused] chunk int3(257, 40, 378) world x 3289.6..3302.4 y 512.0..524.8 z 4838.4..4851.2 | dist 127 m | dense 272 | below dense | shell 1 STORES it | top centre at px (1585, 490) [native]
+  [refused] chunk int3(257, 39, 378) world x 3289.6..3302.4 y 499.2..512.0 z 4838.4..4851.2 | dist 127 m | dense 509 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1576, 602) [native]
+  [refused] chunk int3(268, 40, 378) world x 3430.4..3443.2 y 512.0..524.8 z 4838.4..4851.2 | dist 127 m | dense 983 | below uniform 161 (tier 0 draws it) | shell 1 STORES it | top centre at px (335, 490) [native]
+  [refused] chunk int3(268, 41, 378) world x 3430.4..3443.2 y 524.8..537.6 z 4838.4..4851.2 | dist 127 m | dense 657 | below dense | shell 1 STORES it | top centre at px (325, 375) [native]
+  [refused] chunk int3(255, 39, 379) world x 3264.0..3276.8 y 499.2..512.0 z 4851.2..4864.0 | dist 133 m | dense 757 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1913, 626) [native]
+  [refused] chunk int3(269, 40, 378) world x 3443.2..3456.0 y 512.0..524.8 z 4838.4..4851.2 | dist 134 m | dense 476 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (221, 490) [native]
+  [refused] chunk int3(269, 41, 378) world x 3443.2..3456.0 y 524.8..537.6 z 4838.4..4851.2 | dist 134 m | dense 1329 | below dense | shell 1 STORES it | top centre at px (210, 375) [native]
+  [refused] chunk int3(256, 39, 378) world x 3276.8..3289.6 y 499.2..512.0 z 4838.4..4851.2 | dist 134 m | dense 724 | below dense (tier 0 draws it) | shell 1 STORES it | top centre at px (1688, 602) [native]
+  [refused] chunk int3(256, 40, 378) world x 3276.8..3289.6 y 512.0..524.8 z 4838.4..4851.2 | dist 134 m | dense 289 | below dense | shell 1 STORES it | top centre at px (1699, 490) [native]
+  [refused] chunk int3(270, 41, 378) world x 3456.0..3468.8 y 524.8..537.6 z 4838.4..4851.2 | dist 142 m | dense 1107 | below dense | shell 1 STORES it | top centre at px (94, 375) [native]
+  [refused] of 40: on screen 29, in shell 1's hole 0, chunk below drawn solid by tier 0 17 [native]
+  [kernel] fixed_forest_eye native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_forest_eye|3366.4,532.5,4950.0|3366.4,529.7,4928.0|fixed pose forest_eye (-wsfixed)
+  fixed_forest_eye: yaw 180 pitch -7 deg, distance 22 m, 234 s
+  [shells] waited 30 s (cap 30 s): stored/missing/in flight:  s1 2170/0/0  s2 2170/0/0  s3 1295/698/8  s4 0/987/0  s5 0/480/0  s6 0/182/0  s7 0/16/0   total stored 5635, missing 2363, pending 0; requested 7027, generated 7019 (198 ms each on a worker), dropped stale 9, over-budget frames 0 (of 2903)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 68298/68298/150016 275/275/1540 r0  s2 59458/59458/119296 260/260/1392 r0  s3 38330/38330/102400 159/159/320 r0  s4 0/0/102400 0/0/320 r0  s5 0/0/102400 0/0/320 r0  s6 0/0/71680 0/0/224 r0  s7 0/0/17280 0/0/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 494,446 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,399 refused 290 (124.2 MB), in use 254,334, sealed 95,216 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2332.1 MB, peak 2522.8 MB of the 3,000 MB cap
+  [gpupool] in use 254,334 of 254,400 (free 66), peak 254,399, refused total 290 | box int3(255, 35, 383)..int3(270, 50, 398) cam chunk int3(263, 45, 391) | resident chunks 1,739: uniform 1,061, dense held 648, refused now 30 | box bodies mapped 254,334 (+ fluid dir / other 0), dense not mapped in held chunks 0 | refused chunks' dense bricks 25,329 -> demand 279,663 (137 MB)
+  [gpupool] src terrain    127,222 ( 50.0%) | one-value 0, surface 75,751, fluid-mixed 0, solid-mixed 51,471 | hidden inner 0, hidden any 38,417 | refused 18,129
+  [gpupool] src tree       126,700 ( 49.8%) | one-value 0, surface 121,637, fluid-mixed 0, solid-mixed 5,063 | hidden inner 0, hidden any 1,769 | refused 7,137
+  [gpupool] src ore             32 (  0.0%) | one-value 0, surface 25, fluid-mixed 0, solid-mixed 7 | hidden inner 0, hidden any 0 | refused 24
+  [gpupool] src fluid          380 (  0.1%) | one-value 0, surface 271, fluid-mixed 109, solid-mixed 0 | hidden inner 0, hidden any 0 | refused 39
+  [gpupool] hidden (all-opaque brick in an opaque 1-voxel shell): inner 0 (0.0%), incl. chunk-border bricks 40,186 (15.8%) | refused chunks: inner 6,232, any 8,510 | demand minus inner-hidden 273,431, minus any-hidden 230,967
+  [gpupool] duplicates: distinct bodies 234,132 of 254,334 (dupes 20,202 = 7.9%) | by kind one-value 0, surface 15,279, fluid-mixed 3, solid-mixed 4,920
+  [gpupool] ring (chunks from cam, xz): 0-2 33,531 (hidden 5,149), 3-5 105,086 (hidden 17,497), 6+ 115,717 (hidden 17,540)
+  [gpupool] layer dy (chunks from cam): -5: 87,471/19,591h  -4: 115,913/13,324h  -3: 37,779/5,281h  -2: 11,950/1,983h  -1: 1,210/7h  0: 11/0h  
+  [gpupool] sealed (task 201a, staged uniform, no body): held chunks 95,216 (not probe-inner-hidden 0), clipmap count 95,216, staged total 166,156 | seal ON
+  [gpupool] probe 2059 ms
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_forest_100m native: settle frames mean 268.9 ms, p50 249.8 ms, max 2077.1 ms (skyfill 0)
+  [refused] now 34, total 294, in use 254,334 of 254,400 | box chunks int3(255, 35, 383)..int3(270, 50, 398) | shell 1 cam chunk int3(131, 22, 195) hole +-1 (25.6 m chunks: tier-0 x/z 260..265 / 388..393) [native]
+  [refused] of 34: on screen 0, in shell 1's hole 0, chunk below drawn solid by tier 0 14 [native]
+  [kernel] fixed_forest_100m native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_forest_100m|3366.4,579.7,5013.0|3366.4,526.7,4928.0|fixed pose forest_100m (-wsfixed)
+  fixed_forest_100m: yaw 180 pitch -32 deg, distance 100 m, 244 s
+  [shells] waited 30 s (cap 30 s): stored/missing/in flight:  s1 2170/0/0  s2 1199/963/8  s3 0/2001/0  s4 78/909/0  s5 0/441/0  s6 0/162/0  s7 0/16/0   total stored 3447, missing 4492, pending 0; requested 10571, generated 10563 (152 ms each on a worker), dropped stale 14, over-budget frames 0 (of 3612)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 36872/68298/150016 206/275/1540 r0  s2 25015/59458/119296 131/260/1392 r0  s3 0/38361/102400 0/160/320 r0  s4 3343/5323/102400 17/25/320 r0  s5 0/0/102400 0/0/320 r0  s6 0/0/71680 0/0/224 r0  s7 0/0/17280 0/0/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 494,446 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,399 refused 294 (124.2 MB), in use 129,984, sealed 58,881 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2342.3 MB, peak 2522.8 MB of the 3,000 MB cap
+  [gpupool] in use 129,984 of 254,400 (free 124,416), peak 254,399, refused total 294 | box int3(153, 35, 383)..int3(168, 50, 398) cam chunk int3(161, 44, 391) | resident chunks 1,792: uniform 1,517, dense held 275, refused now 0 | box bodies mapped 129,984 (+ fluid dir / other 0), dense not mapped in held chunks 0 | refused chunks' dense bricks 0 -> demand 129,984 (63 MB)
+  [gpupool] src terrain    113,025 ( 87.0%) | one-value 0, surface 66,242, fluid-mixed 0, solid-mixed 46,783 | hidden inner 0, hidden any 17,807 | refused 0
+  [gpupool] src tree        15,171 ( 11.7%) | one-value 0, surface 14,961, fluid-mixed 0, solid-mixed 210 | hidden inner 0, hidden any 13 | refused 0
+  [gpupool] src ore              0 (  0.0%) | one-value 0, surface 0, fluid-mixed 0, solid-mixed 0 | hidden inner 0, hidden any 0 | refused 0
+  [gpupool] src fluid        1,788 (  1.4%) | one-value 0, surface 1,788, fluid-mixed 0, solid-mixed 0 | hidden inner 0, hidden any 0 | refused 0
+  [gpupool] hidden (all-opaque brick in an opaque 1-voxel shell): inner 0 (0.0%), incl. chunk-border bricks 17,820 (13.7%) | refused chunks: inner 0, any 0 | demand minus inner-hidden 129,984, minus any-hidden 112,164
+  [gpupool] duplicates: distinct bodies 113,270 of 129,984 (dupes 16,714 = 12.9%) | by kind one-value 0, surface 11,364, fluid-mixed 0, solid-mixed 5,350
+  [gpupool] ring (chunks from cam, xz): 0-2 13,621 (hidden 1,922), 3-5 47,559 (hidden 7,155), 6+ 68,804 (hidden 8,743)
+  [gpupool] layer dy (chunks from cam): -4: 129,158/17,819h  -3: 826/1h  
+  [gpupool] sealed (task 201a, staged uniform, no body): held chunks 58,881 (not probe-inner-hidden 0), clipmap count 58,881, staged total 225,037 | seal ON
+  [gpupool] probe 756 ms
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_savanna_100m native: settle frames mean 186.8 ms, p50 180.6 ms, max 763.4 ms (skyfill 0)
+  [refused] now 0, total 294, in use 129,984 of 254,400 | box chunks int3(153, 35, 383)..int3(168, 50, 398) | shell 1 cam chunk int3(80, 22, 195) hole +-1 (25.6 m chunks: tier-0 x/z 158..163 / 388..393) [native]
+  [kernel] fixed_savanna_100m native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_savanna_100m|2060.8,570.5,5013.0|2060.8,517.5,4928.0|fixed pose savanna_100m (-wsfixed)
+  fixed_savanna_100m: yaw 180 pitch -32 deg, distance 100 m, 100 s
+  [shells] waited 30 s (cap 30 s): stored/missing/in flight:  s1 2170/0/0  s2 967/1195/8  s3 0/2001/0  s4 21/966/0  s5 0/441/0  s6 0/162/0  s7 0/16/0   total stored 3158, missing 4781, pending 0; requested 14096, generated 14088 (129 ms each on a worker), dropped stale 22, over-budget frames 0 (of 4349)
+  [pools] shell pack ON; bodies used/peak/cap, pages used/peak/cap, refusals:  s1 57829/68298/150016 280/280/1540 r0  s2 25688/59458/119296 70/260/1392 r0  s3 0/38361/102400 0/160/320 r0  s4 717/5323/102400 4/25/320 r0  s5 0/0/102400 0/0/320 r0  s6 0/0/71680 0/0/224 r0  s7 0/0/17280 0/0/54 r0
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 494,446 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,399 refused 294 (124.2 MB), in use 173,967, sealed 96,356 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2351.1 MB, peak 2522.8 MB of the 3,000 MB cap
+  [gpupool] in use 173,967 of 254,400 (free 80,433), peak 254,399, refused total 294 | box int3(351, 35, 447)..int3(366, 50, 462) cam chunk int3(359, 45, 455) | resident chunks 1,792: uniform 1,253, dense held 539, refused now 0 | box bodies mapped 173,967 (+ fluid dir / other 0), dense not mapped in held chunks 0 | refused chunks' dense bricks 0 -> demand 173,967 (85 MB)
+  [gpupool] src terrain    108,809 ( 62.5%) | one-value 0, surface 67,872, fluid-mixed 0, solid-mixed 40,937 | hidden inner 0, hidden any 31,303 | refused 0
+  [gpupool] src tree        58,805 ( 33.8%) | one-value 0, surface 57,740, fluid-mixed 0, solid-mixed 1,065 | hidden inner 0, hidden any 246 | refused 0
+  [gpupool] src ore              9 (  0.0%) | one-value 0, surface 9, fluid-mixed 0, solid-mixed 0 | hidden inner 0, hidden any 0 | refused 0
+  [gpupool] src fluid        6,344 (  3.6%) | one-value 0, surface 3,240, fluid-mixed 3,104, solid-mixed 0 | hidden inner 0, hidden any 0 | refused 0
+  [gpupool] hidden (all-opaque brick in an opaque 1-voxel shell): inner 0 (0.0%), incl. chunk-border bricks 31,549 (18.1%) | refused chunks: inner 0, any 0 | demand minus inner-hidden 173,967, minus any-hidden 142,418
+  [gpupool] duplicates: distinct bodies 148,492 of 173,967 (dupes 25,475 = 14.6%) | by kind one-value 0, surface 20,044, fluid-mixed 697, solid-mixed 4,734
+  [gpupool] ring (chunks from cam, xz): 0-2 15,777 (hidden 2,932), 3-5 65,656 (hidden 11,614), 6+ 92,534 (hidden 17,003)
+  [gpupool] layer dy (chunks from cam): -5: 125,718/30,890h  -4: 46,669/460h  -3: 1,580/199h  
+  [gpupool] sealed (task 201a, staged uniform, no body): held chunks 96,356 (not probe-inner-hidden 0), clipmap count 96,356, staged total 321,393 | seal ON
+  [gpupool] probe 1222 ms
+  [fluidtiles] awake-only on, resident 0 (peak 0), acquired total 0, unsettled 0, pool-full refusals 0 (CA dispatch suspended by the survey)
+  [frame] fixed_snow_100m native: settle frames mean 217.1 ms, p50 198.8 ms, max 1237.5 ms (skyfill 0)
+  [refused] now 0, total 294, in use 173,967 of 254,400 | box chunks int3(351, 35, 447)..int3(366, 50, 462) | shell 1 cam chunk int3(179, 22, 227) hole +-1 (25.6 m chunks: tier-0 x/z 356..361 / 452..457) [native]
+  [kernel] fixed_snow_100m native: primary CSMainFarShadeLean, loaded, failed frames so far 0, flood ready False
+WSPOSE fixed_snow_100m|4595.2,576.6,5832.2|4595.2,523.6,5747.2|fixed pose snow_100m (-wsfixed)
+  fixed_snow_100m: yaw 180 pitch -32 deg, distance 100 m, 110 s
+[kernels] heartbeat reads 0; verified none; FAILED none; unchecked CSMainFarShadeLean,CSShellPrepassLean
+LOOK REVIEW done: /Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/LookReview/2026-11-15_195533_high

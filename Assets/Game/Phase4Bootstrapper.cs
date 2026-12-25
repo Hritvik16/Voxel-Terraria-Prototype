@@ -457,6 +457,8 @@ public class Phase4Bootstrapper : MonoBehaviour
 
         Streamer = new StreamManager(_store, _pool, _allocator, Clipmap, Cascades,
                                      Meta, DeltaDirectory, loadRadius);
+        // Free managed Trees2 ProtoBuild[] copies (~10.6 MiB); runtime uses unmanaged Trees2Shared.Lib.
+        if (IsTg2World) VoxelEngine.WorldGen.Trees2Library.ReleaseManagedBuilt();
         // Task 108 (8.15 E2): `-savesummaries 0` = D.1 saves write no D.5 summary.
         Streamer.SavedSummaries.WriteEnabled = ArgInt("-savesummaries", 1) != 0;
         Coalescer = new CoalesceScheduler(_store, _pool, Clipmap, Cascades);
@@ -543,7 +545,8 @@ public class Phase4Bootstrapper : MonoBehaviour
         if (VoxelEngine.Rendering.FarField.RequestedByArgs() || IsTg2World)
             _far = new VoxelEngine.Rendering.FarField(Meta, camPos, IsTg2World ? Streamer.TerrainGenSource.Map : null,
                                                       Streamer.Ops,    // task 82: the far band draws the save's edit ops
-                                                      Streamer.SavedSummaries);   // task 108 (8.15 E2): and the saved edit summaries
+                                                      Streamer.SavedSummaries,   // task 108 (8.15 E2): and the saved edit summaries
+                                                      IsTg2World ? Streamer.TerrainGenSource : null);   // task 270b6: borrow its map planes (disposed after _far, OnDestroy)
         ApplyBandToRenderer();
 
         if (shellsRequested)
@@ -743,10 +746,13 @@ public class Phase4Bootstrapper : MonoBehaviour
         _far?.Dispose();
         _far = null;
         if (IsTg2World) { RaymarchFeature.ContentFloorVoxelY = 0; RaymarchFeature.ContentCeilingVoxelY = 128; }
-        Streamer?.Dispose();
-        Clipmap?.Dispose();
+        // Task 270b1 (from agy/improvements): Shells BEFORE Streamer. The ShellGen
+        // workers read the Streamer's TerrainGen source (world map, tree library),
+        // which Streamer.Dispose frees; Shells.Dispose joins them first.
         if (ShellStreamer.Active == Shells) ShellStreamer.Active = null;
         Shells?.Dispose(); Shells = null;
+        Streamer?.Dispose();
+        Clipmap?.Dispose();
         Cascades?.Dispose();
         _pool?.Dispose();
         Clipmap = null; Cascades = null; Store = null; Pool = null; Meta = null; SmallMirror = false;

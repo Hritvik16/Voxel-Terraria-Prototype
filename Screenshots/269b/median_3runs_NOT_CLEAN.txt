@@ -1,0 +1,83 @@
+TASK 261: MEDIAN OF 3 WARM BUDGET CHECKS -- 2026-11-27 12:14
+  run Logs/budget/2026-11-27_051547
+  run Logs/budget/2026-11-27_065617
+  run Logs/budget/2026-11-27_091348
+
+PROPOSAL (ms; spread = max - min of the 3 launches; new tol = spread where spread > old tol, worst-case rows only)
+pose              number               old base runs                     median  spread old tol new tol  med-base  vs old tol
+walk_near_16      full_p50_ms              32.1 36.4 / 31.0 / 32.0         32.0     5.4     5.0     5.4      -0.1  within
+walk_near_16      full_p95_ms              85.2 67.8 / 63.3 / 63.6         63.6     4.5    10.0       -     -21.6  below -tol (better)
+walk_near_16      ceiling_p50_ms           17.8 20.6 / 19.3 / 16.8         19.3     3.8     5.0       -      +1.5  within
+walk_near_16      step shells               9.5 3.9 / 0.6 / 2.2             2.2     3.3     3.0     3.3      -7.3  below -tol (better)
+walk_near_16      step sky fill             2.2 -0.8 / -0.7 / -2.1         -0.8     1.4     3.0       -      -3.0  within
+walk_near_16      step sun                 10.7 8.9 / 6.6 / 7.1             7.1     2.3     3.0       -      -3.6  below -tol (better)
+walk_near_16      step flood                0.0 0.0 / 0.0 / 0.0             0.0     0.0     3.0       -      +0.0  within
+walk_near_16      rest (FULL - steps)      19.2 28.3 / 25.1 / 27.0         25.7     3.2       -       -      +6.5  
+forest_eye_16     full_p50_ms             124.0 90.1 / 77.7 / 77.1         77.7    13.0     6.2    13.0     -46.3  below -tol (better)
+forest_eye_16     full_p95_ms             208.8 121.9 / 117.4 / 116.8     117.4     5.1    16.7       -     -91.4  below -tol (better)
+forest_eye_16     step sky fill            18.6 7.9 / 6.8 / 6.6             6.8     1.3     3.0       -     -11.8  below -tol (better)
+forest_eye_16     step sun                 57.8 16.8 / 13.9 / 16.1         16.1     2.9     8.7       -     -41.7  below -tol (better)
+forest_eye_16     step flood                0.0 0.0 / 0.0 / 0.0             0.0     0.0     3.0       -      +0.0  within
+forest_eye_16     rest (FULL - steps)      47.6 65.4 / 57.0 / 54.4         54.8    11.0       -       -      +7.2  
+jungle_eye_noon   full_p50_ms              60.1 61.4 / 75.2 / 67.3         67.3    13.8     5.0    13.8      +7.2  ABOVE TOL
+jungle_eye_noon   full_p95_ms              98.8 81.7 / 112.1 / 118.6      112.1    36.9    10.0    36.9     +13.3  ABOVE TOL
+jungle_eye_noon   step sky fill             0.7 -4.0 / -5.3 / 8.5          -4.0    13.8     3.0    13.8      -4.7  below -tol (better)
+jungle_eye_noon   step sun                 16.2 13.6 / 14.4 / 16.6         14.4     3.0     3.0       -      -1.8  within
+jungle_eye_noon   step flood                0.0 0.0 / 0.0 / 0.0             0.0     0.0     3.0       -      +0.0  within
+jungle_eye_noon   rest (FULL - steps)      43.2 51.8 / 66.1 / 42.2         56.9    23.9       -       -     +13.7  
+torch_camp_night  full_p50_ms              45.6 47.9 / 47.0 / 46.9         47.0     1.0     5.0       -      +1.4  within
+torch_camp_night  full_p95_ms              78.1 73.2 / 83.1 / 132.9        83.1    59.7    10.0    59.7      +5.0  within
+torch_camp_night  step sky fill             4.6 6.0 / 0.9 / -0.9            0.9     6.9     3.0     6.9      -3.7  below -tol (better)
+torch_camp_night  step sun                 -0.1 -0.8 / 0.2 / -0.2          -0.2     1.0     3.0       -      -0.1  within
+torch_camp_night  step flood                7.4 7.1 / 11.2 / 8.2            8.2     4.1     3.0     4.1      +0.8  within
+torch_camp_night  rest (FULL - steps)      33.7 35.6 / 34.7 / 39.8         38.1     5.1       -       -      +4.4  
+walk_near_noon    full_p50_ms              31.1 34.8 / 34.6 / 32.5         34.6     2.3     5.0       -      +3.5  within
+forest_eye_noon   full_p50_ms              84.2 84.1 / 72.9 / 71.8         72.9    12.3     5.0       -     -11.3  below -tol (better)
+
+memory                         old base runs                                 median   spread
+cpu_pool_peak_max               496,310 494,397 / 493,298 / 493,813         493,813    1,099
+cpu_valve                       484,500 484,500 / 484,500 / 484,500         484,500        0
+forest_peak_mb                   2422.3 2509.2 / 2504.7 / 2618.3             2509.2    113.6
+gpu_body_pool_peak_max          254,400 254,400 / 254,400 / 254,398         254,400        2
+gpu_refusals_max                  4,073 4,853 / 3,417 / 2,925                 3,417    1,928
+gpu_refusals_walk_near                0 0 / 0 / 0                                 0        0
+jungle_peak_mb                   2535.1 2454.0 / 2617.4 / 2533.5             2533.5    163.4
+night_peak_mb                    2552.0 2585.8 / 2514.3 / 2524.3             2524.3     71.5
+process_peak_mb                  2553.9 2585.8 / 2617.4 / 2621.0             2617.4     35.2
+walk_peak_mb                     2469.2 2521.1 / 2567.3 / 2621.0             2567.3     99.9
+
+per-pose tolerance floors proposed: {"walk_near_16": {"full_p50_ms": 5.4, "step_ms": {"shells": 3.3}}, "forest_eye_16": {"full_p50_ms": 13.0}, "jungle_eye_noon": {"full_p50_ms": 13.8, "full_p95_ms": 36.9, "step_ms": {"sky_fill": 13.8}}, "torch_camp_night": {"full_p95_ms": 59.7, "step_ms": {"sky_fill": 6.9, "torch_flood": 4.1}}}
+
+--- budget_compare on the MEDIAN vs the OLD baseline (old tolerances) ---
+walk_near_16 FULL p50                             32.0      32.1     -0.1     5.0  PASS    target 33.3 (-1.3)
+walk_near_16 FULL p95                             63.6      85.2    -21.6    10.0  PASS    target 33.3 (+30.3); better than baseline (a perf task may rebaseline)
+walk_near_16 step sun                              7.1      10.7     -3.6     3.0  PASS    share 5.0 OVER SHARE; better than baseline (a perf task may rebaseline)
+walk_near_16 step sky fill                        -0.8       2.2     -3.0     3.0  PASS    share 2.5
+walk_near_16 step flood                            0.0       0.0     +0.0     3.0  PASS    skip by day (229): 0 by construction
+walk_near_16 step shells                           2.2       9.5     -7.3     3.6  PASS    share 4.0; better than baseline (a perf task may rebaseline)
+walk_near_16 ceiling p50                          19.3      17.8     +1.5     5.0  PASS    (sky probe + sun + shells off)
+forest_eye_16 FULL p50                            77.7     124.0    -46.3     6.2  PASS    target 33.3 (+44.4); better than baseline (a perf task may rebaseline)
+forest_eye_16 FULL p95                           117.4     208.8    -91.4    16.7  PASS    target 33.3 (+84.1); better than baseline (a perf task may rebaseline)
+forest_eye_16 step sun                            16.1      57.8    -41.7     8.7  PASS    share 5.0 OVER SHARE; better than baseline (a perf task may rebaseline)
+forest_eye_16 step sky fill                        6.8      18.6    -11.8     3.0  PASS    share 2.5 OVER SHARE; better than baseline (a perf task may rebaseline)
+forest_eye_16 step flood                           0.0       0.0     +0.0     3.0  PASS    skip by day (229): 0 by construction
+jungle_eye_noon FULL p50                          67.3      60.1     +7.2     5.3  FAIL    target 33.3 (+34.0)
+jungle_eye_noon FULL p95                         112.1      98.8    +13.3    10.0  FAIL    target 33.3 (+78.8)
+jungle_eye_noon step sun                          14.4      16.2     -1.8     3.0  PASS    share 5.0 OVER SHARE
+jungle_eye_noon step sky fill                     -4.0       0.7     -4.7     5.3  PASS    share 2.5
+jungle_eye_noon step flood                         0.0       0.0     +0.0     3.0  PASS    skip by day (229): 0 by construction
+torch_camp_night FULL p50                         47.0      45.6     +1.4     5.0  PASS    target 33.3 (+13.7)
+torch_camp_night FULL p95                         83.1      78.1     +5.0    10.0  PASS    target 33.3 (+49.8)
+torch_camp_night step sun                         -0.2      -0.1     -0.1     3.0  PASS    share 5.0
+torch_camp_night step sky fill                     0.9       4.6     -3.7     4.3  PASS    share 2.5
+torch_camp_night step flood                        8.2       7.4     +0.8     3.0  PASS    share 1.0 OVER SHARE
+walk_near_noon (control) FULL p50                 34.6      31.1     +3.5     5.0  info    target 33.3 (+1.3); would be WARN
+forest_eye_noon (control) FULL p50                72.9      84.2    -11.3     5.0  info    target 33.3 (+39.6); would be ok
+memory process peak MB                          2617.4    2553.9    +63.5   141.0  PASS    walk 2567.3 / forest 2509.2 / jungle 2533.5 / night 2524.3
+memory process peak MB (hard)                   2617.4     3,000   -382.6     0.0  PASS    hard limit 3000
+GPU body refusals at walk_near (hard)                0         0     +0.0     0.0  PASS    hard limit 0
+GPU body refusals (max of launches)              3,417     4,073   -656.0   668.0  PASS    walk 0 / forest 0 / jungle 3417 / night 0
+GPU body pool peak (max)                       254,400   254,400        -       -  info    cap 254,400
+CPU brick pool peak (max)                      493,813   496,310        -       -  info    valve 484500
+not clean: Logs/budget/2026-11-27_091348: forest_rerun: input during forest_eye (6); jungle_rerun: input during jungle_eye (34)
+MEDIAN BUDGET NOT CLEAN

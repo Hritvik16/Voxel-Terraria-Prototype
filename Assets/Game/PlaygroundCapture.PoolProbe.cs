@@ -63,7 +63,7 @@ public partial class PlaygroundCapture
         var map = far.Tg2Map;
         int2 off = far.Tg2OffsetVoxels;
         int seaShift = far.Tg2SeaShift;
-        L($"pool: {tiles.TileCapacity} tiles of {tiles.TileEdge}^3, GPU {tiles.GpuBytes(16) / 1048576.0:F0} MiB; " +
+        L($"pool: {tiles.TileCapacity} tiles of {tiles.TileEdge}^3, GPU {tiles.GpuBytes() / 1048576.0:F0} MiB; " +
           $"wake {fl.ActiveRadiusVoxels}v sleep {fl.SleepRadiusVoxels}v; slot cap {fl.SlotCapacity}");
 
         // ---- the three stops, from the map ----

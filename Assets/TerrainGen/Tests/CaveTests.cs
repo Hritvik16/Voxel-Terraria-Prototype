@@ -39,7 +39,7 @@ namespace TerrainGen.Tests
         }
 
         [Test]
-        [Category("Slow")]   // task 184b: test-suite tier
+        [Category("Slow"), Category("Nightly")]   // task 184b: test-suite tier | task 263: -> Nightly (>= 25 s)
         public void StructuredCaves_ExistAndMatchTheirIntervals()
         {
             int cols = 0, tun0 = 0, tunDeep = 0, cav = 0, under = 0, lava = 0, checkedVoxels = 0;

@@ -42,7 +42,7 @@ real and separate reason — see the LOD-cascade finding in
 
 ## Known open issues (act on these, don't rediscover them)
 
-- **PLAYER CRASH (SIGSEGV, null read) IN THE BURST `ShellFillJob` ON A SHELL WORKER WITH `-crowncore 2` (task 243, 2026-11-19; NOT FIXED, opt-in switch only).**
+- **PLAYER CRASH (SIGSEGV, null read) IN THE BURST `ShellFillJob` ON A SHELL WORKER WITH `-crowncore 2` (task 243, 2026-11-19; quit-path cause FIXED 270b1, the mid-run crash still open).**
   3 of 3 launches of the keepBricks `-crowncore 2` builds crashed (2 just after their last shot, 1 between two poses: `oak_under` -> `oak_inside`);
   0 of 2 launches of the first `-crowncore 2` build (which also filled pure-interior bricks) and 0 of 3 OFF launches did. Same instruction every time
   (`lib_burst_generated` offset 367396, `KERN_INVALID_ADDRESS at 0x0`, threads ShellGen0/1/2, caller `FillShellChunk` <- `GenerateShellChunk` <-
@@ -50,6 +50,17 @@ real and separate reason — see the LOD-cascade finding in
   in EditMode with safety checks (450 shell chunks, shells 1-3, round the oak and forest_eye, mode 2: no exception). `ShellFillJob` reads no tree
   data, so the content only changes what it floods / flattens; suspect a latent shell-fill bug that this content reaches (or a race on the shell
   workers). Do not use `-crowncore 2` in play until this is found. Default (`-crowncore 0`) is untouched.
+  **UPDATE (task 270b1, 2026-12-03): one real cause found and FIXED -- the quit path.** A default player (270b capture, build before this fix) crashed
+  the same way while quitting: `Voxel Terraria 1 Byte BrickMap-2026-12-03-143747.ips`, SIGSEGV on ShellGen2 in `ShellVoxelJob` <- `GenerateShellChunkRaw`
+  <- `ShellStreamer.WorkerLoop`, with the main thread in `Phase4Bootstrapper.OnDestroy` -> `ShellStreamer.Dispose` -> `Thread.Join`: `Streamer.Dispose` had
+  already freed the TerrainGen source the shell workers were reading. Fixed: Shells are disposed before Streamer; `StreamManager` / `LODCascadeManager`
+  Dispose join their workers without a timeout before freeing (ShutdownOrderTests). Three launches since then quit normally with 81 / 82 / 98 chunk loads in flight,
+  no crash report. **Not proven to be 243's crash:** it fits its 2 crashes "just after the last shot" (the quit), but not the third, between two poses
+  (`oak_under` -> `oak_inside`), and the job differs (`ShellFillJob`). So `-crowncore 2` stays out of play until it is rerun on a build with this fix.
+  **Task 253 (2026-11-21): NOT only `-crowncore 2`.** Same frame (`ShellFillJob` <- `FillShellChunk`, null read, ShellGen1/2) in 2 of 4
+  `-solidprops` launches (level 1 at its end, level 3 mid-run; `Logs/overnight/253/*.ips`), and in task 250's `-fringe 0` (= default content)
+  launch at 00:38 (`DiagnosticReports/Retired/...-2026-11-21-003830.ips`). So the latent bug is reachable by default content; more shell
+  content raises the rate. Needs its own bug task.
 - **NIGHT TORCH SCENE PEAKED AT ~6.0 GB; PLAY'S TORCH FILL AT ~3.4-3.6 GB (found task 230, 2026-11-17; DIAGNOSED + FIXED task 236, `-tfupload 0` = old).**
   Not the flood's CPU memory (union + caches + scratch ~48 MB; Unity's "allocated" flat; an EditMode flood of 3.8 M voxels = +16-29 MB).
   `footprint` samples: the growth was **IOAccelerator (Metal)**. `TorchFloodPool.Upload` issued ONE `GraphicsBuffer.SetData` per dirty data

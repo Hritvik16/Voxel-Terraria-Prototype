@@ -347,9 +347,14 @@ namespace VoxelEngine.Mirror
         {
             if (_asyncStarted)
             {
+                // Task 270b1 (from agy/improvements): join without a timeout -- it was 200 ms, after
+                // which the contexts below were freed under a rebuild still reading them. The thread
+                // only ever waits in GetConsumingEnumerable(token), so this is at most one rebuild.
+                _asyncStarted = false;
                 _asyncCancel.Cancel();
                 _asyncJobs.CompleteAdding();
-                _asyncThread?.Join(200);
+                _asyncThread?.Join();
+                _asyncJobs.Dispose();
                 foreach (var ctx in _allContexts) ctx.pool.Dispose();
                 _asyncCancel.Dispose();
             }

@@ -1,59 +1,51 @@
-# 251-suncache-near-exact-dapples: DONE -- near zone keeps 1-voxel dapples at 100 % (249: 37 %); the cached sun's steps rise x1.1-1.5 (est.)
-## What changed (commit 7facf4f)
-- `SunCacheReference.cs`: near zone (8.18 sec. 1.3a). If a face is < 12.8 m from the camera and the cache does NOT call it fully lit (vis < 1), the contact
-  ray goes on EXACTLY from Q for span + 2 voxels. span = how far up-sun the shadowing run starts, read from the 4 taps already fetched. The leg is capped at
-  128 cells. Blocked = shadow; clear past the run's entry = lit (each tap line is clear up-sun of its entry by construction); capped = the cache's answer.
-  The result blends into the plain cache answer over 9.6-12.8 m (continuous, no seam). `NearRule` Off/ExactAll/Partial/NotLit (default NotLit); `ExactRay` takes an optional `maxT`.
-- `SunCacheOracleTests.cs`: `Eval` adds an "N0+near" row to C1-C6. New Slow test `C4b_NearZoneDapples_ExactLegKeepsThem`: it asserts >= 75 % and
-  that Lookup's zone/blend matches the oracle rows; it compares the 3 rules, sweeps the leg cap and reports suns 16/30 for cost. C4 is now
-  `[Explicit]` and report-only (the far-zone softening). C8 prints the near rule under moving slots. Reports now go to `Logs/overnight/251/`.
-- `AMENDMENT_8_18_CACHED_SUN_SHADOW.md` (still DRAFT, NOT ADOPTED): revision note at the top. Touched: sec. 0, 1.3 (the old "N0 full strength to 12.8 m" claim is withdrawn),
-  new 1.3a, 2.4, 3.1-3.3 (step 4a, a seam row, a leg-capped residual), 4 + new 4a (cost), 5, 6 (kill rule 4 rewritten; 247b -> 252b; 247c switches), 7, 8.
-- `tools/overnight/later/252b-suncache-kill-timing.md`: the rewritten timed test. NOT in queue/: the supervisor starts the idle gate
-  (`tools/overnight/release-when-idle.sh later/252b-suncache-kill-timing.md 20`). TASKS.md Task 251. `Screenshots/251/oracle.txt` (full report, committed).
-## Evidence (CPU tests only; no player launch, no timing: rule 10)
-- Fast suite before: PASS 1129 FAIL 0 SKIP 25 (`Logs/overnight/251/fast_before.out`, pre-change tree). After: PASS 1129 FAIL 0 SKIP 25 (`fast_after.out`).
-  Filter `SunCacheOracleTests` (Explicit C4 included): PASS 13 FAIL 0, 0 `error CS` (`filter1.out`).
-- C4b (3 m canopy, 1-voxel gaps, suns 45/60/80 x 8 azimuths, 1,572 dapple faces): NotLit **100 %**. Rule choice:
-  ExactAll 100 % at 83.3 steps/face (exact 82.7). Partial **74.7 % -> fails** (sun 45 deg: 18.6 %), 16.4 steps/face. NotLit 100 % at 68.7. NotLit = cheapest passing rule.
-- Leg cap sweep: cap 32 fails at 45 deg (13 %); 64 passes 45-80 deg; 128 also covers the 16 deg case. Cap 128 crosses a crown up to 9.6 m above the face
-  at a 45 deg sun, but only 3.7 m at 16 deg. Above that the leg is capped and the dapple is softened even near you (residual, in sec. 3.3).
-- C1-C9: the cache rows are byte-identical to 249 (diffed). Near rows: slopes 0 false shadows out of band; flat ground 0 acne; pole/wall 0 foot gaps and
-  fewer mismatches than N0 (11/15 vs 35/75 of 86,154); 5a/5b/5c 0 leaks; C8 near strength 97-98 %, 0 sentinel reads; C7/C9 unchanged.
-- Step proxy (`Logs/overnight/251/oracle_00_step_proxy.txt`): NotLit 58.9 vs exact 80.8 steps/face over all oracle scenes (x0.73); x0.57 on the
-  16 deg canopy (half shaded); ~x1.0 under full shade at a high sun. Deep shade costs what today's ray costs.
-- Cost at forest_eye-like shares (sec. 4a, est.; 248 coverage: near share 0.30-0.35 of faces on current trees, 0.51-0.56 on old trees):
-  steps/face 24.8-26.7 with legs every frame, 15.5-16.0 with legs reused 1 in 4, against contact-only 12.4 and exact 74.0. On a frame basis
-  that is x1.40-1.46 (every frame) or x1.10-1.12 (reused) of 247's 2.5 M. **Of 247's step cut, 83-85 % / 96 % survives (old trees 72-75 % / 93-94 %).**
-  If ms followed steps, 247's 8-16 ms would become ~9-23 ms (est. only).
-- Memory / pass card / slice (rules 11, 12, 14): none. This is CPU test code: nothing is allocated in play and nothing is drawn. HEAVY: no.
-  (Design note: the recommended reused-leg form keeps the 8.0 MB sun history that 247 had hoped to free. Step 1 then nets +13.4 MB, not +5.4.)
-## Images looked at
-- `Screenshots/251/near_dapples_gap1_sun60.png`, 5 panels, left to right: exact | near rule (< 9.6 m) | blend middle (11.2 m) | cache N1 (12.8-25.6 m) | cache N2.
-  Look at the dots: panel 2 matches panel 1 dot for dot, panel 3 has the same dots at about half brightness, N1 is faint with dots missing,
-  and N2 has a few blurred blobs.
-## Left open / design choices made (no owner decision blocks the next step)
-- Legs reused 1 in 4 (recommended) vs every frame: 247c builds both behind `-suncachenearreuse`. Today's `-tshadow` history has NO edit
-  invalidation, so the near zone adds one: an edit within 25.6 m runs every near leg that frame, which keeps the same-frame edit rule.
-- 252b's `suncontactnear` arm is an UPPER bound (legs on every near face, every frame); GO is decided on it, KILL on `suncontact`.
-## Next
-- Supervisor: start the idle gate for `later/252b-suncache-kill-timing.md`. It can run the same evening as 254 (also a timing task) but not at the same time.
+275 roads-step3-crossings: DONE. Paths now cross water: stepping stones of the biome's rock where the deepest water is <= 0.6 m, otherwise a plank bridge of the biome's kit wood. Behind `-roads 1`; OFF is byte-identical.
+
+## What changed (commit 6e9eca7)
+- New `Assets/TerrainGen/Crossings.cs`. Planned once per world, after the pocket plane (`WorldMap.EnsureCrossings`), so ponds and pond streams count as water too.
+  Every column a path piece's centre line steps through is sampled (texel 1). An exact prefilter (`MaybeWet`) skips columns no water can reach.
+  Wet = water over the ground, or a river lip. A run is a stretch of wet columns (dry gaps <= 2 m join it). Runs within 2 m of each other are ONE crossing (union-find); this is the dedup.
+- Stones: a stone at least every 1 m, on wet columns only, each 0.1-0.2 m above its OWN water (so they follow a slope or a lip step), buried under the bed.
+- Bridge: a deck at the crossing's highest water + 0.4 m, 2.5 m wide, with rails (posts every 1.5 m, a 0.9 m top rail) and piers every 3 m down under the deepest bed.
+  Each end runs on until the bank reaches the deck. On a low bank, the end ramps down 1:2 over dry ground.
+- These are generated voxels laid over the terrain, like the buildings. Water, river bed and routes are unchanged (tested voxel by voxel).
+  Engine: `OverlayBuildings(.., spec.Roads)` -> `OverlayCrossings` (LOD 0 + shells); `PointVoxel` (point query, FarQuery); `TownTop` (column top).
+  The data is about 2 KB, stored in the road plane's free header slots [5..7]; older planes read as "no crossings".
+- `-crossings 0` = capture/cost arm only (roads on, crossings off). `OverrideTownPlane` is for tests only. `TASKS.md`: one paragraph (Task 275).
+
+## Evidence
+- `SUITE=all`: before PASS 1312 FAIL 0 SKIP 40 (`Logs/overnight/275/suite_all_before.out`), after PASS 1326 FAIL 0 SKIP 41 (`Logs/overnight/275/suite_all.out`; wall 19m49s).
+- `CrossingTests` (fast, synthetic adversarial rivers): perpendicular shallow; the threshold (6 voxels -> stones, 7 -> bridge); oblique deep crossing over a bend in the water (one deck);
+  a path running ALONG a river and grazing its edge 5 times (10 runs -> 5 crossings); deep + wide (11 m); a slope with a lip step (stones at each level, deck over the highest);
+  two paths 1.5 m apart (one crossing); low banks (ramps); shells.
+- `CrossingChunkTests` (seeds 42 + 7, real worlds): prefilter exact (0 of 11,410 / 7,933 skipped samples wet); every wet centre column is under planks or within 1.2 m of a stone (0 missed);
+  LOD 0 = Claim; only claimed voxels change; inert with roads OFF; FarQuery = chunk; shell 0 = Generate; shells 1-3 show the deck. Logs: `Logs/TerrainGen/roads275/crossings_<seed>.txt`.
+- Counts (the player log matches the Editor): seed 42: 26 crossings = 4 fords (17 stones) + 22 bridges (183.8 m of deck, longest 16.7 m); 271's 2 m samples counted 36.
+  Seed 7: 20 = 4 + 16 (longest deck 26.2 m); 271 counted 31. Deck ends: 42 + 28 land on the bank, 2 + 6 ramp down, 0 left hanging.
+- Plan time: 72 ms in the player (IL2CPP); ~1.1 s in the Editor (Mono).
+- Memory (rule 11), seed 42, first pose. `-roads 1` vs `-roads 1 -crossings 0`: peak 2149.9 vs 2176.8 MB (-27, noise); GPU body peak 251,809 vs 251,671 (+138); refusals 0 / 0;
+  CPU pool peak 493,076 vs 494,263; valve 484,500 both; the crossing plan leaves the managed heap at 216.1 MB (used +2.9 MB, transient). Within budget, not HEAVY.
+  (`Screenshots/275/lookreview_iso_xon.txt` / `_xoff.txt`)
+- FINDING, not this task: `-roads 1` vs `-roads 0` costs a REPEATABLE +72 MB peak at this pose (2215.5 vs 2143.7, and 2223.3 vs 2151.4 in the ABBA repeat).
+  The town + road plan grows the managed heap 138.5 -> 170.5 MB (`Logs/overnight/275/player_iso_xon.log`). That is steps 1-2's planning garbage. Worth a trim before roads go ON by default (owner/supervisor to queue).
+- Pass card (P2): no GPU pass added or changed. P4: no trees or bodies changed beyond the +138 bodies above. Slice (rule 14): world-gen content, no draw slice; under 0.1 MB.
+- Earlier interrupted attempt: `Logs/overnight/275/draft/` is that attempt's unused drafts. Not used, not committed.
+
+## For the owner: design choices the plan did not cover (simplest reversible pick; say if you want another)
+1. A river channel's middle is always >= 0.75 m deep by construction, so every path through a river gets a BRIDGE. The 4 fords per seed come from paths that graze a shallow river edge.
+   Real stone fords across a river would need a shallower bed at the crossing. That changes the river bed, which this task was told not to do.
+2. The deck stands low: 0.2 m of air over the water, 2.5 m wide, 0.9 m rails, piers every 3 m. Low banks get a 1:2 ramp.
+3. Distance: the stones disappear from shell 2 and the decks from shell 4 (like the paths). The far band has no crossings (like buildings).
+4. In snow the stones are basalt (dark), from the building kit's stone per biome.
+
+## Next step
+- Task 276 (roads step 4, waymarks) is queued next.
 
 ## For the doc
-**Task 251: dapples near you are exact again (amendment 8.18, still a draft).** Task 249 showed that the cached sun alone dims 1-voxel leaf
-dapples to 37 %. The new rule adds a **near zone**: if a face within 12.8 m of you is not fully lit according to the cache, it keeps tracing the
-exact sun ray up through the leaves that shade it (at most 12.8 m along the sun). It fades to the cache's answer between 9.6 and 12.8 m, so no
-seam shows. Faces the cache calls lit (open ground) stay cheap. Cutting leaves still shows the change in the same frame.
-
-| 1-voxel dapple strength (suns 45-80 deg) | task 249 (cache only) | task 251 |
-|---|---|---|
-| near you (< 9.6 m) | 37 % (N0) | **100 %** (exact leg) |
-| 9.6-12.8 m | 37 % | fades 100 % -> cache |
-| 12.8-25.6 m (N1) | 18-32 % | same (accepted, owner Q-249 (b)) |
-| 25.6-51 m (N2) | 1-12 % | same |
-| cheaper rule tried ("only where the cache is unsure") | -- | 74.7 % -> fails the 75 % limit |
-
-**Cost (step proxy, est., no timing):** sun work per face at the forest pose goes from 12.4 steps (247's plan) to 15.5-16 (recommended: near
-legs reused 1 in 4) or 25-27 (every frame). Today's exact ray is 74. Of 247's planned saving in sun steps, **96 %** (or 83-85 %) survives. The timed test 252b decides.
-Image: `Screenshots/251/near_dapples_gap1_sun60.png`. From left: the true sun, the new rule near you (same dots), the blend at 11 m (dimmer),
-then the cache at 20 m and 40 m (faint or blurred). Compare panels 1 and 2: they match. Report: `Screenshots/251/oracle.txt`.
+- Crossings: seed 42: 36 (271's 2 m samples) -> 26 deduplicated = 4 stepping-stone fords + 22 plank bridges; seed 7: 31 -> 20 = 4 + 16 (`Logs/TerrainGen/roads275/crossings_42.txt`, `_7.txt`).
+- Deck: 183.8 m on seed 42 (longest 16.7 m); ends: 42 land on the bank, 2 ramp down, 0 hang.
+- Cost: plan 72 ms in the player; memory peak 2176.8 -> 2149.9 MB (crossings OFF -> ON, noise); GPU bodies +138, refusals 0 -> 0 (`Screenshots/275/lookreview_iso_*.txt`).
+- Images (all midday, sun behind the camera; flip viewer `Screenshots/275/viewer.html`, Space = OFF/ON):
+  - `Screenshots/275/sheet275.jpg`: left = today, right = crossings. Row 1: the 16.7 m plank bridge from its side (rails, posts, piers in the river). Row 2: standing on the path, looking along the deck to the far bank.
+    Row 3: a stepping-stone ford in snow (5 basalt stones along the shallow edge the path grazes). Row 4: 150 m overhead, the path running on across the stream below the waterfall.
+  - `Screenshots/275/bridge_side_on.png`: the bridge in the middle of the frame. Look at the rails and the piers standing in the water.
+  - `Screenshots/275/ford_on.png`: the dark stones in the lower middle, just above the waterline.

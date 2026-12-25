@@ -42,6 +42,29 @@ public static class AirMipValidator
             return;
         }
 
+        if (!TerrainClipmap.UseLegacyAirMipUpload)
+        {
+            AirMip.PackedMips cpuPacked = AirMip.Pack(cpuTruth);
+            if (clipmap.AirMipPackedBuffer == null || clipmap.AirMipPackedBuffer.count != cpuPacked.Words.Length)
+            {
+                Debug.LogError($"AirMipValidator FAILURE: packed buffer size mismatch.");
+                return;
+            }
+            uint[] gpuWords = new uint[cpuPacked.Words.Length];
+            clipmap.AirMipPackedBuffer.GetData(gpuWords);
+            for (int i = 0; i < gpuWords.Length; i++)
+            {
+                if (gpuWords[i] != cpuPacked.Words[i])
+                {
+                    Debug.LogError(
+                        $"AirMipValidator FAILURE: packed word {i} mismatch. CPU: 0x{cpuPacked.Words[i]:X8}, GPU: 0x{gpuWords[i]:X8}.");
+                    return;
+                }
+            }
+            Debug.Log($"AirMipValidator: GREEN. Packed GPU air-mip ({levels} levels, {gpuWords.Length} words) exactly matches CPU truth.");
+            return;
+        }
+
         for (int k = 1; k <= levels; k++)
         {
             uint[] cpuCells = cpuTruth.Level(k);

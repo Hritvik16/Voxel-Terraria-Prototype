@@ -1,0 +1,27 @@
+SHIMMER DEMO (task 270): screen 1920x1080, upscaler fsr3, internal 896x504 (dyn 432-540, target 30.0 ms) -> 1920x1080, soft True, suncache True, skyfill 2, settle True, grainfade 0, tshadow True, shells True, far band True, torch flood True, (saved file soft False), day 1200 s; 60 frames per case; arms play,j0,grain0,fade,fadewide,play2; conds still
+metric: frame-to-frame |dL| on the 960x540 grid (Rec.709 luma 0-255), mean over pairs; hot = % px > 24; thirds = mean |dL| top/mid/bottom of the frame
+  town: town #1: centre int2(36680, 20600), radius 64 m, pad y 5382, stand int3(36680, 5382, 21300), 164 m from the start
+  [stream] waited 50 s (min 15, cap 50): eye chunk resident True, shell bricks missing 6219, in flight 8, pending 0
+
+== town 16deg: eye 3668.1,539.9,2130.1 yaw 180 pitch -1, sun 16.0 deg (07:05)
+  settle play (150 frames, NO capture): rows 432-432 changes 0 [432@0] ms/frame 34.7
+  readback check vs ScreenCapture (same frame): mean |dRGB| as is 107.31, flipped 0.00 -> flip 1
+SHIMMER town_16deg_play_still mean 0.158 hot 0.014 d2 0.294 hot2 0.028 thirds 0.045/0.281/0.148 maxpair 0.258 pairs 59 failed 0 ooo 0 rel5 5.11 rel10 1.91 dark 1.0 rows 432-432 changes 0 [432@0] ms/frame 35.9 clock 07:05 | upscaler fsr3, internal 768x432 (dyn 432-540, target 30.0 ms) -> 1920x1080
+SHIMMER town_16deg_j0_still mean 0.022 hot 0.000 d2 0.040 hot2 0.000 thirds 0.003/0.027/0.035 maxpair 0.026 pairs 59 failed 0 ooo 0 rel5 0.26 rel10 0.06 dark 1.1 rows 432-432 changes 0 [432@0] ms/frame 32.0 clock 07:05 | FSR 3 dyn, zero jitter
+SHIMMER town_16deg_grain0_still mean 0.080 hot 0.001 d2 0.152 hot2 0.002 thirds 0.045/0.127/0.069 maxpair 0.092 pairs 59 failed 0 ooo 0 rel5 6.21 rel10 2.02 dark 1.1 rows 432-432 changes 0 [432@0] ms/frame 35.7 clock 07:05 | grain off: every LookAlbedo hash term at its mean + voxel vary off (task 270c)
+SHIMMER town_16deg_fade_still mean 0.162 hot 0.012 d2 0.302 hot2 0.025 thirds 0.045/0.290/0.149 maxpair 0.264 pairs 59 failed 0 ooo 0 rel5 5.91 rel10 1.87 dark 1.1 rows 432-432 changes 0 [432@0] ms/frame 36.1 clock 07:05 | grain fade 1.5 -> 0.75 px (task 270c)
+SHIMMER town_16deg_fadewide_still mean 0.147 hot 0.007 d2 0.277 hot2 0.014 thirds 0.045/0.250/0.147 maxpair 0.240 pairs 59 failed 0 ooo 0 rel5 5.97 rel10 1.96 dark 1.1 rows 432-432 changes 0 [432@0] ms/frame 37.0 clock 07:05 | grain fade 3 -> 1.5 px (task 270c, diagnostic)
+SHIMMER town_16deg_play2_still mean 0.161 hot 0.011 d2 0.300 hot2 0.022 thirds 0.045/0.289/0.147 maxpair 0.256 pairs 59 failed 0 ooo 0 rel5 4.86 rel10 1.64 dark 1.2 rows 432-432 changes 0 [432@0] ms/frame 36.6 clock 07:05 | play again (task 270c: run-to-run floor)
+  [stream] waited 60 s (min 20, cap 60): eye chunk resident True, shell bricks missing 6952, in flight 8, pending 0
+
+== forest_eye 16deg: eye 3366.4,532.5,4950.0 yaw 180 pitch 7, sun 16.0 deg (07:05)
+  settle play (150 frames, NO capture): rows 432-432 changes 0 [432@0] ms/frame 70.9
+SHIMMER forest_eye_16deg_play_still mean 0.317 hot 0.028 d2 0.567 hot2 0.056 thirds 0.182/0.419/0.350 maxpair 0.407 pairs 59 failed 0 ooo 0 rel5 8.71 rel10 3.44 dark 40.2 rows 432-432 changes 0 [432@0] ms/frame 72.3 clock 07:05 | upscaler fsr3, internal 768x432 (dyn 432-540, target 30.0 ms) -> 1920x1080
+SHIMMER forest_eye_16deg_j0_still mean 0.070 hot 0.002 d2 0.125 hot2 0.003 thirds 0.041/0.066/0.103 maxpair 0.130 pairs 59 failed 0 ooo 0 rel5 1.49 rel10 0.28 dark 40.3 rows 432-432 changes 0 [432@0] ms/frame 56.4 clock 07:05 | FSR 3 dyn, zero jitter
+SHIMMER forest_eye_16deg_grain0_still mean 0.295 hot 0.031 d2 0.526 hot2 0.062 thirds 0.185/0.385/0.314 maxpair 0.434 pairs 59 failed 0 ooo 0 rel5 8.55 rel10 3.30 dark 36.9 rows 432-432 changes 0 [432@0] ms/frame 73.5 clock 07:05 | grain off: every LookAlbedo hash term at its mean + voxel vary off (task 270c)
+SHIMMER forest_eye_16deg_fade_still mean 0.304 hot 0.022 d2 0.543 hot2 0.045 thirds 0.181/0.379/0.351 maxpair 0.387 pairs 59 failed 0 ooo 0 rel5 8.06 rel10 3.02 dark 40.6 rows 432-432 changes 0 [432@0] ms/frame 73.8 clock 07:05 | grain fade 1.5 -> 0.75 px (task 270c)
+SHIMMER forest_eye_16deg_fadewide_still mean 0.300 hot 0.022 d2 0.535 hot2 0.046 thirds 0.180/0.370/0.350 maxpair 0.384 pairs 59 failed 0 ooo 0 rel5 8.15 rel10 3.09 dark 40.6 rows 432-432 changes 0 [432@0] ms/frame 74.1 clock 07:05 | grain fade 3 -> 1.5 px (task 270c, diagnostic)
+SHIMMER forest_eye_16deg_play2_still mean 0.311 hot 0.022 d2 0.555 hot2 0.045 thirds 0.182/0.401/0.349 maxpair 0.396 pairs 59 failed 0 ooo 0 rel5 8.36 rel10 3.17 dark 41.0 rows 432-432 changes 0 [432@0] ms/frame 75.1 clock 07:05 | play again (task 270c: run-to-run floor)
+
+mem at the end: STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 493,057 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,399 refused 117 (124.2 MB), in use 241,952, sealed 98,484 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2439.9 MB, peak 2441.9 MB of the 3,000 MB cap
+done

@@ -112,9 +112,19 @@ public class PlaygroundHud : MonoBehaviour
         return _buildStamp;
     }
 
+    /// Task 268: the new UI's dev overlay: 0 off, 1 the compact line, 2 full.
+    /// F1 cycles it; the settings menu saves it (devOverlay).
+    public static int DevLevel;
+    private string _where = "";
+    private float _whereAt;
+
     void Update()
     {
-        if (Input.GetKeyDown(_toggleKey)) _visible = !_visible;
+        if (Input.GetKeyDown(_toggleKey))
+        {
+            if (UiTheme.Legacy) _visible = !_visible;
+            else DevLevel = (DevLevel + 1) % 3;
+        }
 
         double wall = Time.unscaledDeltaTime * 1000.0;
         _wallSmoothed = _frames == 0 ? wall : _wallSmoothed + (wall - _wallSmoothed) * 0.06;
@@ -139,13 +149,82 @@ public class PlaygroundHud : MonoBehaviour
     void OnGUI()
     {
         if (Playground.DebugHideUi || DevMap.IsOpen) return;
+        if (!UiTheme.Legacy) { DrawDevOverlay(); return; }
         if (_minimalVisible) DrawMinimalStrip();
         if (!_visible) return;
+
+        string detail = DetailText();
+        var st = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 13,
+            richText = true,
+            normal = { textColor = Color.white },
+        };
+
+        // IMGUI lays out in PHYSICAL pixels; on a Retina backbuffer this panel
+        // was microscopic. Scale the whole block by screen height.
+        float ui = Mathf.Max(1f, Screen.height / 900f);
+        // HEIGHT GROWN FOR PHASE 7's THREE LINES (SUN / LIGHTS / SHADOWS).
+        // The first Playground capture with those lines in place showed the box
+        // clipping mid-word through LIGHTS, so the §3.8 cap readout -- the whole
+        // point of which is to make the degradation VISIBLE -- was itself
+        // invisible. A HUD line that is cut off is worse than one that is
+        // absent, because it looks like it is there.
+        float w = 740f, h = 292f;   // +1 line for Stage C's PRESET readout
+        Matrix4x4 prev = GUI.matrix;
+        GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, Vector3.one * ui);
+        float vw = Screen.width / ui;
+        // Sit BELOW the always-on strip rather than on top of it. Both anchor to
+        // the same corner on purpose (F1 must not make the strip move), which
+        // means the detail panel has to yield the strip's 26 px + gap.
+        float topY = _minimalVisible ? 36f : 6f;
+        GUI.Box(new Rect(vw - w - 8, topY, w, h), GUIContent.none);
+        GUI.Label(new Rect(vw - w, topY + 4f, w - 14, h - 8), detail, st);
+        GUI.matrix = prev;
+    }
+
+    /// Task 268: the compact line top-left; at level 2 the perf panel under the minimap.
+    private void DrawDevOverlay()
+    {
+        if (DevLevel <= 0 || SettingsMenu.IsOpen || PlaytestMenu.IsOpen) return;
+        Matrix4x4 prev = UiTheme.Begin(out float vw, out float vh);
+        double ms = _wallSmoothed;
+        var cam = Camera.main;
+        if (cam != null)
+        {
+            Vector3 p = cam.transform.position;
+            if (Time.unscaledTime >= _whereAt)
+            {
+                _whereAt = Time.unscaledTime + 0.5f;
+                _where = Minimap.BiomeAt(p.x, p.z);
+            }
+            string line = $"<b>{(ms > 0.0 ? 1000.0 / ms : 0.0):F0} fps</b>   {ms:F1} ms     x {p.x:F1}   y {p.y:F1}   z {p.z:F1}     {_where}";
+            var r = new Rect(12f, 12f, UiTheme.Measure(line, UiTheme.Small).x + 2 * UiTheme.Pad, 30f);
+            UiTheme.Box(r);
+            UiTheme.Label(new Rect(r.x + UiTheme.Pad, r.y, r.width, r.height), line, UiTheme.Small);
+        }
+        if (DevLevel >= 2)
+        {
+            const float w = 600f;
+            string text = $"preset {Pg()?.CurrentPresetName}   upscaler {UpscalerTag()}\n" + DetailText();
+            float h = UiTheme.Height(text, UiTheme.Small, w - 2 * UiTheme.Pad) + 2 * UiTheme.Pad;
+            var r = new Rect(vw - w - 12f, Minimap.Visible ? 232f : 12f, w, h);
+            UiTheme.Box(r);
+            UiTheme.Label(new Rect(r.x + UiTheme.Pad, r.y + UiTheme.Pad, w - 2 * UiTheme.Pad, h), text, UiTheme.Small, TextAnchor.UpperLeft, UiTheme.Text, true);
+        }
+        GUI.matrix = prev;
+    }
+
+    private Playground _pg;
+    private Playground Pg() => _pg != null ? _pg : (_pg = FindAnyObjectByType<Playground>());
+
+    private string DetailText()
+    {
 
         var sb = new StringBuilder();
         double fps = _wallSmoothed > 0.0001 ? 1000.0 / _wallSmoothed : 0.0;
 
-        sb.AppendLine("<b>PERF — FEEL ONLY, NOT A MEASUREMENT (F1 to hide)</b>");
+        sb.AppendLine("<b>PERF — FEEL ONLY, NOT A MEASUREMENT (F1)</b>");
         sb.AppendLine($"FPS        {fps,7:F1}");
         sb.AppendLine($"WALL       {_wallSmoothed,7:F2} ms   worst/3s {_wallWorst,6:F2}   <- the only honest one here");
         sb.AppendLine($"GPU        {_gpuSmoothed,7:F2} ms   *** INFLATED ~2.6-2.7x on this Mac (Amdt 8.10) — relative signal only ***");
@@ -209,33 +288,7 @@ public class PlaygroundHud : MonoBehaviour
         // dylib. This line is the cheap answer. See Assets/Editor/BuildStamp.cs.
         sb.AppendLine($"<b>build</b>  {BuildStampLine()}");
 
-        var st = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 13,
-            richText = true,
-            normal = { textColor = Color.white },
-        };
-
-        // IMGUI lays out in PHYSICAL pixels; on a Retina backbuffer this panel
-        // was microscopic. Scale the whole block by screen height.
-        float ui = Mathf.Max(1f, Screen.height / 900f);
-        // HEIGHT GROWN FOR PHASE 7's THREE LINES (SUN / LIGHTS / SHADOWS).
-        // The first Playground capture with those lines in place showed the box
-        // clipping mid-word through LIGHTS, so the §3.8 cap readout -- the whole
-        // point of which is to make the degradation VISIBLE -- was itself
-        // invisible. A HUD line that is cut off is worse than one that is
-        // absent, because it looks like it is there.
-        float w = 740f, h = 292f;   // +1 line for Stage C's PRESET readout
-        Matrix4x4 prev = GUI.matrix;
-        GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, Vector3.one * ui);
-        float vw = Screen.width / ui;
-        // Sit BELOW the always-on strip rather than on top of it. Both anchor to
-        // the same corner on purpose (F1 must not make the strip move), which
-        // means the detail panel has to yield the strip's 26 px + gap.
-        float topY = _minimalVisible ? 36f : 6f;
-        GUI.Box(new Rect(vw - w - 8, topY, w, h), GUIContent.none);
-        GUI.Label(new Rect(vw - w, topY + 4f, w - 14, h - 8), sb.ToString(), st);
-        GUI.matrix = prev;
+        return sb.ToString();
     }
 
     /// STAGE I -- THE ALWAYS-ON LINE.

@@ -46,7 +46,7 @@
 Engine capability + performance (lighting, LOD shells, resolution, streaming, fluids) come
 BEFORE the player and placement.
 
-**engine-phase merged to `main` on 2026-10-22** (task 109, merge `a5f6440`); work since then continues
+**engine-phase merged to `main` on 2026-11-21** (task 252, merge `3a4ca0a`, rollback `412e04e`; first merge task 109); work continues
 on the `engine-phase` branch. **Order (owner, 2026-11-05, replaces 2026-10-22's "performance first"):
 (1) LOOK FANTASTIC -- lighting -> world gen -> visuals polish; (2) PERFORMANCE -- stable 30 fps on that finished
 look + memory under 3 GB; (3) OBJECT PLACEMENT PHASE, opened by a game-design doc written with the owner.**
@@ -228,19 +228,21 @@ Per-task feature notes (tasks 64-105+: survival, movement, rivers, see-through l
 edit summaries, GPU/CPU pools, fluid fall, world state, far query, tool tiers; their flags, tests and `EXTRA="-...demo"` shots)
 live in `TASKS.md`, one paragraph each. `grep -n 'Task <N>\|<flag>' TASKS.md` before touching a feature; new tasks append there.
 
-Run the FAST EditMode suite before and after any change, and the WHOLE suite
-before any merge to `main` and on every terrain-generator change
+Run the FAST EditMode suite before and after any change, `SUITE=everything`
+before any merge to `main` and `SUITE=all` on every terrain-generator change
 (`Assets/TerrainGen/`):
 
 ```
 ./run-editmode-tests.sh             # fast: excludes [Category("Slow")], ~3 min
-SUITE=all ./run-editmode-tests.sh   # whole suite, 630 cases, ~9.5 min
+SUITE=all ./run-editmode-tests.sh   # excludes [Category("Nightly")] (task 263: every test >= 25 s), <= 15 min
+SUITE=nightly ./run-editmode-tests.sh   # ONLY Nightly: the queue runs it once a night after the timing tasks
+SUITE=everything ./run-editmode-tests.sh   # all + nightly: the gate before a merge to main
 REPORTS=1 ...                       # also the report-only tests (opt-in)
 ```
 
 It prints a `PASS n FAIL n SKIP n  suite=fast|all  wall=..` line and exits
-non-zero on any failure; the fast suite also says how many cases it left out
-(counted against the last `SUITE=all`'s `TestResults_all.xml`). Tag a test
+non-zero on any failure; each tier also says how many cases it left out
+(against the newest `TestResults_everything.xml`, else all + nightly). Tag a test
 `[Category("Slow")]` when it takes > ~10 s. Report-only tests (assert nothing)
 call `ReportOnly.Require()` and are Ignored without `REPORTS=1`. TerrainGen
 tests take maps from `SharedMaps.Get(spec)` (one build per spec per run) --

@@ -711,4 +711,54 @@ public class PlayerMotorTests
         Assert.IsFalse(m.ResolveSpawn(8),
             "with nowhere to go it must report failure rather than pretending");
     }
+
+    // =====================================================================
+    // Task 270b2: cheaper collision reads, same answers
+    // =====================================================================
+
+    private sealed class CountingWorld : IWorldQuery
+    {
+        public IWorldQuery Inner;
+        public long Reads;
+        public byte GetVoxel(int3 v) { Reads++; return Inner.GetVoxel(v); }
+    }
+
+    /// A block in the body's side in mid-air is not ground: it must not give
+    /// back the air jump and the dash every frame.
+    [Test]
+    public void GroundProbe_ABodyStuckInAWallInMidAir_IsNotStanding()
+    {
+        var w = new FakeWorld();
+        w.Box(new int3(2, 60, -3), new int3(2, 62, 3));      // overlaps the body's +x side at chest height
+        var m = new PlayerMotor(w, new AllResident(), Cfg());
+        var feet = new float3(0f, 5.05f, 0f);                // nothing under the feet
+        Assert.IsTrue(m.OverlapsSolid(feet), "setup: the body is inside the block");
+        Assert.IsFalse(m.IsGroundedAt(feet), "a wall at chest height is not ground");
+        m.AirJumpsUsed = 1;
+        m.Teleport(feet);
+        m.AirJumpsUsed = 1;
+        m.Step(Dt, new MotorInput());
+        Assert.AreEqual(1, m.AirJumpsUsed, "the air jump is not given back in mid-air");
+    }
+
+    /// A 50 m/s fall is 17 substeps a frame: 17 scans of the whole body before.
+    [Test]
+    public void FastMove_ReadsTheSlabsItEnters_NotTheWholeBodyEverySubstep()
+    {
+        var w = new CountingWorld { Inner = new FakeWorld() };
+        var m = new PlayerMotor(w, new AllResident(), Cfg());
+        m.Teleport(new float3(0.05f, 100f, 0.05f));
+        m.VelocityMps = new float3(0f, -50f, 0f);
+        w.Reads = 0;
+        m.Step(Dt, float2.zero, false);
+        long reads = w.Reads;
+        var full = new PlayerMotor(w, new AllResident(), Cfg()) { DebugFullMoveTests = true };
+        full.Teleport(new float3(0.05f, 100f, 0.05f));
+        full.VelocityMps = new float3(0f, -50f, 0f);
+        w.Reads = 0;
+        full.Step(Dt, float2.zero, false);
+        TestContext.WriteLine($"reads of one 50 m/s fall frame: {reads} (every test full: {w.Reads}), substeps {m.LastSubstepCount}");
+        Assert.Greater(m.LastSubstepCount, 15, "setup: a substepped frame");
+        Assert.Less(reads, 2500, "one whole-body test (about 900) + a slab per voxel row entered");
+    }
 }

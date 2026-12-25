@@ -46,7 +46,7 @@ def parse_costsplit(path, arms):
             m = re.search(r'streaming pinned at the middle pose .*deficit (\d+)', line)
             if m:
                 cur['deficit'] = int(m.group(1))
-            m = re.match(r'^\s+\d+ full\s+pass \d+ .* flood (\S+)$', line)
+            m = re.match(r'^\s+\d+ full\s+pass \d+ .* flood (\S+)(?:\s+reusesub .*)?$', line)   # 262 appended reusesub
             if m:
                 cur['flood_full'].add(m.group(1))
             if '[mem]' in line:
@@ -189,13 +189,17 @@ def compare(cur, bud, noise_downgrade=True):
     base, tol, tg, hl = bud.get('baseline', {}), bud['tolerance'], bud['targets'], bud['hard_limits']
     shares = {s['name']: s.get('share_ms') for s in bud['steps']}
     rows = []   # (name, value, base, delta, tol, share/target, status, note)
+    # task 261: per-pose tolerance floors (ms) = the launch-to-launch spread of 3 warm checks where it exceeded the global one
+    tov = bud.get('tolerance_by_pose', {})
 
-    def ratchet(name, val, b, tspec, extra='', noise=None, info=False):
+    def ratchet(name, val, b, tspec, extra='', noise=None, info=False, over=None):
         if val is None:
             rows.append((name, None, b, None, None, extra, 'info' if info else 'MISSING', '')); return
         if b is None:
             rows.append((name, val, None, None, None, extra, 'info' if info else 'NEW', 'no baseline yet')); return
         t = tol_of(tspec, b)
+        if isinstance(over, (int, float)):
+            t = max(t, float(over))
         dlt = val - b
         st = 'FAIL' if dlt > t else 'WARN' if dlt > 0.5 * t else 'PASS'
         note = ''
@@ -219,12 +223,14 @@ def compare(cur, bud, noise_downgrade=True):
         tag = '%s%s' % (k, '' if not info else ' (control)')
         v = d.get('full_p50_ms')
         ratchet('%s FULL p50' % tag, v, b.get('full_p50_ms'), tol['full_p50_ms'],
-                '' if v is None else 'target %.1f (%+.1f)' % (tg['frame_p50_ms'], v - tg['frame_p50_ms']), noise=d.get('full_noise_ms'), info=info)
+                '' if v is None else 'target %.1f (%+.1f)' % (tg['frame_p50_ms'], v - tg['frame_p50_ms']), noise=d.get('full_noise_ms'), info=info,
+                over=get(tov, k, 'full_p50_ms'))
         if info:
             continue
         v = d.get('full_p95_ms')
         ratchet('%s FULL p95' % tag, v, b.get('full_p95_ms'), tol['full_p95_ms'],
-                'target %.1f (%+.1f)' % (tg['frame_p95_ms'], (v or 0) - tg['frame_p95_ms']), noise=d.get('full_noise_ms'))
+                'target %.1f (%+.1f)' % (tg['frame_p95_ms'], (v or 0) - tg['frame_p95_ms']), noise=d.get('full_noise_ms'),
+                over=get(tov, k, 'full_p95_ms'))
         for s in ('sun_shadow', 'sky_fill', 'torch_flood', 'shells'):
             if s not in (d.get('step_ms') or {}) and s not in (pd.get('steps') or {}):
                 continue
@@ -233,10 +239,10 @@ def compare(cur, bud, noise_downgrade=True):
             if s == 'torch_flood' and pd.get('flood') == 'day':
                 ex = 'skip by day (229): 0 by construction'
             ratchet('%s step %s' % (tag, STEP_LABEL[s]), val, get(b, 'step_ms', s), tol['step_delta_ms'], ex,
-                    noise=get(d, 'step_noise_ms', s))
+                    noise=get(d, 'step_noise_ms', s), over=get(tov, k, 'step_ms', s))
         if 'ceiling_p50_ms' in d or pd.get('ceiling'):
             ratchet('%s ceiling p50' % tag, d.get('ceiling_p50_ms'), b.get('ceiling_p50_ms'), tol['full_p50_ms'],
-                    '(sky probe + sun + shells off)', noise=d.get('ceiling_noise_ms'))
+                    '(sky probe + sun + shells off)', noise=d.get('ceiling_noise_ms'), over=get(tov, k, 'ceiling_p50_ms'))
     m, bm = cur.get('memory', {}), base.get('memory', {})
     pk = ' / '.join('%s %s' % (L, m.get('%s_peak_mb' % L)) for L in bud['launches'])
     ratchet('memory process peak MB', m.get('process_peak_mb'), bm.get('process_peak_mb'), tol['process_peak_mb'], pk)

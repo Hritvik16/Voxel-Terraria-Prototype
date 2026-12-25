@@ -1,0 +1,369 @@
+diff --git a/Assets/CoreEngine/Tests/CrossingChunkTests.cs b/Assets/CoreEngine/Tests/CrossingChunkTests.cs
+index fef5025..dad7f3f 100644
+--- a/Assets/CoreEngine/Tests/CrossingChunkTests.cs
++++ b/Assets/CoreEngine/Tests/CrossingChunkTests.cs
+@@ -150,7 +150,9 @@ public unsafe class CrossingChunkTests
+ 
+             // ---- the engine at the longest bridge and at a ford ----
+             var stripped = (int[])plane.Clone();
+-            stripped[Towns.HDR + Crossings.R_COUNT] = 0;
++            // task 276: switch the crossings off (their boxes hold nothing), keep the waymarks (and their tree clearance)
++            for (int k = 0, C0 = stripped[Towns.HDR + Crossings.R_CROSS]; k < Crossings.Count(stripped); k++)
++                if ((stripped[C0 + k * Crossings.CROSS_INTS + 7] >> 24) != Crossings.WAYMARK) stripped[C0 + k * Crossings.CROSS_INTS + 4] = 1 << 28;
+             var picks = new List<Part>();
+             var deck = parts.Where(p => p.kind == Crossings.PART_DECK).OrderByDescending(p => p.len).FirstOrDefault();
+             if (deck.len > 0) picks.Add(deck);
+diff --git a/Assets/CoreEngine/WorldGen/TerrainGenChunkSource.Towns.cs b/Assets/CoreEngine/WorldGen/TerrainGenChunkSource.Towns.cs
+index 148ddae..de13887 100644
+--- a/Assets/CoreEngine/WorldGen/TerrainGenChunkSource.Towns.cs
++++ b/Assets/CoreEngine/WorldGen/TerrainGenChunkSource.Towns.cs
+@@ -79,6 +79,16 @@ namespace VoxelEngine.WorldGen
+         /// -crossings 0 (task 275, a capture / cost arm): `-roads 1` without the river crossings (no
+         /// crossing section: the plane is step 2's). Absent or 1 = on (they are part of -roads 1).
+         /// Last match wins.
++        /// Task 276: `-waymarks 0` = roads without the waymarks (capture / cost arm only).
++        public static bool WaymarksArg()
++        {
++            string[] a = Environment.GetCommandLineArgs();
++            bool on = true;
++            for (int i = 0; i + 1 < a.Length; i++)
++                if (a[i] == "-waymarks" && int.TryParse(a[i + 1], out int p)) on = p != 0;
++            return on;
++        }
++
+         public static bool CrossingsArg()
+         {
+             string[] a = Environment.GetCommandLineArgs();
+@@ -101,7 +111,7 @@ namespace VoxelEngine.WorldGen
+             {
+                 if (!Spec.Towns) SetTowns(true);
+                 Map.EnsureRoads();
+-                if (CrossingsArg()) Map.EnsureCrossings(Spec);   // task 275 (the pocket plane is already built: ponds + streams count)
++                Map.EnsureCrossings(Spec, CrossingsArg(), WaymarksArg());   // task 275 / 276 (the pocket plane is already built: ponds + streams count)
+                 if (_town.IsCreated) _town.Dispose();
+                 _town = new NativeArray<int>(Map.TownPlane, Allocator.Persistent);
+             }
+diff --git a/Assets/CoreEngine/WorldGen/TerrainGenChunkSource.cs b/Assets/CoreEngine/WorldGen/TerrainGenChunkSource.cs
+index 651612a..815d1b8 100644
+--- a/Assets/CoreEngine/WorldGen/TerrainGenChunkSource.cs
++++ b/Assets/CoreEngine/WorldGen/TerrainGenChunkSource.cs
+@@ -331,16 +331,18 @@ namespace VoxelEngine.WorldGen
+             InitTrees2();   // task 210 (returns at once with -trees2 0 / -trees 0)
+             BuildOreCellPlane();   // task 181 (length 1 = none while -ores is off)
+             BuildPocketPlane();   // task 183 (length 1 = none under -fluidpockets 0)
+-            if (Spec.Roads && Map.RoadNet != null && CrossingsArg())   // task 275: the crossings read the ponds + streams too
++            if (Spec.Roads && Map.RoadNet != null && (CrossingsArg() || WaymarksArg()))   // task 275: the crossings read the ponds + streams too; 276: + waymarks
+             {
+                 long h0 = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong(), u0 = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+-                Map.EnsureCrossings(Spec);
++                Map.EnsureCrossings(Spec, CrossingsArg(), WaymarksArg());
+                 _town.Dispose();
+                 _town = TownArray(Map);
+                 long h1 = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong(), u1 = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+                 UnityEngine.Debug.Log($"[Roads] crossings (task 275): {Map.CrossStats.Line()}; managed heap {h0 / 1048576.0:F1} -> {h1 / 1048576.0:F1} MB (used {u0 / 1048576.0:F1} -> {u1 / 1048576.0:F1})");
+             }
+-            else if (Spec.Roads) UnityEngine.Debug.Log("[Roads] crossings (task 275): OFF (-crossings 0)");
++            else if (Spec.Roads) UnityEngine.Debug.Log("[Roads] crossings (task 275) + waymarks (task 276): OFF (-crossings 0 -waymarks 0)");
++            if (Spec.Roads && Map.RoadNet != null)
++                UnityEngine.Debug.Log(WaymarksArg() ? $"[Roads] waymarks (task 276): {Map.MarkStats.Line()}" : "[Roads] waymarks (task 276): OFF (-waymarks 0)");
+             if (Spec.Sites && Map.Record != null)   // task 187: records only, no terrain change
+             {
+                 var sw = System.Diagnostics.Stopwatch.StartNew();
+diff --git a/Assets/TerrainGen/BuildingKit.cs b/Assets/TerrainGen/BuildingKit.cs
+index 439801f..b433297 100644
+--- a/Assets/TerrainGen/BuildingKit.cs
++++ b/Assets/TerrainGen/BuildingKit.cs
+@@ -340,5 +340,91 @@ namespace TerrainGen
+                 default: return GenMat.Air;   // AIR and NONE
+             }
+         }
++
++        // ------------------------------------------------------------------
++        // Task 276: WAYMARKS (owner 2026-11-28, Q-R3 / Q-R4 (a)). Two small kit shapes, pure
++        // integer functions of (centre corner (cx, cz), ground level y0, buried base, boards):
++        // the road plan places them (Waymarks.cs), Crossings.PartVoxel asks them per voxel.
++        // Horizontal geometry uses DOUBLED coordinates about the corner (cx, cz): a voxel's
++        // centre is at q = (2 (x - cx) + 1, 2 (z - cz) + 1), so even widths stay symmetric.
++        //   CAIRN     0.8 m wide x 1.2 m tall, stacked biome rock (Stone): 4 stones from y0 up,
++        //             0.4 / 0.3 / 0.3 / 0.2 m tall, 8 / 6 / 4 / 3 voxels across, the upper three
++        //             set off together by up to 1 voxel (a hash of the cairn), the top and bottom rows of each
++        //             stone one size smaller (the seams); under y0 the bottom stone's disc runs down
++        //             to `base` (buried; on a slope it is the plinth on the low side).
++        //   SIGNPOST  a 2.2 m post (0.2 m square, kit Wood) from y0 up, buried down to `base`;
++        //             1 board per direction (<= 3): 0.3 m tall, 0.8 m out from the post's centre
++        //             (pointed: the middle row 0.1 m longer), 0.3 m tail through the post; the
++        //             first board's top 0.1 m under the post top, each next one 0.4 m lower.
++        // ------------------------------------------------------------------
++        public const int CAIRN_H = 12, CAIRN_HALF = 4, SIGN_H = 22, BOARD_LEN = 8, BOARD_TAIL = 1, MAX_BOARDS = 3;
++        /// The reach of a shape's voxels from (cx, cz), whole voxels: a cairn (+1 for the set-off), a signpost's boards.
++        public const int CAIRN_REACH = CAIRN_HALF + 1, SIGN_REACH = BOARD_LEN + 1;
++        /// The 64-unit board direction vector, packed as two signed bytes.
++        public const int DIR_UNIT = 64;
++
++        public static int PackDir(float2 d)
++        {
++            d = math.normalizesafe(d);
++            int dx = (int)math.round(d.x * DIR_UNIT), dz = (int)math.round(d.y * DIR_UNIT);
++            return (dx & 0xFF) | ((dz & 0xFF) << 8);
++        }
++        public static int2 UnpackDir(int v) => new int2((sbyte)(v & 0xFF), (sbyte)((v >> 8) & 0xFF));
++
++        /// Squared doubled radius per cairn stone (tier): its full rows, its top row, its bottom row.
++        /// Each bottom row (shifted by the set-off) lies inside the top row of the stone under it,
++        /// so no stone overhangs the one it sits on (WaymarkTests).
++        private static int CairnR2(int tier, int row)
++        {
++            switch (tier)
++            {
++                case 0: return row == 1 ? 40 : 64;
++                case 1: return row == 0 ? 40 : row == 1 ? 20 : 10;
++                case 2: return row == 0 ? 20 : 10;
++                default: return row == 0 ? 10 : 2;
++            }
++        }
++
++        /// Is (x, y, z) part of the cairn on corner (cx, cz), ground level y0, buried to baseY?
++        public static bool CairnVoxel(int cx, int cz, int y0, int baseY, int x, int y, int z)
++        {
++            int dy = y - y0;
++            if (y < baseY || dy >= CAIRN_H) return false;
++            int qx = 2 * (x - cx) + 1, qz = 2 * (z - cz) + 1;
++            if (dy < 0) return qx * qx + qz * qz <= CairnR2(0, 0);
++            int tier = dy < 4 ? 0 : dy < 7 ? 1 : dy < 10 ? 2 : 3;
++            int lo = tier == 0 ? 0 : tier == 1 ? 4 : tier == 2 ? 7 : 10, hi = tier == 0 ? 3 : tier == 1 ? 6 : tier == 2 ? 9 : 11;
++            int row = dy == hi ? 1 : tier > 0 && dy == lo ? 2 : 0;
++            if (tier > 0)
++            {
++                uint h = Ores.Hash(0xCA12A5u, cx, 1, cz);   // one set-off for the upper three: they stay stacked
++                qx -= 2 * ((int)(h % 3u) - 1);
++                qz -= 2 * ((int)((h >> 8) % 3u) - 1);
++            }
++            return qx * qx + qz * qz <= CairnR2(tier, row);
++        }
++
++        /// Is (x, y, z) part of the signpost on corner (cx, cz), ground level y0, buried to baseY,
++        /// with `boards` boards along the packed directions b0, b1, b2?
++        public static bool SignVoxel(int cx, int cz, int y0, int baseY, int boards, int b0, int b1, int b2, int x, int y, int z)
++        {
++            int dy = y - y0;
++            if (y < baseY || dy >= SIGN_H) return false;
++            int qx = 2 * (x - cx) + 1, qz = 2 * (z - cz) + 1;
++            if (qx >= -1 && qx <= 1 && qz >= -1 && qz <= 1) return true;   // the post
++            for (int k = 0; k < boards && k < MAX_BOARDS; k++)
++            {
++                int top = SIGN_H - 2 - 4 * k;                                // board k: dy top - 2 .. top
++                if (dy > top || dy < top - 2) continue;
++                int2 d = UnpackDir(k == 0 ? b0 : k == 1 ? b1 : b2);
++                long l2 = (long)d.x * d.x + (long)d.y * d.y;
++                if (l2 == 0) continue;
++                long along = (long)qx * d.x + (long)qz * d.y, cr = (long)qx * d.y - (long)qz * d.x;
++                if (4 * cr * cr > 9 * l2) continue;                          // 1.5 voxels either side of the line
++                long len = dy == top - 1 ? 2 * BOARD_LEN : 2 * BOARD_LEN - 2;  // the point: the middle row runs 0.1 m on
++                if (along >= 0 ? along * along <= len * len * l2 : along * along <= (long)(2 * BOARD_TAIL + 1) * (2 * BOARD_TAIL + 1) * l2) return true;
++            }
++            return false;
++        }
+     }
+ }
+diff --git a/Assets/TerrainGen/Crossings.cs b/Assets/TerrainGen/Crossings.cs
+index 27b612f..6a4a975 100644
+--- a/Assets/TerrainGen/Crossings.cs
++++ b/Assets/TerrainGen/Crossings.cs
+@@ -68,6 +68,11 @@ namespace TerrainGen
+         public const int CROSS_INTS = 8, PART_INTS = 8;
+         public const int PART_STONE = 0, PART_DECK = 1;
+         public const int FORD = 0, BRIDGE = 1;
++        /// Task 276: waymarks ride in the same record list (Waymarks.cs): record kind WAYMARK, one
++        /// part each, PART_CAIRN / PART_SIGN: [0] kind | biome << 8 | boards << 16, [1] cx, [2] cz,
++        /// [3] board 0 | board 1 << 16 (BuildingKit.PackDir), [4] board 2, [5] top, [6] base, [7] y0.
++        /// They follow the crossings; Count() is crossings + waymarks.
++        public const int PART_CAIRN = 2, PART_SIGN = 3, WAYMARK = 2;
+         /// The owner's rule: stones where the water is <= 0.6 m deep.
+         public const int FORD_MAX_DEPTH = 6;
+         /// A dry gap of up to 2 m inside a run joins it; runs within 2 m are one crossing.
+@@ -93,6 +98,16 @@ namespace TerrainGen
+             byte biome = (byte)((p[0] >> 8) & 255);
+             int top = p[5];
+             if (y < p[6]) return false;
++            if (kind >= PART_CAIRN)   // task 276: a waymark (band limit: its half width, 0.4 m / 0.1 m)
++            {
++                if (y > top || texel > (kind == PART_CAIRN ? BuildingKit.CAIRN_HALF : 2)) return false;
++                bool on = kind == PART_CAIRN
++                    ? BuildingKit.CairnVoxel(p[1], p[2], p[7], p[6], x, y, z)
++                    : BuildingKit.SignVoxel(p[1], p[2], p[7], p[6], (p[0] >> 16) & 3, p[3] & 0xFFFF, (p[3] >> 16) & 0xFFFF, p[4], x, y, z);
++                if (!on) return false;
++                g = kind == PART_CAIRN ? BuildingKit.Stone(biome) : BuildingKit.Wood(biome);
++                return true;
++            }
+             if (kind == PART_STONE)
+             {
+                 int r = p[7];
+@@ -184,6 +199,21 @@ namespace TerrainGen
+             return top;
+         }
+ 
++        /// Task 276: a waymark's box grown by r holds column (x, z) (Roads.NoTree: no trunk there).
++        public static bool NearMark(int* t, int x, int z, int r)
++        {
++            int n = Count(t);
++            if (n <= 0) return false;
++            int* C = t + t[Towns.HDR + R_CROSS];
++            for (int k = n - 1; k >= 0; k--)   // waymarks follow the crossings
++            {
++                int* c = C + k * CROSS_INTS;
++                if ((c[7] >> 24) != WAYMARK) break;
++                if (x >= c[0] - r && x <= c[2] + r && z >= c[1] - r && z <= c[3] + r) return true;
++            }
++            return false;
++        }
++
+         // ------------------------------------------------------------------
+         // The plan (managed, once per world)
+         // ------------------------------------------------------------------
+@@ -479,6 +509,20 @@ namespace TerrainGen
+             return res;
+         }
+ 
++        /// Task 276: two sections (records then parts, first parts relative) as one: a's records, b's
++        /// records (their first parts moved past a's parts), a's parts, b's parts.
++        public static int[] Merge(int[] a, int na, int[] b, int nb)
++        {
++            int ar = na * CROSS_INTS, br = nb * CROSS_INTS, aParts = (a.Length - ar) / PART_INTS;
++            var res = new int[a.Length + b.Length];
++            Array.Copy(a, 0, res, 0, ar);
++            Array.Copy(b, 0, res, ar, br);
++            for (int k = 0; k < nb; k++) res[ar + k * CROSS_INTS + 6] += aParts;
++            Array.Copy(a, ar, res, ar + br, a.Length - ar);
++            Array.Copy(b, br, res, ar + br + (a.Length - ar), b.Length - br);
++            return res;
++        }
++
+         /// The road plane with the crossing section appended (header slots [5]..[7]).
+         public static int[] Append(int[] plane, int[] section, int count)
+         {
+@@ -553,14 +597,31 @@ namespace TerrainGen
+         /// The world's crossings: plans them on `plane` (a road plane without crossings, pinned
+         /// here for the samples) and returns the plane with the section appended.
+         public static int[] Build(in TerrainSpec spec, MapView view, int[] plane, RoadPlan.Net net, out Stats st)
++            => Build(in spec, view, plane, net, true, true, out st, out _);
++
++        /// Task 276: + the waymarks (after the crossings, clear of them). `crossings` / `waymarks`
++        /// false = that part left out (the `-crossings 0` / `-waymarks 0` cost arms).
++        public static int[] Build(in TerrainSpec spec, MapView view, int[] plane, RoadPlan.Net net, bool crossings, bool waymarks,
++                                  out Stats st, out Waymarks.Stats wst)
+         {
++            st = default; wst = default;
+             var h = GCHandle.Alloc(plane, GCHandleType.Pinned);
+             try
+             {
+                 view.town = (int*)h.AddrOfPinnedObject();
+-                var sec = Plan(net.segs, new WorldColumns(in spec, in view), spec.seed, out int n, out st);
++                int n = 0;
++                var sec = crossings ? Plan(net.segs, new WorldColumns(in spec, in view), spec.seed, out n, out st) : new int[0];
++                int sb = sec.Length * 4;
++                if (waymarks)
++                {
++                    var avoid = Waymarks.BuildingBoxes(plane);
++                    for (int k = 0; k < n; k++) avoid.Add(new int4(sec[k * CROSS_INTS], sec[k * CROSS_INTS + 1], sec[k * CROSS_INTS + 2], sec[k * CROSS_INTS + 3]));
++                    var marks = Waymarks.Plan(net, new Waymarks.WorldColumns(in spec, in view), avoid, out int nm, out wst);
++                    sec = Merge(sec, n, marks, nm);
++                    n += nm;
++                }
+                 var res = Append(plane, sec, n);
+-                st.bytes = (res.Length - plane.Length) * 4;
++                if (crossings) st.bytes = sb;
+                 return res;
+             }
+             finally { h.Free(); }
+diff --git a/Assets/TerrainGen/Roads.cs b/Assets/TerrainGen/Roads.cs
+index b8b349e..eac30c2 100644
+--- a/Assets/TerrainGen/Roads.cs
++++ b/Assets/TerrainGen/Roads.cs
+@@ -62,7 +62,10 @@ namespace TerrainGen
+         public const byte SEG_ROUTE = 0, SEG_SPUR = 1, SEG_STREET = 2, SEG_LANE = 3;
+         public struct Seg { public float2 a, b; public byte kind; public int hw; }
+         public const byte MARK_CAIRN = 0, MARK_SIGN = 1;
+-        public struct Mark { public float2 p; public byte kind; public int site; }
++        /// A waymark spot. p: the prototype's spot (task 271's map renders); task 276: `at` is the
++        /// junction node / the entry it marks, `dirs` boards pointing along d0 (, d1): a turn-off
++        /// (site -2) points along the spur, an entry signpost into the settlement and out along its path.
++        public struct Mark { public float2 p; public byte kind; public int site; public float2 at, d0, d1; public int dirs; }
+ 
+         public sealed class SiteLayout
+         {
+@@ -310,7 +313,11 @@ namespace TerrainGen
+                 int v0 = g.adj[u].First(v => !g.dead[v]);
+                 float2 dir = math.normalizesafe(g.pos[v0] - p);
+                 bool turnoff = g.adj[u].Any(v => !g.dead[v] && g.owner[v] < 0) || g.owner[u] < 0;   // a spur branches off here
+-                net.marks.Add(new Mark { p = p + new float2(dir.y, -dir.x) * 25f, kind = MARK_CAIRN, site = turnoff ? -2 : -1 });
++                // task 276: a turn-off's board points along the spur (the first live spur neighbour)
++                int vs = -1;
++                foreach (int v in g.adj[u]) if (!g.dead[v] && g.owner[v] < 0) { vs = v; break; }
++                float2 sd = vs >= 0 ? math.normalizesafe(g.pos[vs] - p) : dir;
++                net.marks.Add(new Mark { p = p + new float2(dir.y, -dir.x) * 25f, kind = MARK_CAIRN, site = turnoff ? -2 : -1, at = p, d0 = sd, dirs = turnoff ? 1 : 0 });
+             }
+             net.junctions = junc.Count;
+             // 6. square, streets, buildings, signposts per site
+@@ -484,7 +491,18 @@ namespace TerrainGen
+             {
+                 float2 outw = math.normalizesafe(e - c), inw = -outw;
+                 float2 right = new float2(inw.y, -inw.x);
+-                net.marks.Add(new Mark { p = e + outw * 30f + right * 25f, kind = MARK_SIGN, site = k });
++                // task 276: boards into the settlement and out along the path (the far end of the
++                // line piece that ends nearest this entry, if one ends within 15 m)
++                float2 outPath = default; float best = 15f * 15f * 100f;
++                foreach (var q in net.segs)
++                {
++                    if (q.kind > SEG_SPUR) continue;
++                    float da = math.distancesq(q.a, e), db = math.distancesq(q.b, e);
++                    float2 far = da <= db ? q.b : q.a; float dn = math.min(da, db);
++                    if (dn < best && math.distancesq(far, e) > 400f) { best = dn; outPath = math.normalizesafe(far - e); }
++                }
++                bool two = math.lengthsq(outPath) > 0.5f;
++                net.marks.Add(new Mark { p = e + outw * 30f + right * 25f, kind = MARK_SIGN, site = k, at = e, d0 = inw, d1 = outPath, dirs = two ? 2 : 1 });
+             }
+             // buildings
+             var prog = Towns.Program(s.kind);
+@@ -881,8 +899,9 @@ namespace TerrainGen
+         }
+ 
+         /// Trees: no trunk at (x, z) while the roads are on (Trees.Build, Trees2.Site).
++        /// Task 276: nor within 2 m of a waymark's box (Waymarks.TREE_CLEAR).
+         public static bool NoTree(in TerrainSpec spec, in MapView map, int x, int z)
+-            => spec.Roads && Has(map.town) && Near(map.town, x, z, TREE_CLEAR);
++            => spec.Roads && Has(map.town) && (Near(map.town, x, z, TREE_CLEAR) || Crossings.NearMark(map.town, x, z, Waymarks.TREE_CLEAR));
+ 
+         /// The column rules Trees2.SiteOk uses: land, not under still water, no stamp / ledge / lip / opening.
+         public static bool Plain(in TerrainSpec spec, in ColumnSample c)
+diff --git a/Assets/TerrainGen/WorldMap.cs b/Assets/TerrainGen/WorldMap.cs
+index 2f75e39..07981f6 100644
+--- a/Assets/TerrainGen/WorldMap.cs
++++ b/Assets/TerrainGen/WorldMap.cs
+@@ -199,6 +199,8 @@ namespace TerrainGen
+         public long RoadMs { get; private set; }
+         /// Task 275: the river crossings planned on the road plane (stepping stones, plank bridges).
+         public TerrainGen.Crossings.Stats CrossStats { get; private set; }
++        /// Task 276: the waymarks planned with the crossings.
++        public TerrainGen.Waymarks.Stats MarkStats { get; private set; }
+ 
+         /// The road plane: the sites' buildings from RoadPlan's street layout (the same programs),
+         /// then the road section (paths + streets + squares). `inp` must read the NATURAL ground.
+@@ -222,12 +224,15 @@ namespace TerrainGen
+         /// append them (TownPlane is re-pinned). AFTER the pocket plane (EnsurePocketPlane): ponds and
+         /// their streams are water a path may cross. `spec`: the chunk source's spec (its pocket
+         /// switch). Once; no-op without a road plane. Not thread-safe: call between Generate calls.
+-        public void EnsureCrossings(in TerrainSpec spec)
++        /// Task 276: + the waymarks (cairns, signposts) in the same section; `crossings` / `waymarks`
++        /// false leave that part out (the `-crossings 0` / `-waymarks 0` arms).
++        public void EnsureCrossings(in TerrainSpec spec, bool crossings = true, bool waymarks = true)
+         {
+             if (_crossingsPlanned || RoadNet == null || TownPlane == null || !TerrainGen.Roads.Has(TownPlane)) return;
++            if (!crossings && !waymarks) return;
+             if (_hTn.IsAllocated) _hTn.Free();
+-            var plane = TerrainGen.Crossings.Build(in spec, View, TownPlane, RoadNet, out var cst);
+-            CrossStats = cst;
++            var plane = TerrainGen.Crossings.Build(in spec, View, TownPlane, RoadNet, crossings, waymarks, out var cst, out var wst);
++            CrossStats = cst; MarkStats = wst;
+             _crossingsPlanned = true;
+             _hTn = GCHandle.Alloc(plane, GCHandleType.Pinned);
+             TownPlane = plane;

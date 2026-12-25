@@ -123,4 +123,67 @@ public class AirMipPackedTests
             }
         }
     }
+
+    [Test]
+    public void PackRegion_DirtyRangeUpload_MatchesFullPack_AndLazyDummyLegacyBuffer()
+    {
+        bool prevLegacy = TerrainClipmap.UseLegacyAirMipUpload;
+        TerrainClipmap.UseLegacyAirMipUpload = false;
+        var box = new int3(4, 2, 4);
+        using var pool = new BrickDataPool(4096);
+        var store = new ChunkStore(pool, new ChunkHandleAllocator(64));
+        using var clip = new TerrainClipmap(box, pool.Capacity);
+        try
+        {
+            Assert.AreEqual(1, clip.AirMipBuffer(1).count, "dummy 1-uint legacy buffer when !UseLegacyAirMipUpload");
+            Assert.AreEqual(4, clip.AirMipLevelCount);
+            Assert.AreEqual(box * 16 >> 1, clip.Mips.DimsOfLevel(1), "Mips metadata dims remain valid for RaymarchFeature");
+            clip.EnableAirMipPackedShadow();
+
+            // Uploading an all-air chunk changes 0 packed words -> 0 bytes uploaded.
+            var airC = new int3(0, 0, 0);
+            store.InsertChunk(new Chunk { coord = airC, isUniform = true, uniformMaterial = Materials.Air });
+            clip.MarkDirty(airC);
+            clip.FlushAllDirty(store, pool);
+            Assert.AreEqual(0, clip.LastAirMipPackedUploadBytes, "all-air chunk uploads 0 packed air-mip bytes");
+
+            // Uploading a solid chunk uploads only the dirty word slice (< full packed buffer).
+            var solidA = new int3(1, 0, 2);
+            store.InsertChunk(new Chunk { coord = solidA, isUniform = true, uniformMaterial = Materials.Stone });
+            clip.MarkDirty(solidA);
+            clip.FlushAllDirty(store, pool);
+            Assert.Greater(clip.LastAirMipPackedUploadBytes, 0);
+            Assert.Less(clip.LastAirMipPackedUploadBytes, clip.Packed.ByteSize, "dirty slice upload must be smaller than full buffer");
+
+            // Add another chunk, then evict the first one back to air: shadow must match full BuildFromStore + Pack word for word.
+            var solidB = new int3(3, 1, 1);
+            store.InsertChunk(new Chunk { coord = solidB, isUniform = true, uniformMaterial = Materials.Stone });
+            clip.MarkDirty(solidB);
+            clip.FlushAllDirty(store, pool);
+
+            store.EvictChunk(solidA);
+            clip.MarkDirty(solidA);
+            clip.FlushAllDirty(store, pool);
+
+            var expected = AirMip.PackFromStore(store, clip.WindowDimsBricks, TerrainClipmap.NUM_AIR_MIP_LEVELS);
+            var gpuShadow = new uint[clip.Packed.WordCount];
+            clip.ReadAirMipPackedForValidation(gpuShadow);
+            Assert.AreEqual(expected.WordCount, gpuShadow.Length);
+            for (int i = 0; i < expected.WordCount; i++)
+                Assert.AreEqual(expected.Words[i], gpuShadow[i], $"packed word {i} mismatch after incremental dirty-slice uploads");
+
+            // Window shift falls back to full upload on next upload pass.
+            clip.SetWindowOrigin(new int3(1, 0, 0));
+            var shiftedC = new int3(4, 0, 1);
+            store.InsertChunk(new Chunk { coord = shiftedC, isUniform = true, uniformMaterial = Materials.Stone });
+            clip.MarkDirty(shiftedC);
+            clip.FlushAllDirty(store, pool);
+            Assert.AreEqual(clip.Packed.ByteSize, clip.LastAirMipPackedUploadBytes, "window shift triggers full upload fallback");
+        }
+        finally
+        {
+            TerrainClipmap.UseLegacyAirMipUpload = prevLegacy;
+        }
+    }
+
 }

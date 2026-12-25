@@ -22,7 +22,7 @@ public class ShadowReuseTests
     {
         string cs = File.ReadAllText("Assets/CoreEngine/Rendering/RaymarchFeature.cs");
         StringAssert.Contains("ShadowReusePeriod = ValidReusePeriod(ReadIntArg(\"-shadowreuse\", 4))", cs);
-        StringAssert.Contains("passData.tsReuseMask = ValidReusePeriod(ShadowReusePeriod) - 1;", cs);
+        StringAssert.Contains("passData.tsReuseMask = SunCacheOn ? 3 : ValidReusePeriod(ShadowReusePeriod) - 1;", cs, "task 256: the cache's near-leg records are 1 in 4; OFF = the flag");
         StringAssert.Contains("\"_ShadowReuseMask\", data.tsReuseMask", cs, "the period reaches the shader");
         StringAssert.Contains("ValidReusePeriod(int n) => n == 1 || n == 2 || n == 4 || n == 8 || n == 16 ? n : 4;", cs, "anything else -> today's 4");
     }

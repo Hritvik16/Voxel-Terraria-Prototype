@@ -10,19 +10,25 @@
 #                                            [Category("Nightly")]: every generator /
 #                                            rule test at least once -- on every
 #                                            terrain-generator change
-#        SUITE=nightly ./run-editmode-tests.sh  EVERYTHING (~1 h): before a merge
-#                                            to main only (task 184b's third tier:
-#                                            the big shell fills, long fuzzers, cost
-#                                            reports, engine tests >= 2 s, seeds 7 /
-#                                            2026 of the per-seed generator tests)
+#        SUITE=nightly ./run-editmode-tests.sh  ONLY [Category("Nightly")] (~90 min):
+#                                            the queue runs it once a night after the
+#                                            timing tasks (task 184b's third tier: big
+#                                            shell fills, long fuzzers, cost reports,
+#                                            seeds 42 / 7 / 2026 of the per-seed generator
+#                                            tests, 184c's serial-vs-parallel equivalence
+#                                            tests; task 263: every test >= 25 s in all)
+#        SUITE=everything ./run-editmode-tests.sh  all + nightly in ONE run (~105 min):
+#                                            the gate before a merge to main
 #        FILTER='<testFilter>' ...           only those tests (regex: escape "(42)"
 #                                            as "\(42\)"); overrides SUITE
 #        REPORTS=1 ...                       also the report-only tests
 #                                            (TerrainGen.Tests/ReportOnly.cs)
-# Tiers (task 184b): a Nightly test is ALSO Slow, so fast = !Slow, all = !Nightly.
+# Tiers (task 184b): a Nightly test is ALSO Slow, so fast = !Slow, all = !Nightly,
+# nightly = Nightly only (task 263), everything = no category filter.
 # Exit code: 0 if every test passed, 1 otherwise (including compile failure).
-# A SUITE=all run also leaves a copy in TestResults_all.xml (nightly: TestResults_nightly.xml);
-# the fast suite compares against it to say how many cases it left out.
+# A SUITE=all run also leaves a copy in TestResults_all.xml (nightly: TestResults_nightly.xml,
+# everything: TestResults_everything.xml); fast / all / nightly compare against the newest
+# everything (else all + nightly) to say how many cases their tier left out.
 
 set -uo pipefail
 # Task 148: the shared one-Unity-at-a-time lock (CLAUDE.md); a no-op wait when an outer wrapper already holds it.
@@ -39,8 +45,9 @@ SUITE="${SUITE:-fast}"
 case "$SUITE" in
   fast)    CATEGORY_ARGS=(-testCategory "!Slow") ;;
   all)     CATEGORY_ARGS=(-testCategory "!Nightly") ;;
-  nightly) CATEGORY_ARGS=() ;;
-  *)       echo "SUITE must be 'fast' (default), 'all' or 'nightly', not '$SUITE'"; exit 1 ;;
+  nightly) CATEGORY_ARGS=(-testCategory "Nightly") ;;   # task 263: ONLY the Nightly set
+  everything) CATEGORY_ARGS=() ;;                     # task 263: all + nightly (merge-to-main gate)
+  *)       echo "SUITE must be 'fast' (default), 'all', 'nightly' or 'everything', not '$SUITE'"; exit 1 ;;
 esac
 # FILTER=<-testFilter value>: run only those tests (overrides SUITE's category).
 FILTER="${FILTER:-}"
@@ -77,10 +84,11 @@ fi
 
 [ "$SUITE" = "all" ] && [ -z "$FILTER" ] && cp "$RESULTS_XML" "$ALL_XML"
 [ "$SUITE" = "nightly" ] && [ -z "$FILTER" ] && cp "$RESULTS_XML" TestResults_nightly.xml
+[ "$SUITE" = "everything" ] && [ -z "$FILTER" ] && cp "$RESULTS_XML" TestResults_everything.xml
 
-python3 - "$RESULTS_XML" "$SUITE" "$WALL" "$ALL_XML" <<'PY'
+python3 - "$RESULTS_XML" "$SUITE" "$WALL" "$ALL_XML" "$FILTER" <<'PY'
 import sys, os, time, xml.etree.ElementTree as ET
-xml_path, suite, wall, all_path = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+xml_path, suite, wall, all_path, filt = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4], sys.argv[5]
 root = ET.parse(xml_path).getroot()
 passed = failed = skipped = 0
 failures = []
@@ -97,13 +105,27 @@ for tc in root.iter('test-case'):
     elif r in ('Skipped', 'Ignored'): skipped += 1
 
 print(f"PASS {passed}  FAIL {failed}  SKIP {skipped}  suite={suite}  wall={wall // 60}m{wall % 60:02d}s")
-if suite == 'fast':
-    if os.path.exists(all_path):
-        full = {tc.get('fullname') for tc in ET.parse(all_path).getroot().iter('test-case')}
-        when = time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(all_path)))
-        print(f"  fast suite left out {len(full - names)} of {len(full)} cases (Category Slow; vs {all_path} of {when})")
+def cases(p):
+    return {tc.get('fullname') for tc in ET.parse(p).getroot().iter('test-case')}
+def stamp(p):
+    return time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(p)))
+# Task 263: say what this tier left out, against the newest full case list:
+# TestResults_everything.xml, else TestResults_all.xml + TestResults_nightly.xml.
+if not filt and suite != 'everything':
+    ev, al, ni = 'TestResults_everything.xml', all_path, 'TestResults_nightly.xml'
+    full, src = None, None
+    if os.path.exists(ev) and (not (os.path.exists(al) and os.path.exists(ni))
+                               or os.path.getmtime(ev) >= min(os.path.getmtime(al), os.path.getmtime(ni))):
+        full, src = cases(ev), f"{ev} of {stamp(ev)}"
+    elif os.path.exists(al) and os.path.exists(ni):
+        full, src = cases(al) | cases(ni), f"{al} of {stamp(al)} + {ni} of {stamp(ni)}"
+    elif suite == 'fast' and os.path.exists(al):
+        full, src = cases(al), f"{al} of {stamp(al)} (no nightly list yet)"
+    why = {'fast': 'Category Slow', 'all': 'Category Nightly', 'nightly': 'everything not Nightly'}[suite]
+    if full is not None:
+        print(f"  {suite} suite left out {len(full - names)} of {len(full)} cases ({why}; vs {src})")
     else:
-        print(f"  fast suite: Category Slow left out (no {all_path} yet to count them against; run SUITE=all once)")
+        print(f"  {suite} suite: {why} left out (no full case list yet to count against; run SUITE=everything once)")
 for line in failures:
     print("  FAILED:", line)
 

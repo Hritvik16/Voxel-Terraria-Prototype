@@ -602,6 +602,7 @@ public sealed class DevMap : MonoBehaviour
     // ======================================================================
 
     private GUIStyle _label, _small;
+    private Font _uiFont;
 
     void OnGUI()
     {
@@ -617,6 +618,13 @@ public sealed class DevMap : MonoBehaviour
         _label.fontSize = Mathf.RoundToInt(13 * ui);
         _small.fontSize = Mathf.RoundToInt(11 * ui);
         _label.normal.textColor = _small.normal.textColor = new Color(0.93f, 0.92f, 0.88f);
+        if (!UiTheme.Legacy)   // task 268: the shared font, sizes and text colour
+        {
+            _label.fontSize = Mathf.RoundToInt(UiTheme.Body * UiTheme.Scale * 0.9f);
+            _small.fontSize = Mathf.RoundToInt(UiTheme.Small * UiTheme.Scale);
+            _label.font = _small.font = _uiFont != null ? _uiFont : (_uiFont = Font.CreateDynamicFontFromOSFont(new[] { "Avenir Next", "Helvetica Neue", "Arial" }, UiTheme.Body));
+            _label.normal.textColor = _small.normal.textColor = UiTheme.Text;
+        }
 
         // ---- markers ----
         float sq = 7f * ui;
@@ -674,7 +682,7 @@ public sealed class DevMap : MonoBehaviour
         float pw = Mathf.Min(Screen.width - 32f * ui, 760f * ui);
         float ph = _label.CalcHeight(new GUIContent(sb.ToString()), pw - 20 * ui) + 16 * ui;
         var pr = new Rect(16 * ui, 16 * ui, pw, ph);
-        Box(pr, new Color(0f, 0f, 0f, 0.72f));
+        Panel(pr, 0.72f);
         GUI.Label(new Rect(pr.x + 10 * ui, pr.y + 8 * ui, pw - 20 * ui, ph), sb.ToString(), _label);
 
         // ---- slice panel (bottom left) ----
@@ -682,7 +690,7 @@ public sealed class DevMap : MonoBehaviour
         {
             float side = Mathf.Min(Screen.height * 0.46f, 460f * ui);
             _slicePx = new Rect(16 * ui, Screen.height - side - 70 * ui, side, side);
-            Box(new Rect(_slicePx.x - 6 * ui, _slicePx.y - 34 * ui, side + 12 * ui, side + 98 * ui), new Color(0f, 0f, 0f, 0.78f));
+            Panel(new Rect(_slicePx.x - 6 * ui, _slicePx.y - 34 * ui, side + 12 * ui, side + 98 * ui), 0.78f);
             if (_sliceTex != null && _shownSliceY != int.MinValue) GUI.DrawTexture(_slicePx, _sliceTex, ScaleMode.StretchToFill, false);
             float yM = (_sliceY - _spec.seaLevelY) * 0.1f;
             string layer = _sliceY > _spec.seaLevelY ? "above sea" : _sliceY > _spec.CavernTopY ? "shallow underground"
@@ -720,6 +728,12 @@ public sealed class DevMap : MonoBehaviour
             GUI.Label(new Rect(_slicePx.x, ly + 18 * ui, side, 20 * ui),
                 $"<color=#9fb6c9>{(_sliceClose ? "CLOSE" : _sliceLocal ? "LOCAL" : "island")} · {SLICE_N}² px, {_worker?.Step * 0.1f:F1} m each · strata coloured by provisional palette A</color>", _small);
         }
+    }
+
+    private void Panel(Rect r, float legacyAlpha)
+    {
+        if (UiTheme.Legacy) Box(r, new Color(0f, 0f, 0f, legacyAlpha));
+        else UiTheme.Box(r, true);   // solid: the map behind is bright
     }
 
     private void Box(Rect r, Color c)

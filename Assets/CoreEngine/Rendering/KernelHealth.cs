@@ -95,6 +95,8 @@ namespace VoxelEngine.Rendering
             "CSSkyFillTrace",                       // task 227
             "CSSunTrace",                           // task 232
             "CSSkyFillTraceDiag",                   // task 244 (capture only: -raystats 1)
+            "CSSunCacheBuild", "CSSunCacheClear",   // task 256 (-suncache 1)
+            "CSReuseSubClear", "CSReuseSubCompact", "CSReuseSubTrace",   // task 262 (-reusesub 1)
         };
 
         /// The kernel's name (for the log line), or null if it is not one of RaymarchKernels.

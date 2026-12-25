@@ -1,0 +1,151 @@
+06:13:46 lock is free; waiting for the Mac to be clear of Unity for 45 s
+== Generating the scene ==
+== Building (release, not development -- see CommandLineBuild.cs) ==
+== Running (blocks until the rig quits itself) ==
+Run folder: /Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/
+
+=================== phase7_report.txt ===================
+PHASE 7 ACCEPTANCE -- Lighting & Day/Night -- 2026-12-04_061513
+device Apple M1   1920x1080
+build: RELEASE
+
+This rig asserts CORRECTNESS. It quotes no frame time against any budget:
+  no Xcode (Amdt 8.9 Rule 1), no Performance State (Rule 2), no gpuFrameTime
+  (Amdt 8.10's CORRECTION NOTICE). §13's two budget gates are unrunnable as
+  written and are handled by run-phase7-lighting-ab.sh + AMENDMENT_8_12.
+
+spawn voxel int3(12800, 140, 12680), spawn surface y=38
+deepest terrain found nearby: int3(12600, 47, 12530) with surface y=47
+chamber centre int3(12600, 17, 12530) (radius 14, 16 voxels of rock above it)
+
+GATE 0 -- tier-0 traversal unchanged when shadows are off (Amdt 8.10 §2's method)
+    PASS  primary outer steps identical with shadows off vs on (5 vs 5)
+    PASS  primary denseMicroSteps identical with shadows off vs on (0 vs 0)
+    PASS  PRECONDITION: the debug pixel resolves a primary hit (a sky pixel would make the counter match below vacuously true)
+    PASS  PRECONDITION: the primary ray actually traversed (5 outer steps)
+    note  shadow steps at this pixel: off=0 on=3
+    PASS  the shadow branch actually executed at rung 0 -- without this the counter match above says only that nothing ran twice
+
+GATE 1 -- §13: "a torch lights its surroundings via falloff; deep cave genuinely dark"
+    note  carved a chamber of radius 14 at int3(12600, 17, 12530): 11513 voxels removed via EditService
+    note  mean luminance in the sealed chamber with NO torch: 0.0119
+    PASS  deep cave is genuinely dark before any light is placed (mean luminance 0.0119 < 0.10)
+    PASS  the torch was actually written to terrain
+    PASS  §6.6: placing an emissive through the §8.3 path enqueued it into the light system (0 -> 1)
+    note  mean luminance with one torch: 0.2739
+    PASS  the torch measurably lights its surroundings (0.0119 -> 0.2739)
+    PASS  PRECONDITION: a sealed falloff corridor exists (axis int3(0, 0, -1), thinnest roof 24 voxels, need >= 6)
+    note  carved a 68-voxel sealed sight corridor along int3(0, 0, -1) from the torch (4786 voxels removed; thinnest roof 24 voxels)
+    PASS  PRECONDITION: the 1.5 m falloff camera stands in air (material 0) -- a camera inside rock reads a black frame and makes the falloff check meaningless
+    PASS  PRECONDITION: the 3.0 m falloff camera stands in air (material 0) -- a camera inside rock reads a black frame and makes the falloff check meaningless
+    PASS  PRECONDITION: the 6.0 m falloff camera stands in air (material 0) -- a camera inside rock reads a black frame and makes the falloff check meaningless
+    note  luminance at 1.5 m / 3 m / 6 m from the torch: 0.2335 / 0.0682 / 0.0233
+    PASS  torch brightness falls off monotonically with distance (C.11)
+
+GATE 1b -- §6.5: "a torch behind a wall does not light the far side" (task 46)
+    note  built a 2-voxel stone partition at x=12605..12606 across the chamber (2178 voxels filled), 5 voxels from the torch at int3(12600, 7, 12530)
+    PASS  PRECONDITION: the far-side camera stands in air (material 0)
+    PASS  the torch was written back for the leak/after readings
+    note  far-side mean luminance: no torch 0.0118   torch, rays OFF 0.2685   torch, rays ON (N=4) 0.0118
+    PASS  PRECONDITION: with rays off the torch visibly leaks through the wall (0.0118 -> 0.2685, need +0.010) -- else this pose cannot see the bug
+    PASS  torch behind a wall leaves the far side dark: |0.0118 - 0.0118| = 0.0000 <= 0.005
+    note  torch-side mean luminance with rays on: 0.3700
+    PASS  the torch still lights its own side of the wall with rays on (0.3700 > 0.0118 + 0.010)
+
+GATE 2 -- §13: sweep continuity, crisp discrete shadow, ZERO acne, ZERO Peter-Panning
+    note  carved a 53x53 flat platform at y=47 (2809 surface voxels set, 0 voxels of air cleared above it)
+    note  grazing sun at 2 deg: shadowed fraction of the carved platform = 0.00%
+    PASS  ZERO acne at 2 deg elevation on a carved flat platform (shadowed 0.00% < 1%)
+    note  grazing sun at 6 deg: shadowed fraction of the carved platform = 0.00%
+    PASS  ZERO acne at 6 deg elevation on a carved flat platform (shadowed 0.00% < 1%)
+    note  grazing sun at 10 deg: shadowed fraction of the carved platform = 0.00%
+    PASS  ZERO acne at 10 deg elevation on a carved flat platform (shadowed 0.00% < 1%)
+    note  sun direction float3(-0.8804706f, 0.4226181f, 0.2148618f); shadow falls toward x+, so the cell touching the wall base is int3(12601, 47, 12530)
+    PASS  the ground cell touching the wall base is in shadow -- no Peter-Panning gap
+    PASS  a single protruding voxel casts a discrete shadow
+    note  "crisp" is a visual judgement and is NOT asserted -- see 07_lone_voxel_shadow.png
+    note  dawn->dusk sweep, 23 steps: shadowed fraction 10.8% .. 12.2%, largest single-step change 6.87% (step 22)
+    PASS  the shadow sweeps continuously -- no single 0.5 h step moves more than 25% of the frame (largest 6.87%)
+
+GATE 3 -- §6.5's silhouette test as a PIXEL-LEVEL assertion (GPU vs the CPU oracle)
+    note  compared 438 sampled pixels (522 skipped as sky/no-hit): 430 agree, 8 disagree = 98.17%
+    note    mismatch: px(1320,22) voxelint3(12634, 41, 12492) nint3(0, 1, 0) cpu=shadow gpu=lit
+    note    mismatch: px(840,292) voxelint3(12684, 45, 12529) nint3(0, 1, 0) cpu=shadow gpu=lit
+    note    mismatch: px(936,292) voxelint3(12688, 44, 12517) nint3(0, 1, 0) cpu=shadow gpu=lit
+    note    mismatch: px(1512,292) voxelint3(12721, 35, 12428) nint3(0, 1, 0) cpu=shadow gpu=lit
+    note    mismatch: px(1656,292) voxelint3(12718, 36, 12408) nint3(0, 1, 0) cpu=shadow gpu=lit
+    note    mismatch: px(1704,292) voxelint3(12718, 36, 12401) nint3(0, 1, 0) cpu=shadow gpu=lit
+    note    mismatch: px(888,337) voxelint3(12717, 43, 12526) nint3(0, 1, 0) cpu=shadow gpu=lit
+    note    mismatch: px(120,472) voxelint3(13069, 38, 12960) nint3(0, 1, 0) cpu=shadow gpu=lit
+    PASS  enough sampled pixels resolved a hit to make this gate meaningful (438)
+    PASS  GPU sun visibility agrees with the CPU oracle on 98.17% of sampled pixels (>97%)
+
+GATE 4 -- §13: "bomb a cave roof at noon: sunlight reaches the floor THE SAME FRAME"
+    note  roof-gate chamber at int3(12660, 31, 12550), local surface y=47
+    note  carved a chamber of radius 8 at int3(12660, 31, 12550): 2109 voxels removed via EditService
+    PASS  precondition: the cave floor is in shadow before the roof is broken
+    note  sun float3(-4.269048E-08f, 0.9766445f, 0.2148618f); a ray rising 23 voxels drifts (1,6), so the shaft is carved at +-(4,9)
+    PASS  sunlight reaches the cave floor the SAME FRAME the roof is broken (2044 voxels removed, §3.10's authoritative byte)
+    note  The "pour water off a ledge -> moving shadow" half is a CONSEQUENCE of the same
+    note    §3.10 rule and of nothing else: fluid writes terrain bytes, and shadow rays read
+    note    terrain bytes. There is no fluid-aware shadow code to test. It is exercised in the
+    note    Playground (see PHASE_7_COMPLETION.md's FIVE-MINUTE REVIEW) and under live fluid
+    note    by run-phase7-lighting-ab.sh's combined arm.
+
+GATE 5 -- §3.8: over the cap, FURTHEST-FROM-PLAYER lights drop first, not silent drops
+    PASS  exactly MAX_ACTIVE_LIGHTS torches registered (32 of 32, 32 written)
+    PASS  all 32 are ACTIVE at the cap (32)
+    PASS  the cap is not yet binding at exactly the cap
+    PASS  over-cap torches are still REGISTERED, not silently ignored (48 registered, 16 over the cap)
+    PASS  the ACTIVE set is still exactly the cap (32)
+    PASS  the rig reports the cap as binding, so the HUD can too
+    PASS  a torch placed at the player's feet while over the cap is registered
+    PASS  the active set stays at the cap after the displacement
+    note  Whether the DISPLACED light was the furthest is proven exhaustively in EditMode (LightingTests.Cap_FurthestLightsDropFirst, mutation-checked M3); this gate proves the same rule survives the real edit path and the real upload.
+
+=========================================================
+PASS 37  FAIL 0    screenshots: 19
+
+--- COMMIT READINESS (§13 Phase 7) ---
+  CORRECTNESS PROVEN : YES -- 37 gate assertions, 0 failures.
+                       Gate 3 is a per-pixel GPU-vs-CPU-oracle comparison, which is what
+                       makes the §6.5 silhouette requirement an assertion rather than a look.
+  PERFORMANCE        : NOT MEASURED HERE, DELIBERATELY. §13's two budget gates
+                       (raymarch+shadows <=9.0 ms, combined <=13.0 ms, both "Performance
+                       State checked") CANNOT BE RUN AS WRITTEN in this workflow: no Xcode
+                       (Amdt 8.9 Rule 1), Performance State unreadable (Rule 2),
+                       gpuFrameTime inflated ~2.6-2.7x (Amdt 8.10), Unity merges dispatches
+                       into one Metal encoder. See run-phase7-lighting-ab.sh and
+                       AMENDMENT_8_12_PHASE7_GATE.md for the substitute and what it can and
+                       cannot establish. NO per-pass ms figure is quoted against §11.2.
+  VISUAL             : NOT COVERED BY ANY ASSERTION HERE. Whether a shadow reads as
+                       "crisp", whether the penumbra width is pleasing, whether golden
+                       hour looks like golden hour, and whether the cave is dark in an
+                       atmospheric rather than merely dim way are the owner's judgement.
+                       Screenshots 01-15 are the evidence to look at. 04a-04d are Gate 1b's
+                       torch-behind-a-wall readings (task 46: torch shadow rays).
+
+  => Correctness gate GREEN. The remaining questions are the owner's: the shipping
+     quality rung, the two §6.5 ambiguities, and the art constants.
+=========================================================
+
+Screenshots from this run -- READ THESE, do not just count them:
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/01_cave_dark_no_torch.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/02_cave_lit_by_torch.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/03_torch_falloff_6m.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/03a_torch_falloff_1.5m.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/04a_wall_far_side_no_torch.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/04b_wall_far_side_torch_rays_off.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/04c_wall_far_side_torch_rays_on.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/04d_wall_torch_side_rays_on.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/05_acne_check_grazing_sunvis.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/06_peterpanning_check_sunvis.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/07_lone_voxel_shadow.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/08_golden_hour_sunvis.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/09_golden_hour_beauty.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/10_silhouette_sunvis.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/11_silhouette_beauty.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/12_cave_roof_before_noon.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/13_cave_roof_after_noon.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/14_cap_at_limit.png
+/Users/hritvikjv/Library/Application Support/DefaultCompany/Voxel Terraria 1 Byte BrickMap/Phase7Cycle/2026-12-04_061513/15_cap_over_limit.png

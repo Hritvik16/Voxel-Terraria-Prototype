@@ -17,7 +17,8 @@ public class PlaySettingsTests
         Assert.AreEqual("dyn", d.rows);
         Assert.AreEqual(0, d.shadowLevel);     // EngineConfig.SHADOW_QUALITY_LEVEL
         Assert.IsTrue(d.softShadows);
-        Assert.AreEqual(1, d.perfOverlay);     // the strip only, F1 panel closed
+        Assert.AreEqual(1, d.perfOverlay);     // legacy HUD: the strip only, F1 panel closed
+        Assert.AreEqual(0, d.devOverlay);      // task 268: the dev overlay is off in play
         Assert.IsTrue(d.minimap);
         Assert.IsFalse(d.roofSkip);            // task 59: OFF after its A/B (owner's call)
         Assert.AreEqual("full", d.shadowRes);  // task 61: Full until the owner judges Half
@@ -29,7 +30,7 @@ public class PlaySettingsTests
         string path = Path.Combine(Path.GetTempPath(), "PlaySettingsTests_" + System.Guid.NewGuid().ToString("N"), PlaySettings.FileName);
         try
         {
-            var a = new PlaySettings { upscaler = "stp", rows = "720", shadowLevel = 2, softShadows = false, perfOverlay = 2, minimap = false, roofSkip = true, underwaterFog = false, seeThroughLiquids = false, shells = false };
+            var a = new PlaySettings { upscaler = "stp", rows = "720", shadowLevel = 2, softShadows = false, perfOverlay = 2, minimap = false, roofSkip = true, underwaterFog = false, seeThroughLiquids = false, shells = false, devOverlay = 2 };
             Assert.IsTrue(PlaySettings.Save(path, a, out string werr), werr);
             var b = PlaySettings.Load(path, out string rerr);
             Assert.IsNull(rerr);
@@ -38,6 +39,7 @@ public class PlaySettingsTests
             Assert.AreEqual(2, b.shadowLevel);
             Assert.IsFalse(b.softShadows);
             Assert.AreEqual(2, b.perfOverlay);
+            Assert.AreEqual(2, b.devOverlay);
             Assert.IsFalse(b.minimap);
             Assert.IsTrue(b.roofSkip);
             Assert.IsFalse(b.underwaterFog);
@@ -373,15 +375,15 @@ public class PlaySettingsTests
         {
             upscaler = "none", rows = "540", shadowLevel = 3, roofSkip = !d.roofSkip, shadowRes = "half", gameMode = "creative",
             underwaterFog = !d.underwaterFog, seeThroughLiquids = !d.seeThroughLiquids, riverLook = !d.riverLook,
-            farShade = !d.farShade, shells = !d.shells, torchFlood = !d.torchFlood, skyFill = 0,
+            farShade = !d.farShade, shells = !d.shells, torchFlood = !d.torchFlood, skyFill = 0, sunCache = !d.sunCache, skyFillSettle = !d.skyFillSettle, grainFade = !d.grainFade,
             // no flag for these: the playwalk run keeps the engine's own value, which IS the default.
-            softShadows = d.softShadows, perfOverlay = d.perfOverlay, minimap = d.minimap,
+            softShadows = d.softShadows, perfOverlay = d.perfOverlay, devOverlay = d.devOverlay, minimap = d.minimap,
         };
         // Every serialized field must be flipped above (or listed as flagless): a new field fails this guard.
         var keys = new List<string>();
         foreach (var f in typeof(PlaySettings).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
             if (!f.IsNotSerialized && !Equals(f.GetValue(flipped), f.GetValue(d))) keys.Add(f.Name);
-        var flagless = new[] { "softShadows", "perfOverlay", "minimap" };
+        var flagless = new[] { "softShadows", "perfOverlay", "devOverlay", "minimap" };
         int serialized = 0;
         foreach (var f in typeof(PlaySettings).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
             if (!f.IsNotSerialized) serialized++;

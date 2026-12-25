@@ -1,0 +1,175 @@
+UPSCALER CLIPS -- 2026-11-21_100437
+device Apple M1  screen 1920x1080  RELEASE  preset Quality  temporal shadows ON
+captured frame 1920x1080 (Screen 1920x1080, FullScreenWindow)
+bootstrapper transform: 0 children, camera is child: False
+
+COST SPLIT (task 57): 7.09 h, sun elevation 16 deg; FULL = fsr3 432 rows pinned, HUD + minimap on, fluid on; roof skip OFF; shadow res full; shadow rung 0, torch rays override -1 (config 4), temporal shadows ON (1 in 4), far shadows ON, cascade True
+order: F, then per arm X X F; each run 3 s settle + 20 s timed, real time, no capture
+walk_open: arc start candidates (angle on the circle: median free distance): 23:4m 45:1500m 68:4m 90:4m 113:160m 135:28m 158:4m 180:68m 203:8m -> 45 deg
+
+== walk_near: MODE=walk circle centre (4016, 860, 4000) r 150 m, arc from 103 deg, 5 m/s, heading yaw 257 -> 242 (sun yaw 77)  (sun 16 deg at 7.09 h)
+  streaming pinned at the middle pose (3962.9, 868.5, 4140.1): resident 3472, deficit 0
+  [shells] fill wait 60 s (cap 60 s); stored/missing/in flight:  s1 2170/0/0  s2 1791/373/6  s3 389/1272/2  s4 0/987/0  s5 0/489/0  s6 0/182/0  s7 0/16/0   total stored 4350, missing 3319, pending 0; requested 4765, generated 4757 (53 ms each on a worker), dropped stale 7, over-budget frames 0 (of 1632)
+  [shells] complete at (s; - = not within the wait):  s1 18  s2 -  s3 -  s4 -  s5 -  s6 -  s7 -
+    [sun full] reuse 1 in 4; clamp inherit (primary ray's 0 m); voxel shadow rays traced/frame 83,452, steps/frame 1,438,160 (17.2/ray)
+    [far full] far rays/frame 0 (from shells: past-last 0, absent 0, cap / sky exit 0; FarStartT 0), far hits/frame 0; PRIMARY steps/frame 0 (0.0/ray); SHADOW rays/frame 0, steps/frame 0 (0.0/ray); mean far start 0 m
+    [shell full] pixels/frame 331,776; PRIMARY hit rays 0 (0.0%) iters 0 (0.0/ray); PRIMARY no-hit rays 0 (0.0%) iters 0 (0.0/ray); tier-0 leaps 0 (0% of primary iters); SHADOW rays 0 iters 0 (0.0/ray); all shell iters/pixel 0.00
+    [shell full] primary iters by step: tier-0 leap 0%, air chunk 0%, air brick 0%, cell / end 0%; reads per primary iter: directory 0.00, page 0.00
+    [shell full] air-brick mask: empty groups crossed in one leap 0/frame (0% of primary iters)
+    [shell full] sky rays 0/frame (0.0% of pixels), shell iters 0 (0.0/sky ray); ended by the sky exit 0 (0%); exit ON, shell top y 1068.8 m, far max h 1099.3 m
+    [shell full] column sky leaps 0/frame (0% of primary iters), whole chunk 0; leap OFF; pre-pass ON (9.9 MB scratch)
+    [nearsh full] ON: near sun rays handed on to the shells 83,451/frame (100% of traced), shell iters 917,965 (11.0/ray), blocked by the shells 0 (0.0%)
+    [nearsh full] tier-0 chunk leaps 0/frame (0% of their iters, 0.0/ray), of them in the hole box 0 (0%); hole leap OFF; height bound OFF
+  [raystats] walk_near (32-frame window; kernels primary diag, sky trace diag; skyfill 2 res 4, sun res 1, temporal shadows 1 in 4; buffer 9632 B; readback 95 ms): 32 frames (GPU-counted), 331,776 primary px/frame; per frame, band = camera distance of the ray's pixel / face (no hit or far band = 82 m+)
+    kind    band      rays/frame  %px  steps/frame  avg/ray  p50 steps  p95 steps  tier-0  blocked   leaf  folstop
+    primary 0-10 m       331,776  100.0%    1,617,458     4.9          5          9     100%     100%      0%    0.0%
+    primary 10-40 m            0    0.0%            0     0.0          -          -       0%       0%      0%    0.0%
+    primary 40-82 m            0    0.0%            0     0.0          -          -       0%       0%      0%    0.0%
+    primary 82 m+              0    0.0%            0     0.0          -          -       0%       0%      0%    0.0%
+    primary all          331,776  100.0%    1,617,458     4.9          5          9     100%     100%      0%    0.0%
+    sun     0-10 m        83,447   25.2%    2,356,226    28.2         28         32      61%       0%      0%    0.0%
+    sun     10-40 m            0    0.0%            0     0.0          -          -       0%       0%      0%    0.0%
+    sun     40-82 m            0    0.0%            0     0.0          -          -       0%       0%      0%    0.0%
+    sun     82 m+              0    0.0%            0     0.0          -          -       0%       0%      0%    0.0%
+    sun     all           83,447   25.2%    2,356,226    28.2         28         32      61%       0%      0%    0.0%
+    sky     0-10 m        20,851    6.3%      591,804    28.4         23      64-79     100%      14%      0%    0.0%
+    sky     10-40 m            0    0.0%            0     0.0          -          -       0%       0%      0%    0.0%
+    sky     40-82 m            0    0.0%            0     0.0          -          -       0%       0%      0%    0.0%
+    sky     82 m+              0    0.0%            0     0.0          -          -       0%       0%      0%    0.0%
+    sky     all           20,851    6.3%      591,804    28.4         23      64-79     100%      14%      0%    0.0%
+    primary hit material, % of the SCREEN (task 248; a band's row sums to its share of the screen):
+    band       screen     leaf     wood   ground    other  no hit    porous     solid  solid-nogr  fringe
+    0-10 m      100.0%     0.0%     0.0%   100.0%     0.0%     0.0%       0.0%    100.0%         0.0%     0.0%
+    10-40 m       0.0%     0.0%     0.0%     0.0%     0.0%     0.0%       0.0%      0.0%         0.0%     0.0%
+    40-82 m       0.0%     0.0%     0.0%     0.0%     0.0%     0.0%       0.0%      0.0%         0.0%     0.0%
+    82 m+         0.0%     0.0%     0.0%     0.0%     0.0%     0.0%       0.0%      0.0%         0.0%     0.0%
+    all         100.0%     0.0%     0.0%   100.0%     0.0%     0.0%       0.0%    100.0%         0.0%     0.0%
+    (wood = 147/204-207/215/221 (task 225 class 1); ground = other generator ids 128-223; other = water / fluids / placed /
+     engine ids; no hit = sky or the far band's heightfield; porous = leaf; solid = wood + ground + other;
+     solid-nogr = wood + other, the solid content standing ON the ground; fringe = task 250's grass fringe 137 / 146,
+     its own class, in none of the other columns: screen = leaf + wood + ground + other + no hit + fringe)
+    (%px = rays per primary pixel; tier-0 = share of the steps taken in the tier-0 window (sun: TraceShadowRay; the rest is
+     task 133's shell continuation, task 80's shell-hit ray, the far band's ray); blocked = rays that ended on terrain
+     (primary: hit); leaf = rays stopped by a tier-0 LEAF voxel (primary: the hit is leaf); folstop = rays the foliage
+     early-out stopped (task 245, -foliageout); p50 / p95 = the histogram bin
+     holding it: exact below 64 steps, 16-step bins to 1087, 64-step bins to 5119)
+   1 full      pass 1  frames    1  p50  45.6  p95   45.6  p99   45.6 ms  >33ms 100.0%  cpu main p50  17.8 (present wait   0.0)  render thr   1.3  gpu*  73.2  deficit frames 0  far busy 0  resident 3472  kernel diet2  skyfill 2 res 4x4  sunfar 0 m  sunres inline  flood skip
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 192,527 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 109,591 refused 0 (124.2 MB), in use 92,643, sealed 12,864 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2336.2 MB, peak 2560.7 MB of the 3,000 MB cap
+
+== forest_eye: still pose (-costfixed), eye (3366.4, 532.5, 4950.0) looking at (3366.4, 529.7, 4928.0), yaw 180, pitch -7 up  (sun 16 deg at 7.09 h)
+  streaming pinned at the middle pose (3366.4, 532.5, 4950.0): resident 2485, deficit 602
+  [shells] fill wait 60 s (cap 60 s); stored/missing/in flight:  s1 2170/0/0  s2 2170/0/0  s3 1017/976/8  s4 0/987/0  s5 0/480/0  s6 0/182/0  s7 0/16/0   total stored 5357, missing 2641, pending 0; requested 10307, generated 10299 (97 ms each on a worker), dropped stale 15, over-budget frames 0 (of 4663)
+  [shells] complete at (s; - = not within the wait):  s1 0  s2 46  s3 -  s4 -  s5 -  s6 -  s7 -
+    [sun full] reuse 1 in 4; clamp inherit (primary ray's 0 m); voxel shadow rays traced/frame 145,657, steps/frame 3,750,795 (25.8/ray)
+    [far full] far rays/frame 22,198 (from shells: past-last 0, absent 8,806, cap / sky exit 13,392; FarStartT 0), far hits/frame 8; PRIMARY steps/frame 53,201 (2.4/ray); SHADOW rays/frame 8, steps/frame 209 (26.9/ray); mean far start 2102 m
+    [shell full] pixels/frame 331,776; PRIMARY hit rays 34,955 (10.5%) iters 4,457,987 (127.5/ray); PRIMARY no-hit rays 22,198 (6.7%) iters 1,931,429 (87.0/ray); tier-0 leaps 488,824 (8% of primary iters); SHADOW rays 34,955 iters 2,017,351 (57.7/ray); all shell iters/pixel 25.34
+    [shell full] primary iters by step: tier-0 leap 8%, air chunk 8%, air brick 64%, cell / end 21%; reads per primary iter: directory 0.13, page 0.66
+    [shell full] air-brick mask: empty groups crossed in one leap 0/frame (0% of primary iters)
+    [shell full] sky rays 22,190/frame (6.7% of pixels), shell iters 1,928,446 (86.9/sky ray); ended by the sky exit 13,383 (60%); exit ON, shell top y 1100.8 m, far max h 1099.3 m
+    [shell full] column sky leaps 0/frame (0% of primary iters), whole chunk 0; leap OFF; pre-pass ON (9.9 MB scratch)
+    [nearsh full] ON: near sun rays handed on to the shells 34,721/frame (24% of traced), shell iters 1,660,889 (47.8/ray), blocked by the shells 4,234 (12.2%)
+    [nearsh full] tier-0 chunk leaps 0/frame (0% of their iters, 0.0/ray), of them in the hole box 0 (0%); hole leap OFF; height bound OFF
+  [raystats] forest_eye (32-frame window; kernels primary diag, sky trace diag; skyfill 2 res 4, sun res 1, temporal shadows 1 in 4; buffer 9632 B; readback 642 ms): 32 frames (GPU-counted), 331,776 primary px/frame; per frame, band = camera distance of the ray's pixel / face (no hit or far band = 82 m+)
+    kind    band      rays/frame  %px  steps/frame  avg/ray  p50 steps  p95 steps  tier-0  blocked   leaf  folstop
+    primary 0-10 m        88,934   26.8%    3,354,978    37.7         36         61     100%     100%      0%    0.0%
+    primary 10-40 m      136,819   41.2%    7,295,101    53.3         39    144-159     100%     100%     56%    0.0%
+    primary 40-82 m       30,401    9.2%    3,180,426   104.6      80-95    208-223     100%     100%     37%    0.0%
+    primary 82 m+         75,622   22.8%    8,303,489   109.8     96-111    208-223      22%      71%      8%    0.0%
+    primary all          331,776  100.0%   22,133,994    66.7         48    176-191      71%      93%     28%    0.0%
+    sun     0-10 m        23,470    7.1%    1,008,460    43.0         16    128-143      77%      68%      0%    0.0%
+    sun     10-40 m       49,430   14.9%    1,920,093    38.8         20    112-127      78%      75%     49%    0.0%
+    sun     40-82 m       21,197    6.4%    1,584,345    74.7      64-79    160-175      51%      56%     26%    0.0%
+    sun     82 m+         52,027   15.7%    2,940,373    56.5         45    160-175      23%      72%      4%    0.0%
+    sun     all          146,124   44.0%    7,453,271    51.0         32    144-159      50%      70%     22%    0.0%
+    sky     0-10 m         6,174    1.9%      208,561    33.8         26      80-95     100%      43%     10%    0.0%
+    sky     10-40 m       17,342    5.2%      824,513    47.5         36    128-143     100%      70%     46%    0.0%
+    sky     40-82 m        8,676    2.6%      385,419    44.4         33    112-127     100%      61%     34%    0.0%
+    sky     82 m+         11,065    3.3%      451,421    40.8         25    128-143     100%      44%      8%    0.0%
+    sky     all           43,257   13.0%    1,869,914    43.2         30    128-143     100%      58%     29%    0.0%
+    primary hit material, % of the SCREEN (task 248; a band's row sums to its share of the screen):
+    band       screen     leaf     wood   ground    other  no hit    porous     solid  solid-nogr  fringe
+    0-10 m       26.8%     0.0%     8.0%    18.8%     0.0%     0.0%       0.0%     26.8%         8.0%     0.0%
+    10-40 m      41.2%    22.9%    11.0%     7.3%     0.0%     0.0%      22.9%     18.3%        11.0%     0.0%
+    40-82 m       9.2%     3.4%     2.5%     3.2%     0.0%     0.0%       3.4%      5.7%         2.5%     0.0%
+    82 m+        22.8%     1.7%     1.7%    12.6%     0.0%     6.7%       1.7%     14.4%         1.7%     0.0%
+    all         100.0%    28.1%    23.3%    41.9%     0.0%     6.7%      28.1%     65.2%        23.3%     0.0%
+    (wood = 147/204-207/215/221 (task 225 class 1); ground = other generator ids 128-223; other = water / fluids / placed /
+     engine ids; no hit = sky or the far band's heightfield; porous = leaf; solid = wood + ground + other;
+     solid-nogr = wood + other, the solid content standing ON the ground; fringe = task 250's grass fringe 137 / 146,
+     its own class, in none of the other columns: screen = leaf + wood + ground + other + no hit + fringe)
+    (%px = rays per primary pixel; tier-0 = share of the steps taken in the tier-0 window (sun: TraceShadowRay; the rest is
+     task 133's shell continuation, task 80's shell-hit ray, the far band's ray); blocked = rays that ended on terrain
+     (primary: hit); leaf = rays stopped by a tier-0 LEAF voxel (primary: the hit is leaf); folstop = rays the foliage
+     early-out stopped (task 245, -foliageout); p50 / p95 = the histogram bin
+     holding it: exact below 64 steps, 16-step bins to 1087, 64-step bins to 5119)
+   1 full      pass 1  frames    1  p50 138.1  p95  138.1  p99  138.1 ms  >33ms 100.0%  cpu main p50 135.3 (present wait   0.0)  render thr   1.3  gpu* 421.8  deficit frames 1  far busy 0  resident 2432  kernel diet2  skyfill 2 res 4x4  sunfar 0 m  sunres inline  flood skip
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 493,151 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,321 refused 4 (124.2 MB), in use 254,321, sealed 100,658 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2434.1 MB, peak 2560.7 MB of the 3,000 MB cap
+
+== props_close: still pose (-costfixed), eye (3370.0, 531.0, 4941.5) looking at (3370.0, 525.8, 4932.0), yaw 180, pitch -29 up  (sun 16 deg at 7.09 h)
+  streaming pinned at the middle pose (3370.0, 531.0, 4941.5): resident 2328, deficit 759
+  [shells] fill wait 0 s (cap 60 s); stored/missing/in flight:  s1 2170/0/0  s2 2170/0/0  s3 2001/0/0  s4 987/0/0  s5 480/0/0  s6 182/0/0  s7 16/0/0   total stored 8006, missing 0, pending 0; requested 12948, generated 12948 (137 ms each on a worker), dropped stale 15, over-budget frames 0 (of 7610)
+  [shells] complete at (s; - = not within the wait):  s1 0  s2 0  s3 0  s4 0  s5 0  s6 0  s7 0
+    [sun full] reuse 1 in 4; clamp inherit (primary ray's 0 m); voxel shadow rays traced/frame 143,409, steps/frame 5,168,402 (36.0/ray)
+    [far full] far rays/frame 3 (from shells: past-last 0, absent 0, cap / sky exit 3; FarStartT 0), far hits/frame 3; PRIMARY steps/frame 32 (9.9/ray); SHADOW rays/frame 3, steps/frame 72 (22.4/ray); mean far start 320 m
+    [shell full] pixels/frame 331,776; PRIMARY hit rays 24,295 (7.3%) iters 2,751,178 (113.2/ray); PRIMARY no-hit rays 3 (0.0%) iters 1,229 (384.0/ray); tier-0 leaps 198,533 (7% of primary iters); SHADOW rays 24,295 iters 1,847,908 (76.1/ray); all shell iters/pixel 13.87
+    [shell full] primary iters by step: tier-0 leap 7%, air chunk 0%, air brick 47%, cell / end 46%; reads per primary iter: directory 0.04, page 0.53
+    [shell full] air-brick mask: empty groups crossed in one leap 0/frame (0% of primary iters)
+    [shell full] sky rays 0/frame (0.0% of pixels), shell iters 0 (0.0/sky ray); ended by the sky exit 0 (0%); exit ON, shell top y 1126.4 m, far max h 1099.3 m
+    [shell full] column sky leaps 0/frame (0% of primary iters), whole chunk 0; leap OFF; pre-pass ON (9.9 MB scratch)
+    [nearsh full] ON: near sun rays handed on to the shells 51,225/frame (36% of traced), shell iters 3,115,226 (60.8/ray), blocked by the shells 6,081 (11.9%)
+    [nearsh full] tier-0 chunk leaps 0/frame (0% of their iters, 0.0/ray), of them in the hole box 0 (0%); hole leap OFF; height bound OFF
+  [raystats] props_close (32-frame window; kernels primary diag, sky trace diag; skyfill 2 res 4, sun res 1, temporal shadows 1 in 4; buffer 9632 B; readback 641 ms): 32 frames (GPU-counted), 331,776 primary px/frame; per frame, band = camera distance of the ray's pixel / face (no hit or far band = 82 m+)
+    kind    band      rays/frame  %px  steps/frame  avg/ray  p50 steps  p95 steps  tier-0  blocked   leaf  folstop
+    primary 0-10 m       168,105   50.7%    5,327,541    31.7         30         53     100%     100%      0%    0.0%
+    primary 10-40 m       79,470   24.0%    5,382,156    67.7      64-79    112-127     100%     100%      8%    0.0%
+    primary 40-82 m       41,966   12.6%    3,962,395    94.4      80-95    176-191     100%     100%     25%    0.0%
+    primary 82 m+         42,236   12.7%    4,297,227   101.7      80-95    208-223      36%     100%     24%    0.0%
+    primary all          331,776  100.0%   18,969,318    57.2         43    128-143      85%     100%      8%    0.0%
+    sun     0-10 m        43,958   13.2%    2,872,977    65.4         50    160-175      75%      63%      1%    0.0%
+    sun     10-40 m       29,885    9.0%    2,074,374    69.4      64-79    144-159      61%      52%      8%    0.0%
+    sun     40-82 m       29,105    8.8%    2,504,940    86.1      80-95    176-191      46%      55%     16%    0.0%
+    sun     82 m+         40,543   12.2%    2,657,170    65.5         46    192-207      22%      78%      4%    0.0%
+    sun     all          143,491   43.2%   10,109,461    70.5         61    160-175      51%      64%      6%    0.0%
+    sky     0-10 m        11,536    3.5%      489,810    42.5         34     96-111     100%      42%     17%    0.0%
+    sky     10-40 m        8,439    2.5%      378,257    44.8         36    112-127     100%      55%     20%    0.0%
+    sky     40-82 m        9,828    3.0%      416,064    42.3         30    112-127     100%      51%     24%    0.0%
+    sky     82 m+          9,659    2.9%      387,992    40.2         25    128-143     100%      45%      9%    0.0%
+    sky     all           39,461   11.9%    1,672,122    42.4         31    112-127     100%      48%     18%    0.0%
+    primary hit material, % of the SCREEN (task 248; a band's row sums to its share of the screen):
+    band       screen     leaf     wood   ground    other  no hit    porous     solid  solid-nogr  fringe
+    0-10 m       50.7%     0.0%     9.0%    41.6%     0.0%     0.0%       0.0%     50.7%         9.0%     0.0%
+    10-40 m      24.0%     2.0%    10.2%    11.7%     0.0%     0.0%       2.0%     22.0%        10.2%     0.0%
+    40-82 m      12.6%     3.2%     2.9%     6.6%     0.0%     0.0%       3.2%      9.5%         2.9%     0.0%
+    82 m+        12.7%     3.0%     2.6%     7.1%     0.0%     0.0%       3.0%      9.7%         2.7%     0.0%
+    all         100.0%     8.2%    24.8%    67.0%     0.0%     0.0%       8.2%     91.8%        24.8%     0.0%
+    (wood = 147/204-207/215/221 (task 225 class 1); ground = other generator ids 128-223; other = water / fluids / placed /
+     engine ids; no hit = sky or the far band's heightfield; porous = leaf; solid = wood + ground + other;
+     solid-nogr = wood + other, the solid content standing ON the ground; fringe = task 250's grass fringe 137 / 146,
+     its own class, in none of the other columns: screen = leaf + wood + ground + other + no hit + fringe)
+    (%px = rays per primary pixel; tier-0 = share of the steps taken in the tier-0 window (sun: TraceShadowRay; the rest is
+     task 133's shell continuation, task 80's shell-hit ray, the far band's ray); blocked = rays that ended on terrain
+     (primary: hit); leaf = rays stopped by a tier-0 LEAF voxel (primary: the hit is leaf); folstop = rays the foliage
+     early-out stopped (task 245, -foliageout); p50 / p95 = the histogram bin
+     holding it: exact below 64 steps, 16-step bins to 1087, 64-step bins to 5119)
+   1 full      pass 1  frames    1  p50 139.6  p95  139.6  p99  139.6 ms  >33ms 100.0%  cpu main p50 134.1 (present wait   0.0)  render thr   1.3  gpu* 465.1  deficit frames 1  far busy 0  resident 2431  kernel diet2  skyfill 2 res 4x4  sunfar 0 m  sunres inline  flood skip
+  [mem] STEP 14 (8.15 D1-D4): CPU brick pool cap 570,000 peak 494,782 (valve 484,500, 278.3 MB) | GPU body pool cap 254,400 peak 254,321 refused 4 (124.2 MB), in use 254,321, sealed 100,658 | mirror box 16x16x16 | tiers 1-2 allocated no | process now 2433.7 MB, peak 2560.7 MB of the 3,000 MB cap
+
+COST SPLIT TABLES (gpu* = FrameTimingManager gpuFrameTime, inflated ~2.6x on this Mac: relative only)
+walk_near
+arm        p50    p95    p99 ms  >33ms%   pass1/pass2 p50   FULL before/after p50   saved p50 ms   noise (|FULL b - a|)   cpu main p50 / present wait   gpu* p50
+full       45.6   45.6   45.6   100.0    1 runs: 45.6   (range 0.0)   cpu 17.8 / 0.0   gpu* 73.2
+
+forest_eye
+arm        p50    p95    p99 ms  >33ms%   pass1/pass2 p50   FULL before/after p50   saved p50 ms   noise (|FULL b - a|)   cpu main p50 / present wait   gpu* p50
+full      138.1  138.1  138.1   100.0    1 runs: 138.1   (range 0.0)   cpu 135.3 / 0.0   gpu* 421.8
+
+props_close
+arm        p50    p95    p99 ms  >33ms%   pass1/pass2 p50   FULL before/after p50   saved p50 ms   noise (|FULL b - a|)   cpu main p50 / present wait   gpu* p50
+full      139.6  139.6  139.6   100.0    1 runs: 139.6   (range 0.0)   cpu 134.1 / 0.0   gpu* 465.1
+
+
+
+power before: Now drawing from 'AC Power'  -InternalBattery-0 (id=25100387)	93%; charging; 0:28 remaining present: true 
+power after:  Now drawing from 'AC Power'  -InternalBattery-0 (id=25100387)	98%; charging; 0:14 remaining present: true 
+owner hold file before/after: no/no
+Metal RecreateSurface[0x7682d65e00]: surface size 2880x1800

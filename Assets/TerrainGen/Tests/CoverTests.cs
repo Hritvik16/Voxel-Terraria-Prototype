@@ -157,7 +157,7 @@ namespace TerrainGen.Tests
             for (int s = 0; s < Cover.SlotCount; s++) Assert.Greater(counts[s], 0, $"slot {Cover.SlotName(s)} absent");
         }
 
-        [Test]
+        [Test, Category("Slow")]   // task 259: > 2 s in the fast suite (184b's tier rule)
         public void CoverOff_IsThePre177Surface_AndTheSlotHoldsAcrossFootprints()
         {
             var w = Get(7);
@@ -195,7 +195,7 @@ namespace TerrainGen.Tests
         // Acceptance on 4 seeds: slot shares per biome and the speckle metric.
         // ------------------------------------------------------------------
 
-        [Test, Category("Slow")]
+        [Test, Category("Slow"), Category("Nightly")]   // task 263 (Q-259 (A)): >= 25 s in SUITE=all -> Nightly
         public void SlotShares_AndSpeckle_FourSeeds()
         {
             Directory.CreateDirectory(OUT_DIR);
@@ -213,27 +213,47 @@ namespace TerrainGen.Tests
                 int highShape = 0;
                 var wouldHigh = new int[3];   // non-steep land over 1/3, 1/2, 2/3 of the range (the high cut's alternatives)
                 int landN = 0;
-                foreach (var p in LandPoints(in w, 12000, seed * 7919u + 1u))
+                // Task 184c: the land points in blocks on worker threads (each block its own
+                // counts; integer sums merged on the main thread = the serial counts).
+                var pts = LandPoints(in w, 12000, seed * 7919u + 1u);
+                const int PB = 64;
+                var parts = TestPar.Map((pts.Count + PB - 1) / PB, (blk, ck) =>
                 {
-                    var c = S(in w.spec, in w, p.x, p.y);
-                    if (c.height <= w.spec.seaLevelY) continue;
-                    count[c.surfBiome, Cover.Slot(c.cover)]++;
-                    tot[c.surfBiome]++;
-                    if (c.height - w.spec.seaLevelY > (Cover.HIGH_FRACTION + Cover.HIGH_JITTER) * w.spec.peakHeight) highShape++;
-                    landN++;
-                    int sl = Cover.Slot(c.cover);
-                    if (c.height - w.spec.seaLevelY > (CUTS[0] - Cover.HIGH_JITTER) * w.spec.peakHeight && sl != Cover.Shore && c.water <= c.height)
+                    var r = new CoverPart();
+                    for (int pi = blk * PB; pi < math.min(pts.Count, blk * PB + PB); pi++)
                     {
-                        // the real rule with the cut moved: peakHeight scaled so HIGH_FRACTION * it = the cut
-                        var view = w.map.View;
-                        ShapeField.SampleMap(in view, p.x + 0.5f, p.y + 0.5f, out float macro, out float rough);
-                        for (int f = 0; f < 3; f++)
+                        var p = pts[pi];
+                        var c = S(in w.spec, in w, p.x, p.y);
+                        if (c.height <= w.spec.seaLevelY) continue;
+                        r.count[c.surfBiome, Cover.Slot(c.cover)]++;
+                        r.tot[c.surfBiome]++;
+                        if (c.height - w.spec.seaLevelY > (Cover.HIGH_FRACTION + Cover.HIGH_JITTER) * w.spec.peakHeight) r.highShape++;
+                        r.landN++;
+                        int sl = Cover.Slot(c.cover);
+                        if (c.height - w.spec.seaLevelY > (CUTS[0] - Cover.HIGH_JITTER) * w.spec.peakHeight && sl != Cover.Shore && c.water <= c.height)
                         {
-                            var sp = w.spec; sp.peakHeight *= CUTS[f] / Cover.HIGH_FRACTION;
-                            if (Cover.ChooseSlot(in sp, in view, in w.o, new float2(p.x + 0.5f, p.y + 0.5f), macro, rough, c.height, c.water, c.regional, 1) == Cover.High)
-                                wouldHigh[f]++;
+                            // the real rule with the cut moved: peakHeight scaled so HIGH_FRACTION * it = the cut
+                            var view = w.map.View;
+                            ShapeField.SampleMap(in view, p.x + 0.5f, p.y + 0.5f, out float macro, out float rough);
+                            for (int f = 0; f < 3; f++)
+                            {
+                                var sp = w.spec; sp.peakHeight *= CUTS[f] / Cover.HIGH_FRACTION;
+                                if (Cover.ChooseSlot(in sp, in view, in w.o, new float2(p.x + 0.5f, p.y + 0.5f), macro, rough, c.height, c.water, c.regional, 1) == Cover.High)
+                                    r.wouldHigh[f]++;
+                            }
                         }
                     }
+                    return r;
+                });
+                foreach (var r in parts)
+                {
+                    for (int b = 0; b < GenBiome.Count; b++)
+                    {
+                        tot[b] += r.tot[b];
+                        for (int s = 0; s < Cover.SlotCount; s++) count[b, s] += r.count[b, s];
+                    }
+                    highShape += r.highShape; landN += r.landN;
+                    for (int f = 0; f < 3; f++) wouldHigh[f] += r.wouldHigh[f];
                 }
                 sb.AppendLine($"seed {seed}");
                 int[] slotTotal = new int[Cover.SlotCount];
@@ -268,28 +288,46 @@ namespace TerrainGen.Tests
                 const int WIN = 48, WINDOWS = 40;
                 var acc = new long[GenBiome.Count + 1, 6];   // pairs, edges before, edges after, voxels, isolated before, after
                 int placed = 0, guard = 0;
-                while (placed < WINDOWS && guard++ < 4000)
+                // Task 184c: the same RNG draws in the same order on the main thread; the
+                // windows of a batch of candidates build on worker threads; the candidates are
+                // then taken IN ORDER until 40 are placed (later ones are dropped unused, and the
+                // rng is not read after this loop), so the windows taken = the serial loop's.
+                const int BATCH = 16;
+                var cand = new List<int2>(BATCH);
+                while (placed < WINDOWS && guard < 4000)
                 {
-                    int n = w.spec.mapCells, cv = w.spec.mapCellVoxels;
-                    int cx = rng.NextInt(2, n - 2), cz = rng.NextInt(2, n - 2);
-                    if (w.map.Height[cz * n + cx] <= Cover.SHORE_ABOVE + 10) continue;
-                    int x0 = cx * cv, z0 = cz * cv;
-                    var b0 = Window(in w, in w.off, x0, z0, WIN, out _, out bool wet0);
-                    var b1 = Window(in w, in w.spec, x0, z0, WIN, out byte biome, out bool wet1);
-                    if (wet0 || wet1) continue;   // lakes and rivers: the water is the top
-                    placed++;
-                    foreach (int row in new[] { biome, GenBiome.Count })
+                    cand.Clear();
+                    while (cand.Count < BATCH && guard++ < 4000)
                     {
-                        for (int k = 0; k < WIN; k++)
-                        for (int i = 0; i < WIN; i++)
+                        int n = w.spec.mapCells, cv = w.spec.mapCellVoxels;
+                        int cx = rng.NextInt(2, n - 2), cz = rng.NextInt(2, n - 2);
+                        if (w.map.Height[cz * n + cx] <= Cover.SHORE_ABOVE + 10) continue;
+                        cand.Add(new int2(cx * cv, cz * cv));
+                    }
+                    var win = TestPar.Map(cand.Count, (k, ck) =>
+                    {
+                        var b0w = Window(in w, in w.off, cand[k].x, cand[k].y, WIN, out _, out bool wet0w);
+                        var b1w = Window(in w, in w.spec, cand[k].x, cand[k].y, WIN, out byte biomew, out bool wet1w);
+                        return (b0w, b1w, biomew, wet0w || wet1w);
+                    });
+                    for (int ci = 0; ci < win.Length && placed < WINDOWS; ci++)
+                    {
+                        var (b0, b1, biome, wet) = win[ci];
+                        if (wet) continue;   // lakes and rivers: the water is the top
+                        placed++;
+                        foreach (int row in new[] { biome, GenBiome.Count })
                         {
-                            int a = k * WIN + i;
-                            if (i + 1 < WIN) { acc[row, 0]++; if (b0[a] != b0[a + 1]) acc[row, 1]++; if (b1[a] != b1[a + 1]) acc[row, 2]++; }
-                            if (k + 1 < WIN) { acc[row, 0]++; if (b0[a] != b0[a + WIN]) acc[row, 1]++; if (b1[a] != b1[a + WIN]) acc[row, 2]++; }
-                            if (i == 0 || k == 0 || i == WIN - 1 || k == WIN - 1) continue;
-                            acc[row, 3]++;
-                            if (Isolated(b0, a, WIN)) acc[row, 4]++;
-                            if (Isolated(b1, a, WIN)) acc[row, 5]++;
+                            for (int k = 0; k < WIN; k++)
+                            for (int i = 0; i < WIN; i++)
+                            {
+                                int a = k * WIN + i;
+                                if (i + 1 < WIN) { acc[row, 0]++; if (b0[a] != b0[a + 1]) acc[row, 1]++; if (b1[a] != b1[a + 1]) acc[row, 2]++; }
+                                if (k + 1 < WIN) { acc[row, 0]++; if (b0[a] != b0[a + WIN]) acc[row, 1]++; if (b1[a] != b1[a + WIN]) acc[row, 2]++; }
+                                if (i == 0 || k == 0 || i == WIN - 1 || k == WIN - 1) continue;
+                                acc[row, 3]++;
+                                if (Isolated(b0, a, WIN)) acc[row, 4]++;
+                                if (Isolated(b1, a, WIN)) acc[row, 5]++;
+                            }
                         }
                     }
                 }
@@ -305,6 +343,15 @@ namespace TerrainGen.Tests
             File.WriteAllText(Path.Combine(OUT_DIR, "shares177.txt"), sb.ToString());
             Debug.Log("[Cover] " + sb);
             Assert.IsEmpty(fails, string.Join("; ", fails));
+        }
+
+        /// Task 184c: one block of land points' counts (worker-owned).
+        private sealed class CoverPart
+        {
+            public readonly int[,] count = new int[GenBiome.Count, Cover.SlotCount];   // 2D: an out-of-range slot throws, as serial
+            public readonly int[] tot = new int[GenBiome.Count];
+            public readonly int[] wouldHigh = new int[3];
+            public int highShape, landN;
         }
 
         private static bool Isolated(byte[] t, int a, int win)

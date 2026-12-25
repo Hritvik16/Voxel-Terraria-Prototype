@@ -11,6 +11,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Unity.Mathematics;
+using VoxelEngine.Rendering;
 using VoxelEngine.Simulation;   // FluidGpuSimulation.SphereCovers -- the one brush shape
 
 public class EditServiceTests
@@ -356,5 +357,155 @@ public class EditServiceTests
         Assert.AreEqual(1000, e.VoxelsWritten, "every voxel is written");
         Assert.LessOrEqual(e.WakeScansRun, 1,
             "but the neighbourhood is scanned at most once for the whole box");
+    }
+
+    // =====================================================================
+    // Task 270b1 (from agy/improvements): batch edits tell the lights and the
+    // torch flood what TrySetVoxel tells them. Each batch form on its own, so a
+    // failure names the form.
+    // =====================================================================
+
+    private static void PlaceThenRemove(System.Func<EditService, int> place, System.Func<EditService, int> remove,
+                                        int torches, string form)
+    {
+        FakeStore s; FakeDirty d;
+        var e = Wired(out s, out d);
+        using (var lights = new LightSourceBuffer())
+        {
+            e.AttachLightBuffer(lights);
+            Assert.AreEqual(torches, place(e), form + ": voxels placed");
+            Assert.AreEqual(torches, lights.RegisteredCount, form + ": a torch it placed never lit");
+            Assert.AreEqual(torches, e.LightsRegistered, form);
+            Assert.AreEqual(torches, remove(e), form + ": voxels removed");
+            Assert.AreEqual(0, lights.RegisteredCount, form + ": a removed torch left its light behind");
+            Assert.AreEqual(torches, e.LightsUnregistered, form);
+        }
+    }
+
+    private static readonly int3 At = new int3(10, 10, 10);
+
+    [Test]
+    public void BatchEdits_SetBox_RegistersAndUnregistersTorches()
+        => PlaceThenRemove(e => e.SetBox(At, At + new int3(1, 0, 0), Materials.Torch),
+                           e => e.SetBox(At, At + new int3(1, 0, 0), Materials.Air), 2, "SetBox");
+
+    [Test]
+    public void BatchEdits_SetSphere_RegistersAndUnregistersTorches()
+        => PlaceThenRemove(e => e.SetSphere(At, 1, Materials.Torch),
+                           e => e.SetSphere(At, 1, Materials.Stone), 7, "SetSphere");
+
+    [Test]
+    public void BatchEdits_PlacePrefab_RegistersATorch_AndOverwritingItRemovesTheLight()
+        => PlaceThenRemove(e => e.PlacePrefab(At, new int3(2, 1, 1), new byte[] { Materials.Torch, Materials.Air }),
+                           e => e.PlacePrefab(At, new int3(2, 1, 1), new byte[] { Materials.Stone, Materials.Air }), 1, "PlacePrefab");
+
+    [Test]
+    public void BatchEdits_SetCubes_RegistersAndUnregistersTorches()
+        => PlaceThenRemove(e => e.SetCubes(new[] { At }, 1, 2, Materials.Torch, true),
+                           e => e.SetCubes(new[] { At }, 1, 2, Materials.Air, false), 8, "SetCubes");
+
+    [Test]
+    public void BatchEdits_WriteVoxelDeferred_RegistersAndUnregistersATorch()
+        => PlaceThenRemove(e => e.WriteVoxelDeferred(At, Materials.Torch) ? 1 : 0,
+                           e => e.WriteVoxelDeferred(At, Materials.Air) ? 1 : 0, 1, "WriteVoxelDeferred");
+
+    /// The survival dig (MineSphereBudgeted): mining a torch takes its light.
+    [Test]
+    public void MiningATorchWithTheSphereTool_RemovesItsLight()
+        => PlaceThenRemove(e => e.TrySetVoxel(At, Materials.Torch) ? 1 : 0,
+                           e => e.MineSphereBudgeted(At, 1, 100, new int[256]), 1, "MineSphereBudgeted");
+
+    /// The tool-tier dig (MineSphereCosted) does too.
+    [Test]
+    public void MiningATorchWithTheCostedTool_RemovesItsLight()
+    {
+        var cost = new byte[256];
+        for (int i = 1; i < 256; i++) cost[i] = 1;
+        PlaceThenRemove(e => e.TrySetVoxel(At, Materials.Torch) ? 1 : 0,
+                        e => { int work = 100; return e.MineSphereCosted(At, 1, ref work, cost, new int[256], out _, out _); },
+                        1, "MineSphereCosted");
+    }
+
+    /// Task 165's rule, for batches: an air <-> solid change notifies the flood, solid -> solid does not.
+    /// Task 270b6: the notify is a no-op when no torch box covers the edit's chunk, so each case registers one torch
+    /// whose box holds At (in the flood's own store), settled before the edit.
+    [Test]
+    public void BatchEdits_NotifyTorchFloodPool_OnlyWhenAirOpensOrCloses()
+    {
+        bool prevEnabled = TorchFloodPool.Enabled;
+        using var brickPool = new VoxelEngine.Memory.BrickDataPool(64);
+        var torchStore = new ChunkStore(brickPool, new VoxelEngine.Memory.ChunkHandleAllocator(8));
+        torchStore.InsertChunk(new VoxelEngine.Memory.Chunk { coord = int3.zero, isUniform = true, uniformMaterial = Materials.Air });
+        try
+        {
+            TorchFloodPool.Shutdown();
+            var pool = TorchFloodPool.Instance;
+            pool.Gpu = false;
+            TorchFloodPool.Enabled = true;
+
+            FakeStore s; FakeDirty d;
+            var e = Wired(out s, out d);
+            Assert.IsFalse(pool.Busy, "nothing edited yet");
+
+            // no torch registered: an air -> solid edit is no work at all (task 270b6's early-out)
+            Assert.IsFalse(TorchFloodPool.HasActiveTorches);
+            Assert.AreEqual(1, e.SetBox(At + new int3(40, 0, 0), At + new int3(40, 0, 0), Materials.Stone));
+            Assert.IsFalse(pool.Busy, "no torch: the notify queues nothing");
+
+            void WithTorch()
+            {
+                TorchFloodPool.Shutdown();              // drop the pending edit boxes: start each case clean
+                pool = TorchFloodPool.Instance; pool.Gpu = false;
+                pool.ResetAll(torchStore);
+                pool.SetTorches(new[] { (new int3(20, 20, 20), Materials.Torch) });   // its 12 m box holds At
+                pool.Flush();
+                Assert.IsTrue(TorchFloodPool.HasActiveTorches);
+                Assert.IsFalse(pool.Busy, "the torch's own flood is settled");
+            }
+            WithTorch();
+            void Expect(string what, int count, int changed, bool notifies)
+            {
+                Assert.AreEqual(count, changed, what + ": voxels changed");
+                Assert.AreEqual(notifies, pool.Busy, what + ": torch flood notified?");
+                WithTorch();
+            }
+            Expect("SetBox air->solid", 2, e.SetBox(At, At + new int3(1, 0, 0), Materials.Stone), true);
+            Expect("SetBox solid->solid", 2, e.SetBox(At, At + new int3(1, 0, 0), Materials.Sand), false);
+            Expect("SetBox solid->air", 2, e.SetBox(At, At + new int3(1, 0, 0), Materials.Air), true);
+            Expect("SetSphere air->solid", 7, e.SetSphere(At, 1, Materials.Stone), true);
+            Expect("MineSphere solid->air", 7, e.MineSphereBudgeted(At, 1, 100), true);
+            Expect("PlacePrefab air->solid", 1, e.PlacePrefab(At, new int3(1, 1, 1), new[] { Materials.Stone }), true);
+            Expect("SetCubes solid->air", 1, e.SetCubes(new[] { At }, 1, 1, Materials.Air, false), true);
+            Expect("WriteVoxelDeferred air->solid", 1, e.WriteVoxelDeferred(At, Materials.Stone) ? 1 : 0, true);
+        }
+        finally
+        {
+            TorchFloodPool.Enabled = prevEnabled;
+            TorchFloodPool.Shutdown();
+        }
+    }
+
+    [Test]
+    public void DetachFluidSimulation_PreservesWorldEdits_WhileWorldIsAttached()
+    {
+        FakeStore s; FakeDirty d;
+        var e = Wired(out s, out d);
+
+        Assert.IsTrue(e.TrySetVoxel(new int3(1, 1, 1), Materials.Stone));
+
+        // Detaching fluids (all or null) must not clear _world while AttachWorld is active.
+        e.DetachFluidSimulation();
+        e.AttachFluidSimulation(null, s);
+        e.DetachFluidSimulation(null);
+        e.AttachFluidSimulation(null, null);   // a null world must not unwire it either
+
+        Assert.IsTrue(e.IsWired);
+        Assert.IsFalse(e.HasFluidSimulation);
+        Assert.IsTrue(e.TrySetVoxel(new int3(2, 2, 2), Materials.Stone),
+            "TrySetVoxel must keep working after DetachFluidSimulation");
+        Assert.AreEqual(2, e.SetBox(new int3(3, 3, 3), new int3(4, 3, 3), Materials.Sand),
+            "SetBox must keep working after DetachFluidSimulation");
+        Assert.AreEqual(1, e.MineSphereBudgeted(new int3(2, 2, 2), 0, 10),
+            "MineSphereBudgeted must keep working after DetachFluidSimulation");
     }
 }
