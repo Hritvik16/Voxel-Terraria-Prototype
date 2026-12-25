@@ -22,13 +22,15 @@ details{margin-top:14px}summary{cursor:pointer;min-height:32px;font-size:15px}ul
 </style></head><body>
 <header class="band"><div class="split"><div><h1>0.1 m destructible voxels ran near 30 fps in the open, but not in forests</h1>
 <p>On a fanless 8 GB M1 MacBook Air, walking in open terrain had a median frame of 33.7 ms, just over the 33.3 ms needed for 30 fps. Dense forest at dawn took 83.9 ms, about 12 fps. Memory peaked at 2.6 GB, inside the 3 GB limit.</p>
-<p class="mut small">Closing report, 25 December 2026. It uses only existing measurements; nothing was re-run for it.</p></div>
-<figure><img src="img/terrain.jpg" width="1400" height="788" alt="Voxel terrain: snowy ground, a lake and layered cliffs"><figcaption>The generated world in early October, before the later lighting, trees and towns. Look at the steps in the snow: each is one 0.1 m voxel.</figcaption></figure></div></header>
+<p class="mut small">Closing report, 25 December 2026. It uses only existing measurements; nothing was re-run for it. <a style="color:#fff" href="https://github.com/Hritvik16/Voxel-Terraria-Prototype">Code on GitHub</a></p></div>
+<figure><img src="img/cave.jpg" width="1400" height="788" alt="A cave opening in a grassy hillside made of small cubes"><figcaption>A cave mouth from a development build. Look at the grass in front: each small cube is one 0.1 m voxel.</figcaption></figure></div></header>
 <main>
 <section class="band"><h2>None of the final test scenes held a steady 30 fps</h2><p><span>Bars show the median frame and the slowest 5% (95th percentile), in milliseconds. Lower is better. Even where the walking median is close to the target, about half its frames missed it.</span></p>
 <div class="key"><span><i style="background:var(--s1)"></i>Median</span><span><i style="background:var(--s2)"></i>95th percentile</span><span>Dashed line: 33.3 ms, 30 fps</span></div><div id="final"></div>
 <details><summary>Table: each run, and frames that missed 30 fps</summary><div class="scroll"><table id="finalT"></table></div></details>
-<p class="small mut" style="margin-top:14px"><span>Median of two warm checks on 27 November, with the image rendered at 432 rows and upscaled to 1080p by FSR 3. The jungle runs differ by 13.8 ms, so read that scene as "60 to 75 ms". Code changed after this date, up to 5 December, and those changes were not timed.</span></p></section>
+<p class="small mut" style="margin-top:14px"><span>Median of two warm checks on 27 November, with the image rendered at 432 rows and upscaled to 1080p by FSR 3. The jungle runs differ by 13.8 ms, so read that scene as "60 to 75 ms". Code changed after this date, up to 5 December, and those changes were not timed.</span></p>
+<div class="two" style="margin-top:26px"><figure><img src="img/savanna.jpg" width="1400" height="788" alt="Thatched houses on a yellow savanna below red hills"><figcaption>Open ground like this is the cheaper kind of view. Look at how few trees rays have to pass through.</figcaption></figure>
+<figure><img src="img/town.jpg" width="1400" height="788" alt="Overhead view of a town between forest, bare ground and snow"><figcaption>A generated town where biomes meet. Look at the dense trees, top left: views from inside forest were the slowest.</figcaption></figure></div></section>
 
 <section class="band"><h2>Lighting was a minority of the frame; drawing the world was the rest</h2><p><span>Each cost was found by switching that feature off and timing again. "Everything else" is what remains: tracing the terrain, shading, upscaling and fixed overhead.</span></p>
 <div class="key"><span><i style="background:var(--s1)"></i>Sun shadows</span><span><i style="background:var(--s2)"></i>Sky and bounce light</span><span><i style="background:var(--s3)"></i>Torch light</span><span><i style="background:var(--rest)"></i>Everything else</span></div><div id="cost"></div>
@@ -70,7 +72,7 @@ details{margin-top:14px}summary{cursor:pointer;min-height:32px;font-size:15px}ul
 <li>How the engine runs on any other computer. Everything was measured on one M1 MacBook Air.</li>
 <li>How the final commit performs. The last valid timing was on 27 November.</li>
 <li>How this engine compares with the two prototypes. A shared test was started but no results were found.</li>
-<li>What the finished visuals looked like. Most late screenshots had already been cleared from disk.</li></ul>
+</ul>
 <details><summary>Where each number comes from</summary><ul class="small">
 <li>Final performance and costs: <code>Screenshots/269b/median_2clean_runs.txt</code>, <code>TASKS.md</code> (269b)</li>
 <li>Cached sun shadows: <code>tools/overnight/blocked/264-perf-suncache-timed-abba.HANDOFF.md</code>, <code>Logs/overnight/264/</code></li>
