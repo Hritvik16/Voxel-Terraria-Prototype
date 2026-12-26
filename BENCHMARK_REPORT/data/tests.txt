@@ -1,0 +1,4 @@
+Tests on the final code (commit 8e2c151), 25 December 2026
+PASS 1326  FAIL 0  SKIP 41  suite=all  wall=23m38s
+PASS 113  FAIL 0  SKIP 10  suite=nightly  wall=93m12s
+Total: 1439 passed, 0 failed, 51 skipped
